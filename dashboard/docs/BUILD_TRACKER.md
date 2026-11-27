@@ -23,8 +23,8 @@
 | R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | 2c9e57f |
 | R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | 72b395c |
 | R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | 8da969f |
-| Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D0 — Visual Audit of /app/* Pages | In progress | 2026-11-27 | — | — |
+| Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | 9df1cb1 |
+| D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | D1 — Shared Primitives & DESIGN.md Amendments | Not started | — | — | — |
 | D2 — Overview Rebuild to Reference | Not started | — | — | — |
 | D3 — Findings, Incidents, Pipelines | Not started | — | — | — |
@@ -457,6 +457,41 @@
 - **Deviations from spec:** `overview-reference-light.svg` and `overview-reference-dark.svg` were not present on disk and were intentionally omitted per user instruction (Option 2); `overview-reference.py` regenerates them if ever needed.
 - **Open questions:** None — proceed to **Phase D0** (capture all `/app/*` pages across `1440`, `1024`, `768`, `360` in light & dark themes and record Section 4 verdicts).
 
+### Phase D0 — Visual Audit of All `/app/*` Pages & Viewports
+
+- **Goal:** Capture every `/app/*` page at `1440`, `1024`, `768`, and `360` across light and dark themes (`80` screenshots in `dashboard/docs/screenshots/d0/`), inspect the screenshots side-by-side against `GATEHOUSE_DASHBOARD_REDESIGN.md` §4 & `overview-reference-{light,dark}.png`, and record per-page verdicts.
+- **Files changed:**
+  - Created: `dashboard/scripts/verifyDashboardGates.mjs`, `dashboard/docs/screenshots/d0/{1440,1024,768,360}-{dark,light}/{01..10}-*.png` (`80` screenshots) + `dashboard/docs/screenshots/d0/report.json`
+- **Commands run (PASS / FAIL):**
+  - `node scripts/verifyDashboardGates.mjs d0` -> **PASS** (`DASHBOARD_GATES_OK`, `exit 0`; audit capture mode)
+  - Baseline failures detected automatically (`report.json`):
+    - `/app` Overview at `1440-dark` & `1440-light`: `hasOpenEvidenceButton: false`, `openEvidenceAboveFold: false`, `hasRunRiskChart: true` despite only `4` runs / `2` dates (`< 5` points threshold).
+    - `/app/workflows` (`04-workflows`): `minFont=11` across all 8 matrix configs (`CWE-xx` / subtext below 12px floor).
+    - `/app/pipelines` (`07-pipelines`): `clipped=10` at `768` and `clipped=4` at `360` without tooltips (`github.com/org/...`).
+    - Contrast baseline (`1440-dark` / `1440-light`): `textVsCanvas` `15.44 / 15.61`, `mutedVsCanvas` `7.24 / 6.32`, `lineStrongVsCanvas` `4.26 / 3.57` (tokens pass base contrast, UI hierarchy & density need rebuild).
+- **Visual Overview Comparison vs `overview-reference-{dark,light}.png` (3 Sentences):**
+  - *What it shows:* The current `/app` Overview splits the top half into two flat equal-weight cards (`Needs attention` vs `Open now` with a green `"Connect repository"` button) and dedicates the bottom ~370px to a nearly flat two-point `"Mean finding risk by date"` line chart.
+  - *What is weakest:* Titles in `Needs attention` truncate mid-word (`"AWS Access Key ID pattern detected ..."`, collapsing to single letters like `"A"` / `"P.."` at `1024px`), there is no featured top row or `"Open evidence"` primary button above the fold, no `"Pipeline risk against the gate"` bullet bar or `"Recent decisions"` panel, and the sidebar/TopBar squeezes page titles to `"Overvie..."` at `768px` and `"Over..."` at `360px`.
+  - *What changed:* Captured and quantified all 80 baseline states cleanly into `d0/` and established exact Section 4 rebuild targets for D1–D4.
+- **Per-Page Verdict Table (Against Section 4 Visual Polish & Layout Rules):**
+
+| Route / Area | Visual Findings & Gaps Found | Verdict (Phase) |
+| --- | --- | --- |
+| Shell & TopBar | `768px` keeps wide 232px sidebar and `360px` keeps `Connected` + `⌘K` pills, clipping `<h1>` to `"Overvie..."` / `"Find..."`; `"Connect repository"` is missing as a secondary TopBar button. | **Polish** (`D1` / `D2`) |
+| `/app` (`Overview`) | Fails every §1 item: equal cards, `< 5`-point line chart wasting 370px, primary `"Connect repository"` inside `"Open now"`, truncated rows without severity edges/age bars, missing featured offending-line row, missing gate bullet bar & recent decisions. | **Rebuild** (`D2`) |
+| `/app/findings` | Table duplicates ID (`EVT-PG-002 PG-SEC-001` + ID below) with no description title, no 3–4px left severity edges, no age bars, no outlined pipeline chip, no featured row; drops 4 columns at `360px`. | **Rebuild** (`D3`) |
+| `/app/incidents` | Header card + plain `FindingsTable` lacking left severity edge, featured critical incident callout, mono chips, and age bars. | **Rebuild** (`D3`) |
+| `/app/pipelines` | Renders misleading green `"Active"` badges even on pipelines with Critical score `92`/`84`; misses risk bar with `Gate 70` marker and `"None open"` check rule; repository URLs clip without tooltips at `768`/`360`. | **Rebuild** (`D3`) |
+| `/app/workflows` | Violations: `minFont=11` (`< 12px` gate failure), missing 3–4px left severity edge strips, uniform cell hierarchy, needs clean mobile stack. | **Polish** (`D4`) |
+| `/app/secrets` | **Bug found:** Displays `"Secret findings (0) - No findings recorded"` despite an open `source: "secret"` / `PG-SEC-001` event in `/api/events`; empty state lacks `120px` isometric gate + single action; policy table lacks severity edge strips & `>=12px` chips. | **Fix + Polish** (`D4`) |
+| `/app/artifacts` | Recorded tamper list uses plain border cards without severity edges; strengthen 12-char mono digest chips + copy + clear `MATCH` / `MISMATCH` visual state. | **Polish** (`D4`) |
+| `/app/runs` | Missing left status edge bars, mono chips for run/pipeline IDs, right-aligned tabular durations/times, and `120px` isometric empty state. | **Polish** (`D4`) |
+| `/app/audit` | Uses generic `#1` table instead of a record list (`actor`, status transition, relative time with ISO tooltip); lacks `120px` isometric empty state. | **Rebuild / Polish** (`D4`) |
+| `/app/settings` | Diagnostic connection test works, polish diagnostic response metadata as plain aligned rows and ensure clean spacing/focus states. | **Polish** (`D4`) |
+
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase D1** (`DESIGN.md` amendments + lint, and shared Gatehouse primitives under `src/ui/` & `src/features/`).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -484,4 +519,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D0** — capture all 10 `/app/*` pages across widths `1440`, `1024`, `768`, and `360` in both light and dark themes (`dashboard/docs/screenshots/d0/`), visually inspect them, and record a per-page Section 4 verdict in `BUILD_TRACKER.md`.
+- **Next action:** Execute **Phase D1** — apply the three Section 6 amendments to `DESIGN.md` and run `designmd lint` (`0` errors), fix TopBar responsive truncation / `data-variant` on `Button`, and build shared D1 components (`SeverityEdgeRow`, `MonoChip`, `AgeBar`, `EvidenceCodePanel`, `PipelineRiskBars`, `DecisionList`, `IsoEmptyState` ~120px using `src/iso/kit.tsx`).

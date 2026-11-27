@@ -1,0 +1,2074 @@
+{
+  "phase": "d0",
+  "strict": false,
+  "configs": {
+    "1440-dark": {
+      "01-overview": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": {
+          "viewportH": 900,
+          "hasOpenEvidenceButton": false,
+          "openEvidenceBottomPx": null,
+          "openEvidenceAboveFold": false,
+          "firstItemBottomPx": null,
+          "hasRunRiskChart": true
+        },
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "1440-light": {
+      "01-overview": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": {
+          "viewportH": 900,
+          "hasOpenEvidenceButton": false,
+          "openEvidenceBottomPx": null,
+          "openEvidenceAboveFold": false,
+          "firstItemBottomPx": null,
+          "hasRunRiskChart": true
+        },
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 1440,
+        "vh": 900,
+        "scrollW": 1440,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "1024-dark": {
+      "01-overview": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": {
+          "viewportH": 768,
+          "hasOpenEvidenceButton": false,
+          "openEvidenceBottomPx": null,
+          "openEvidenceAboveFold": false,
+          "firstItemBottomPx": null,
+          "hasRunRiskChart": true
+        },
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "1024-light": {
+      "01-overview": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": {
+          "viewportH": 768,
+          "hasOpenEvidenceButton": false,
+          "openEvidenceBottomPx": null,
+          "openEvidenceAboveFold": false,
+          "firstItemBottomPx": null,
+          "hasRunRiskChart": true
+        },
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 1024,
+        "vh": 768,
+        "scrollW": 1024,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "768-dark": {
+      "01-overview": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [
+          "pipe-payments-api",
+          "https://github.com/org/payments-",
+          "pipe-auth-service",
+          "https://github.com/org/auth-serv",
+          "pipe-data-pipeline",
+          "https://github.com/org/data-pipe",
+          "pipe-frontend-app",
+          "https://github.com/org/frontend-",
+          "pipe-release-ci",
+          "https://github.com/org/release-c"
+        ],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "768-light": {
+      "01-overview": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [
+          "pipe-payments-api",
+          "https://github.com/org/payments-",
+          "pipe-auth-service",
+          "https://github.com/org/auth-serv",
+          "pipe-data-pipeline",
+          "https://github.com/org/data-pipe",
+          "pipe-frontend-app",
+          "https://github.com/org/frontend-",
+          "pipe-release-ci",
+          "https://github.com/org/release-c"
+        ],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 768,
+        "vh": 1024,
+        "scrollW": 768,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "360-dark": {
+      "01-overview": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [
+          "https://github.com/org/payments-",
+          "https://github.com/org/auth-serv",
+          "https://github.com/org/data-pipe",
+          "https://github.com/org/frontend-"
+        ],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.44,
+          "textVsPanel": 13.84,
+          "mutedVsCanvas": 7.24,
+          "mutedVsPanel": 6.49,
+          "lineStrongVsCanvas": 4.26,
+          "lineStrongVsPanel": 3.82
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    },
+    "360-light": {
+      "01-overview": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "02-findings": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "03-incidents": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "04-workflows": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 11,
+        "smallFontsCount": 23,
+        "smallFonts": [
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-94",
+            "fs": 11
+          },
+          {
+            "text": "CWE-78",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          },
+          {
+            "text": "CWE-272",
+            "fs": 11
+          }
+        ],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "05-secrets": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "06-artifacts": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Verify digest"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "07-pipelines": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Connect repository"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [
+          "https://github.com/org/payments-",
+          "https://github.com/org/auth-serv",
+          "https://github.com/org/data-pipe",
+          "https://github.com/org/frontend-"
+        ],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "08-runs": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "09-audit": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 0,
+        "primaryButtons": [],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      },
+      "10-settings": {
+        "vw": 360,
+        "vh": 800,
+        "scrollW": 360,
+        "overflow": false,
+        "primaryButtonCount": 1,
+        "primaryButtons": [
+          "Sign in"
+        ],
+        "minFontPx": 12,
+        "smallFontsCount": 0,
+        "smallFonts": [],
+        "clippedWithoutTitle": [],
+        "contrast": {
+          "textVsCanvas": 15.61,
+          "textVsPanel": 16.82,
+          "mutedVsCanvas": 6.32,
+          "mutedVsPanel": 6.81,
+          "lineStrongVsCanvas": 3.57,
+          "lineStrongVsPanel": 3.84
+        },
+        "overviewFold": null,
+        "errors": []
+      }
+    }
+  }
+}
