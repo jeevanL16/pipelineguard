@@ -28,8 +28,8 @@
 | D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | cf46e2d |
 | D2 — Overview Rebuild to Reference | Done | 2026-11-27 | 2026-11-27 | de59a31 |
 | D3 — Findings, Incidents, Pipelines | Done | 2026-11-27 | 2026-11-27 | 94b7c69 |
-| D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D5 — Full Dashboard Playwright Gates & Docs | Not started | — | — | — |
+| D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Done | 2026-11-27 | 2026-11-27 | bf0b4cc |
+| D5 — Full Dashboard Playwright Gates & Docs | Done | 2026-11-27 | 2026-11-27 | HEAD |
 
 ## 2. Per-Phase Log
 
@@ -578,6 +578,29 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D5** (complete verification suite across all 10 routes, empty/error/loading/motion/forced-colors/CLS gates, and final documentation).
 
+### Phase D5 — Full Dashboard Playwright Verification & Final Audit
+
+- **Goal:** Verify every Section 5 gate (`overflow`, `primaryButtonCount <= 1`, `>= 12px` font floor, contrast `>= 4.5 / >= 3.0`, Overview fold, `< 5` chart omission, keyboard `j`/`k`/`Enter`/`Esc`, focus rings, `reducedMotion: "reduce"`, `forcedColors: "active"`, empty state `IsoEmptyGate`, HTTP 500 `ErrorPanel`, Artifacts Web Crypto `MATCH`/`MISMATCH` 12-char digest copy, delayed-load `CLS <= 0.1`, and zero console errors) across all `10` `/app/*` routes, inspect final screenshots, and close out `BUILD_TRACKER.md`.
+- **Files changed:**
+  - Modified: `dashboard/src/features/findings/__tests__/utils.test.ts` (added `isSecretSecurityEvent` unit test), `dashboard/scripts/verifyDashboardGates.mjs` (added `runD5ExtendedGates`), `dashboard/docs/BUILD_TRACKER.md`.
+  - Artifacts verified: `dashboard/docs/screenshots/d5/{1440,1024,768,360}-{dark,light}/01-overview.png .. 10-settings.png`, `d5/1440-dark/{06-artifacts-match,06-artifacts-mismatch,11-empty-runs,12-error-state}.png`, and `d5/report.json`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files`, `14 passed` in `1.52s`)
+  - `npm run build` -> **PASS** (`3278 modules`, `908ms`, `OverviewPage` `369.42 kB` / `107.17 kB` gz, `LandingPage` `67.66 kB` / `17.22 kB` gz, `index` `265.97 kB` / `84.58 kB` gz)
+  - `node scripts/verifyDashboardGates.mjs d5` -> **PASS** (`DASHBOARD_GATES_OK`; `8` configs x `10` routes = `80` checks: `overflow: false`, `minFontPx: 12`, `smallFontsCount: 0`, `clippedWithoutTitle: []`, `primaryButtonCount <= 1`, dark contrast `15.44 / 7.24 / 4.26` & light `15.61 / 6.32 / 3.57`, Overview `openEvidenceBottomPx: 499` at `1440x900` and `533` at `1024x768`, `hasRunRiskChart: false`, `focusInfo` `solid` `2px` outline on `Mark resolved`, `findingsKeyboardOk: true`, `artifactsCopyBtnCount: 4`, `hasEmptyGateSvg: true`, `delayedLoadCls: 0.0788`, `reducedMotion` & `forcedColors` zero errors/overflow).
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0`, `warnings: 25`, `infos: 1`)
+  - `git -C d:\pipelineguard diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
+- **Visual Inspection Summary (`d5/` Light, Dark, 360px & Interactive/State Captures):**
+  - *Overview (`01-overview`, `1440-dark`, `1440-light`, `360-dark` vs reference):* Shows the cardless `28px` posture headline, 4 plain stats, `12px` stacked severity bar with aligned legend, featured `EVT-PG-002` card with real snippet and primary `Open evidence` CTA above the fold, `Pipeline risk against the gate` bullets against dashed `Gate 70`, and `Recent decisions`; weakest point on `360-dark` is secondary row title ellipses (`Pwn-reques...`) and horizontal scroll inside the inline snippet block, with zero viewport overflow (`scrollW = 360`); what changed is complete parity across light and dark themes with `overview-reference-light.png` and `overview-reference-dark.png`.
+  - *Findings (`02-findings`, `1440-dark`):* Shows severity/status filter chips above the priority `EVT-PG-002` featured card and density-switchable `5 findings` table with `3px` severity strips, `MonoChip` pipeline badges, and right-aligned tabular Risk/Age columns; weakest point is long event titles in column 1 truncate near `50` characters (tooltipped via `title`); what changed in D5 is verifying keyboard `j`/`Enter`/`Escape` drawer navigation directly on `/app/findings`.
+  - *Artifacts MATCH / MISMATCH (`06-artifacts-match`, `06-artifacts-mismatch`):* Renders the Web Crypto SHA-256 form beside `4px`-edged pass (`MATCH · PASS`) and critical (`MISMATCH · BLOCK`) outcome boxes containing 12-char `DigestCopyChip` pills (`Verified 879418378dda`, `Expected 000000000000`, `Computed 879418378dda`) plus `PG-ART-001` tamper row and `Session verification log`; weakest point is the expected hex input field scrolls horizontally inside the input on 64-char hashes; what changed is automated end-to-end Playwright verification of both states and all 4 copy buttons.
+  - *Empty & Error States (`11-empty-runs`, `12-error-state`):* Empty Runs renders the `120x90` isometric gatehouse SVG (`IsoEmptyGate`) inside `"No runs recorded"`, while Error Overview renders the `Unable to load data / Simulated database outage / Request ID: req-mwyu9oa5-2nx8 / Try again` alert above intact page chrome instead of blanking the route; weakest point on HTTP 500 with zero fallback events is the error banner sits above default empty posture text; what changed is automated Playwright verification of both `IsoEmptyGate` and recoverable `ErrorPanel` states.
+- **Deviations from spec:** None.
+- **Open questions:** None — all Dashboard Redesign phases (`D0`–`D5`) complete.
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -605,4 +628,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D5** — extend `verifyDashboardGates.mjs` to enforce every Section 5 gate (`overflow`, `primaryButtonCount <= 1`, `minFontPx >= 12`, contrast `>= 4.5 / >= 3.0`, Overview above-fold, `< 5` chart omission, keyboard `j`/`k`/`Enter`/`Esc`, focus rings, `reducedMotion: "reduce"`, `forcedColors: "active"`, empty state `IsoEmptyGate`, Artifacts SHA-256 `MATCH` + `MISMATCH` 12-char digest copy, CLS / zero layout shift when data loads, zero console errors) across all 10 `/app/*` routes x 4 widths x 2 themes, run final `tsc`, `lint`, `vitest`, `build`, `verifyRules.ts`, `designmd lint`, inspect screenshots, and commit D5.
+- **Next action:** Complete — Dashboard Redesign phases `D0` through `D5` (plus Step 0) passed all automated build, unit, rule-engine, `DESIGN.md` lint, and Section 5 Playwright verification gates (`DASHBOARD_GATES_OK`).

@@ -7,6 +7,7 @@ import {
   groupPipelineRiskSummaries,
   splitFindingDescription,
 } from "../utils";
+import { isSecretSecurityEvent } from "../../secrets/SecretsPage";
 
 const baseEvent: ApiSecurityEvent = {
   id: 1,
@@ -88,5 +89,17 @@ describe("findings utils for Gatehouse D1 primitives", () => {
       changed_at: "2026-11-27T11:57:00Z",
     };
     expect(formatAuditTransitionSummary(log)).toBe("PG-WF-005 set to investigating");
+  });
+
+  it("matches secret findings across singular and PG-SEC event conventions", () => {
+    expect(isSecretSecurityEvent(baseEvent)).toBe(true);
+    expect(
+      isSecretSecurityEvent({
+        ...baseEvent,
+        source: "workflow",
+        event_type: "PG-WF-006",
+        description: "Unsafe pull_request_target checkout",
+      })
+    ).toBe(false);
   });
 });

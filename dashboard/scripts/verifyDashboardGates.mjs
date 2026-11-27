@@ -323,6 +323,192 @@ async function measureRoute(page, routeKey) {
   }, routeKey);
 }
 
+async function runD5ExtendedGates(browser) {
+  const out = {};
+
+  // 1. Focus ring visibility on Tab + Findings table keyboard navigation
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+    await page.goto(`${BASE_URL}/app`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-featured-row]", { timeout: 10000 });
+    const openBtn = page.getByRole("button", { name: "Open evidence" });
+    await openBtn.focus();
+    // Simulate keyboard navigation so :focus-visible engages natively in Chromium
+    await page.keyboard.press("Tab");
+    const focusInfo = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return {
+        tag: el.tagName,
+        text: (el.textContent || "").trim().slice(0, 32),
+        outlineStyle: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth,
+      };
+    });
+
+    await page.goto(`${BASE_URL}/app/findings`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("table tbody tr", { timeout: 10000 });
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("[role='dialog']", { timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("[role='dialog']", { state: "detached", timeout: 2500 });
+
+    // Artifacts MATCH & MISMATCH with 12-char digest copy buttons
+    await page.goto(`${BASE_URL}/app/artifacts`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("button:has-text('Compute hash from input')", { timeout: 10000 });
+    await page.getByRole("button", { name: "Compute hash from input" }).click();
+    await page.getByRole("button", { name: "Verify digest" }).click();
+    await page.waitForSelector("text=MATCH · PASS", { timeout: 5000 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(OUT_ROOT, "1440-dark", "06-artifacts-match.png") });
+
+    await page.fill("#artifact-expected-hash", "0".repeat(64));
+    await page.getByRole("button", { name: "Verify digest" }).click();
+    await page.waitForSelector("text=MISMATCH · BLOCK", { timeout: 5000 });
+    const copyBtns = await page.locator("button:has-text('Copy')").count();
+    await page.screenshot({ path: path.join(OUT_ROOT, "1440-dark", "06-artifacts-mismatch.png") });
+
+    out.focusAndInteractive = { focusInfo, findingsKeyboardOk: true, artifactsCopyBtnCount: copyBtns, errors };
+    if (errors.length > 0 || !focusInfo || focusInfo.outlineStyle === "none" || copyBtns < 2) {
+      throw new Error(`D5 focus/interactive gate failed: ${JSON.stringify(out.focusAndInteractive)}`);
+    }
+    await ctx.close();
+  }
+
+  // 2. Empty state (IsoEmptyGate) + Error state (Try again + Request ID)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const page = await ctx.newPage();
+    await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/health")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", service: "pipelineguard" }) });
+      }
+      if (url.includes("/pipelines")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_PIPELINES) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.goto(`${BASE_URL}/app/runs`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("text=No runs recorded", { timeout: 10000 });
+    const hasEmptyGateSvg = (await page.locator('main svg[width="120"]').count()) > 0;
+    await page.screenshot({ path: path.join(OUT_ROOT, "1440-dark", "11-empty-runs.png") });
+    await ctx.close();
+
+    // Error state check
+    const errCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await errCtx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const errPage = await errCtx.newPage();
+    await errPage.route("http://127.0.0.1:8000/api/**", async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/events")) {
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          headers: { "X-Request-Id": "req-d5-test" },
+          body: JSON.stringify({ detail: "Simulated database outage" }),
+        });
+      }
+      if (url.includes("/pipelines")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_PIPELINES) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await errPage.goto(`${BASE_URL}/app`, { waitUntil: "domcontentloaded" });
+    await errPage.waitForSelector("[role='alert']", { timeout: 10000 });
+    const alertText = await errPage.locator("[role='alert']").innerText();
+    await errPage.screenshot({ path: path.join(OUT_ROOT, "1440-dark", "12-error-state.png") });
+    await errCtx.close();
+
+    out.emptyAndError = { hasEmptyGateSvg, alertText };
+    if (!hasEmptyGateSvg || !alertText.includes("Try again") || !alertText.includes("Request ID:")) {
+      throw new Error(`D5 empty/error gate failed: ${JSON.stringify(out.emptyAndError)}`);
+    }
+  }
+
+  // 3. Delayed data load CLS check on Overview
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => {
+      localStorage.setItem("pg-theme", "dark");
+      window.__pgCls = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) window.__pgCls += entry.value;
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    const page = await ctx.newPage();
+    await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+      const url = route.request().url();
+      await new Promise((r) => setTimeout(r, 150));
+      if (url.endsWith("/health")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", service: "pipelineguard" }) });
+      }
+      if (url.includes("/pipelines")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_PIPELINES) });
+      }
+      if (url.includes("/audit-logs")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_AUDIT) });
+      }
+      if (url.includes("/events")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_EVENTS) });
+      }
+      if (url.includes("/runs")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_RUNS) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.goto(`${BASE_URL}/app`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-featured-row]", { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const cls = await page.evaluate(() => +(window.__pgCls || 0).toFixed(4));
+    out.delayedLoadCls = cls;
+    if (cls > 0.1) {
+      throw new Error(`D5 delayed load CLS too high: ${cls}`);
+    }
+    await ctx.close();
+  }
+
+  // 4. Reduced motion & Forced colors
+  for (const spec of [
+    { name: "reducedMotion", opts: { reducedMotion: "reduce" } },
+    { name: "forcedColors", opts: { forcedColors: "active" } },
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, ...spec.opts });
+    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+    for (const r of ["/app", "/app/findings", "/app/pipelines", "/app/artifacts"]) {
+      await page.goto(`${BASE_URL}${r}`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("main", { timeout: 10000 });
+      await page.waitForTimeout(150);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    out[spec.name] = { overflow, errors };
+    if (overflow || errors.length > 0) {
+      throw new Error(`D5 ${spec.name} gate failed: ${JSON.stringify(out[spec.name])}`);
+    }
+    await ctx.close();
+  }
+
+  return out;
+}
+
 async function run() {
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   const server = await startPreviewServer();
@@ -397,6 +583,10 @@ async function run() {
 
       report.configs[cfg.name] = cfgRes;
       await ctx.close();
+    }
+
+    if (PHASE === "d5") {
+      report.d5Extended = await runD5ExtendedGates(browser);
     }
 
     fs.writeFileSync(path.join(OUT_ROOT, "report.json"), JSON.stringify(report, null, 2));
