@@ -239,6 +239,211 @@ async function measureIsoSvgSection(page, selector) {
   }, selector);
 }
 
+function attachNetworkAudit(page, badAssetUrls, pageErrors) {
+  page.on("pageerror", (e) => pageErrors.push(`pageerror: ${String(e)}`));
+  page.on("console", (m) => {
+    if (m.type() === "error") pageErrors.push(`console: ${m.text()}`);
+  });
+  page.on("request", (req) => {
+    const u = req.url();
+    if (/three|r3f|Scene3D|HeroGate|GateSequence3D|ArchitectureFlow3D|AttackPath3D|RuleCatalog3D|LedgerChain3D/i.test(u)) {
+      badAssetUrls.push(u);
+    }
+  });
+}
+
+const SEED_PIPELINES = [
+  { id: 1, pipeline_id: "pipe-release-ci", name: "pipe-release-ci", repository: "https://github.com/org/release-ci", branch: "main", status: "ACTIVE", created_at: "2026-11-22T09:00:00Z" },
+  { id: 2, pipeline_id: "pipe-deploy-prod", name: "pipe-deploy-prod", repository: "https://github.com/org/deploy-prod", branch: "main", status: "ACTIVE", created_at: "2026-11-24T10:00:00Z" },
+];
+
+const SEED_EVENTS = [
+  { id: 1, event_id: "PG-WF-006", pipeline_id: "pipe-release-ci", source: "workflow", event_type: "PG-WF-006", severity: "CRITICAL", risk_score: 96, status: "OPEN", description: "Unsafe pull_request_target checkout executes untrusted PR code.", timestamp: "2026-11-23T11:00:00Z", created_at: "2026-11-23T11:00:00Z" },
+  { id: 2, event_id: "PG-WF-001", pipeline_id: "pipe-release-ci", source: "workflow", event_type: "PG-WF-001", severity: "CRITICAL", risk_score: 92, status: "OPEN", description: "Untrusted pull_request.title interpolated inside run shell step.", timestamp: "2026-11-24T12:00:00Z", created_at: "2026-11-24T12:00:00Z" },
+  { id: 3, event_id: "PG-WF-005", pipeline_id: "pipe-deploy-prod", source: "workflow", event_type: "PG-WF-005", severity: "HIGH", risk_score: 74, status: "OPEN", description: "Broad write-all workflow token permissions.", timestamp: "2026-11-25T14:00:00Z", created_at: "2026-11-25T14:00:00Z" },
+  { id: 4, event_id: "PG-WF-019", pipeline_id: "pipe-deploy-prod", source: "workflow", event_type: "PG-WF-019", severity: "HIGH", risk_score: 52, status: "OPEN", description: "Mutable @v3 action reference requires 40-char commit SHA.", timestamp: "2026-11-26T08:00:00Z", created_at: "2026-11-26T08:00:00Z" },
+];
+
+const SEED_RUNS = [
+  { id: 1, run_id: "run-104", pipeline_id: 1, branch: "main", status: "FAILED", started_at: "2026-11-25T14:00:00Z", completed_at: "2026-11-25T14:01:12Z", created_at: "2026-11-25T14:00:00Z" },
+  { id: 2, run_id: "run-105", pipeline_id: 2, branch: "main", status: "COMPLETED", started_at: "2026-11-26T08:00:00Z", completed_at: "2026-11-26T08:00:44Z", created_at: "2026-11-26T08:00:00Z" },
+];
+
+async function routeMockApi(page) {
+  await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/health")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy" }) });
+    }
+    if (url.includes("/pipelines")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_PIPELINES) });
+    }
+    if (url.includes("/events")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_EVENTS) });
+    }
+    if (url.includes("/runs")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SEED_RUNS) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+}
+
+async function runR5Extras(browser) {
+  const r5Report = { themes: {}, mobile360: {}, motionNoPref: {}, forcedColors: {}, allBadAssets: [] };
+  const APP_ROUTES = [
+    "/app",
+    "/app/findings",
+    "/app/incidents",
+    "/app/workflows",
+    "/app/secrets",
+    "/app/artifacts",
+    "/app/pipelines",
+    "/app/runs",
+    "/app/audit",
+    "/app/settings",
+  ];
+
+  // 1. Both themes at 1440x900: Landing fold/hero/preview hotspots + all 10 /app/* routes + Artifacts SHA-256
+  for (const theme of ["dark", "light"]) {
+    const dir = path.join(OUT_ROOT, `1440-${theme}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript((t) => localStorage.setItem("pg-theme", t), theme);
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    const badAssets = [];
+    attachNetworkAudit(page, badAssets, errors);
+
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(dir, "00-fold.png") });
+
+    const heroRect = await page.evaluate(() => {
+      const firstSection = document.querySelector("section");
+      const codeHdr = firstSection?.querySelector("code, .pg-code-sm")?.closest("div.border");
+      const r = (codeHdr || firstSection)?.getBoundingClientRect();
+      return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom) } : null;
+    });
+    const showFix = page.getByRole("button", { name: /show fix/i });
+    await showFix.waitFor({ state: "visible", timeout: 5000 });
+    await showFix.click();
+    await page.waitForTimeout(1400);
+    const sealText = await page.locator("section").first().innerText();
+    if (!sealText.includes("Seal") && !sealText.includes("Grade A") && !sealText.includes("Fixed")) {
+      throw new Error(`Hero Show fix did not complete on 1440-${theme}: ${sealText.slice(0, 200)}`);
+    }
+    await page.locator("section").first().screenshot({ path: path.join(dir, "01-hero-fixed.png") });
+
+    const previewLoc = page.locator("#preview");
+    await previewLoc.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" }));
+    await page.waitForTimeout(250);
+    const hotspots = previewLoc.locator("button[data-hotspot]");
+    const spotCount = await hotspots.count();
+    if (spotCount !== 3) throw new Error(`Expected 3 hotspots in #preview on 1440-${theme}, found ${spotCount}`);
+    for (let i = 0; i < spotCount; i++) {
+      await hotspots.nth(i).click();
+      await page.waitForTimeout(100);
+      const popVisible = await previewLoc.locator('[role="status"]').isVisible();
+      if (!popVisible) throw new Error(`Preview hotspot ${i} callout did not open on 1440-${theme}`);
+    }
+    await previewLoc.screenshot({ path: path.join(dir, "07-preview.png") });
+
+    const rulesLoc = page.locator("#rules");
+    await rulesLoc.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" }));
+    await page.waitForTimeout(200);
+    await rulesLoc.screenshot({ path: path.join(dir, "06-rules.png") });
+
+    // Check all 10 /app/* routes
+    const visitedRoutes = [];
+    for (const route of APP_ROUTES) {
+      await page.goto(`${BASE_URL}${route}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(200);
+      const rootLen = await page.evaluate(() => (document.getElementById("root")?.innerText || "").trim().length);
+      if (rootLen < 20) throw new Error(`Route ${route} rendered empty root on ${theme}`);
+      if (route === "/app/artifacts") {
+        await page.getByRole("button", { name: "Compute hash from input" }).click();
+        await page.waitForTimeout(150);
+        await page.getByRole("button", { name: "Verify digest" }).click();
+        await page.waitForSelector("text=MATCH · PASS", { timeout: 5000 });
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: path.join(dir, "10-artifacts.png") });
+      }
+      visitedRoutes.push(route);
+    }
+
+    r5Report.themes[theme] = { heroRect, visitedRoutes, errors, badAssets };
+    r5Report.allBadAssets.push(...badAssets);
+    if (errors.length > 0 || badAssets.length > 0) {
+      throw new Error(`R5 ${theme} route check failed: ${JSON.stringify({ errors, badAssets })}`);
+    }
+    await ctx.close();
+  }
+
+  // 2. 360x800 mobile overflow check across /, /app, /app/findings, /app/artifacts, /app/pipelines
+  {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    const badAssets = [];
+    attachNetworkAudit(page, badAssets, errors);
+    for (const route of ["/", "/app", "/app/findings", "/app/artifacts", "/app/pipelines"]) {
+      await page.goto(`${BASE_URL}${route}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(200);
+      const m = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        svgScenes: Array.from(document.querySelectorAll("svg[data-iso-scene]")).filter(
+          (el) => el.getBoundingClientRect().width > 0
+        ).length,
+      }));
+      r5Report.mobile360[route] = m;
+      if (m.overflow || (route === "/" && m.svgScenes > 0)) {
+        throw new Error(`R5 360px check failed on ${route}: ${JSON.stringify(m)}`);
+      }
+    }
+    r5Report.allBadAssets.push(...badAssets);
+    if (errors.length > 0 || badAssets.length > 0) throw new Error(`R5 360px errors: ${JSON.stringify(errors)}`);
+    await ctx.close();
+  }
+
+  // 3. Normal motion (no-preference) replay & Forced colors ("active") checks
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    attachNetworkAudit(page, [], errors);
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.locator("#how-it-works").scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: /show sequence again/i }).click();
+    await page.waitForTimeout(300);
+    r5Report.motionNoPref = { errors, replayClicked: true };
+    if (errors.length > 0) throw new Error(`R5 no-preference motion failed: ${errors.join("; ")}`);
+    await ctx.close();
+  }
+
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, forcedColors: "active" });
+    const page = await ctx.newPage();
+    await routeMockApi(page);
+    const errors = [];
+    attachNetworkAudit(page, [], errors);
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
+    const textLen = await page.evaluate(() => document.body.innerText.trim().length);
+    r5Report.forcedColors = { errors, textLen };
+    if (errors.length > 0 || textLen < 50) throw new Error(`R5 forcedColors failed: ${JSON.stringify({ errors, textLen })}`);
+    await ctx.close();
+  }
+
+  return r5Report;
+}
+
 async function run() {
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   const server = await startPreviewServer();
@@ -368,6 +573,11 @@ async function run() {
       await ctx.close();
     }
 
+    if (PHASE === "r5") {
+      report.r5Extras = await runR5Extras(browser);
+    }
+
+    fs.writeFileSync(path.join(OUT_ROOT, "report.json"), JSON.stringify(report, null, 2));
     console.log("ISO_GATES_OK:", JSON.stringify(report, null, 2));
   } finally {
     await browser.close();

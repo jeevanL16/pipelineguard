@@ -21,8 +21,8 @@
 | R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | 89ce992 |
 | R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | 83c60f8 |
 | R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | 2c9e57f |
-| R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| R5 — Final Verification Gates | Not started | — | — | — |
+| R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | 72b395c |
+| R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | pending commit |
 
 ## 2. Per-Phase Log
 
@@ -413,6 +413,32 @@
 - **Deviations from spec:** None. (`LandingPage` chunk alone shifted `15.25 kB -> 18.06 kB` gz strictly because synchronous inline `<svg>` modules live inside `LandingPage` rather than dynamic lazy Three.js chunks, eliminating Suspense layout shift and `248.92 KiB` of runtime Three.js bundles.)
 - **Open questions:** None — proceed to **Phase R5** (Final verification gates).
 
+### Phase R5 — Final Verification Gates & End-to-End Evidence
+
+- **Goal:** Upgrade `dashboard/scripts/verifyIsoGates.mjs` with a comprehensive `r5` end-to-end gate pass covering Hero fold height & Web Crypto `Seal`, `DashboardPreviewSection` 3-hotspot click/focus behavior (fixing `onFocus`+`onClick` toggle cancellation spotted during visual inspection), all Section 7 isometric SVG gates (`1440` light/dark, `1024` light/dark), `768` flat fallback & `360x800` mobile overflow, `prefers-reduced-motion: reduce` and `no-preference`, `forced-colors: active`, all 10 `/app/*` routes light/dark (including `/app/artifacts` SHA-256 verification), `tsc`, `lint`, `vitest`, production `vite build`, `verifyRules.ts`, `designmd lint`, and zero `backend/` / `security/` edits.
+- **Files changed:**
+  - Modified: `dashboard/src/features/landing/components/DashboardPreviewSection.tsx` (aligned hotspot `onFocus` + `onClick` so clicking after hover/focus keeps the selected callout card visible cleanly; Escape / blur / mouseleave dismiss), `dashboard/scripts/verifyIsoGates.mjs` (added `r5` end-to-end route, motion, forced-colors, mobile overflow, hotspot visibility, and asset-isolation checks writing `report.json`)
+  - Screenshots generated: `dashboard/docs/screenshots/r5/{1440-dark,1440-light,1024-light,1024-dark,768-dark}/` + `dashboard/docs/screenshots/r5/report.json`
+- **Commands run (PASS / FAIL — all run after final edit):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` (`vitest run`) -> **PASS** (`4 test files passed (4)`, `10 passed (10)`: `kit.test.ts` 3, `graph.test.ts` 3, `sequenceData.test.ts` 2, `incidentData.test.ts` 2)
+  - `npm run build` (`vite build`) -> **PASS** (`3275 modules transformed`, `1.16s`; `LandingPage-DGYUwWrw.js` `70.75 kB / 18.06 kB` gz, `OverviewPage-CFCR1OOR.js` `365.28 kB / 105.75 kB` gz, `ArtifactsPage-Dam0nO0r.js` `8.05 kB / 2.50 kB` gz, `index-DKDCvdxH.js` `266.06 kB / 84.62 kB` gz, zero Three.js/3D chunks anywhere in `dist/assets/`)
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `node scripts/verifyIsoGates.mjs r5` -> **PASS** (`ISO_GATES_OK`, `exit 0`):
+    - **Section 7 SVG Gates (`#architecture`, `#how-it-works`, `#incidents` at `1440-light`, `1440-dark`, `1024-light`, `1024-dark`):** `labelLabelOverlaps: []`, `labelGateOverlaps: []`, `overlayOverlaps: []`, `errors: []`; `minEffFontPx`: `14.17–18.13` (`1440`) and `12.0–15.35` (`1024`); fill ratios `widthFill: 0.908–0.97`, `heightFill: 0.948–0.966`, `gapTopPx <= 12.3`, `gapBottomPx <= 21`; WCAG luminance contrast `outlineVsCanvas >= 3.57`, `outlineVsIsoTop >= 3.04`, `outlineVsPanel >= 3.82`, `titleVsPanel >= 13.84`, `mutedVsPanel >= 6.49`.
+    - **Responsive Fallbacks & `360px` Mobile:** `768-dark` `hasSvg: false`, Flat controls >= 15, `overflow: false`; `360x800` across `/`, `/app`, `/app/findings`, `/app/artifacts`, `/app/pipelines`: `overflow: false` (`scrollWidth: 360`, `innerWidth: 360`), rendered `svgScenes: 0`, zero console errors.
+    - **Hero & Preview (`1440-dark`, `1440-light`):** Hero code panel `top: 389, bottom: 802` (`< 900` fold), `"Show fix"` cleanly resolves findings and stamps Web Crypto `Seal` (`Verified 7d915c444e1b`); `#preview` shows 3 verdigris hotspots (`Ranked queue`, `Evidence drawer`, `Audit log`), every click opens `role="status"` callout card cleanly.
+    - **Motion & Accessibility:** `reducedMotion: "reduce"` + `reducedMotion: "no-preference"` (`Show sequence again` clicked cleanly) + `forcedColors: "active"` (`textLen: 998`) all completed with `errors: []`.
+    - **All 10 `/app/*` Routes (Dark & Light):** `/app`, `/app/findings`, `/app/incidents`, `/app/workflows`, `/app/secrets`, `/app/artifacts` (Web Crypto `"Compute hash from input"` -> `"Verify digest"` -> `MATCH · PASS` + `Seal`), `/app/pipelines`, `/app/runs`, `/app/audit`, `/app/settings` -> `errors: []`, `allBadAssets: []`.
+  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
+  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+- **Visual Inspection Summary (`r5/` Screenshots Opened via `read_file`):**
+  - *Hero & Preview (3 sentences):* Above the `1440x900` dark fold (`00-fold.png`), the pulled-up single-column Hero (`top: 389, bottom: 802`) renders the sample workflow code, 5 critical/high/low findings cards, and the `"Show fix"` Web Crypto `Verified` seal (`01-hero-fixed.png`), while `DashboardPreviewSection` (`07-preview.png`) frames one flat `/app` Overview capture per theme with 3 verdigris ring hotspots; weakest point is the open `"Audit log"` callout card in `07-preview.png` hovers near the chart bottom-left numeric axis until dismissed by blur/Escape; what changed in R5 is fixing `onFocus`+`onClick` handler cancellation so clicking any ring leaves its callout reliably open and legible in both dark and light themes.
+  - *Isometric Scenes & `/app/artifacts` (3 sentences):* `Architecture` (`1440-light/05-architecture.png`), `HowItWorks` (`1440-dark/04-how-it-works.png`), and `AttackPath` (`1024-dark/02-incidents-guard.png`) maintain matching plate aspect, diagonal rail continuity, 3-tone shading, and zero overlapping card geometry, while `/app/artifacts` (`1440-dark/10-artifacts.png`) presents the clean fail-closed Web Crypto SHA-256 matcher (`MATCH · PASS`) and session log without Three.js overhead; weakest point is slight dense label stacking on `1024px` tablet scenes where `Architecture` sits right at the `12.0px` effective font floor; what changed across R0–R5 is eliminating all `248.92 KiB gz` of WebGL bundles while achieving `>= 3.04:1` outline contrast and `>= 6.49:1` text contrast across every gate.
+- **Deviations from spec:** None.
+- **Open questions:** None — all phases (`Step 0`, `R0`–`R5`) complete cleanly.
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -439,4 +465,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase R5** — run complete end-to-end verification across `1440` light/dark, `1024` light/dark, `768` dark, `360` mobile overflow, hero above-the-fold + Web Crypto Seal, Dashboard Preview 3 hotspots, `prefers-reduced-motion: reduce`, `forced-colors: active`, all 10 `/app/*` routes light/dark (0 console/page errors, 0 `three` requests/chunks), `tsc`, `lint`, `vitest`, `build`, `verifyRules.ts`, `designmd lint DESIGN.md`, and inspect R5 screenshots before committing final Phase R5.
+- **Next action:** Complete — Gatehouse v3 redesign (`Step 0`, `R0`–`R5`) finished and verified against all Section 7 & R5 acceptance gates.

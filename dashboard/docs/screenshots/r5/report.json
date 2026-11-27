@@ -1,0 +1,363 @@
+{
+  "1440-light": {
+    "#architecture": {
+      "hasSvg": true,
+      "svgW": 1150,
+      "svgH": 694,
+      "scale": 0.977,
+      "minEffFontPx": 14.17,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.97,
+      "heightFill": 0.966,
+      "gapTopPx": 6.9,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "#how-it-works": {
+      "hasSvg": true,
+      "svgW": 1150,
+      "svgH": 710,
+      "scale": 1.25,
+      "minEffFontPx": 18.13,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.911,
+      "heightFill": 0.953,
+      "gapTopPx": 12.3,
+      "gapBottomPx": 21,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "#incidents": {
+      "hasSvg": true,
+      "svgW": 1100,
+      "svgH": 679,
+      "scale": 1.196,
+      "minEffFontPx": 17.34,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.914,
+      "heightFill": 0.958,
+      "gapTopPx": 11.8,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "errors": []
+  },
+  "1440-dark": {
+    "#architecture": {
+      "hasSvg": true,
+      "svgW": 1150,
+      "svgH": 694,
+      "scale": 0.977,
+      "minEffFontPx": 14.17,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.97,
+      "heightFill": 0.966,
+      "gapTopPx": 6.9,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "#how-it-works": {
+      "hasSvg": true,
+      "svgW": 1150,
+      "svgH": 710,
+      "scale": 1.25,
+      "minEffFontPx": 18.13,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.911,
+      "heightFill": 0.953,
+      "gapTopPx": 12.3,
+      "gapBottomPx": 21,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "#incidents": {
+      "hasSvg": true,
+      "svgW": 1100,
+      "svgH": 679,
+      "scale": 1.196,
+      "minEffFontPx": 17.34,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.914,
+      "heightFill": 0.958,
+      "gapTopPx": 11.8,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "errors": []
+  },
+  "1024-light": {
+    "#architecture": {
+      "hasSvg": true,
+      "svgW": 974,
+      "svgH": 588,
+      "scale": 0.828,
+      "minEffFontPx": 12,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.965,
+      "heightFill": 0.961,
+      "gapTopPx": 6,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "#how-it-works": {
+      "hasSvg": true,
+      "svgW": 974,
+      "svgH": 601,
+      "scale": 1.059,
+      "minEffFontPx": 15.35,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.908,
+      "heightFill": 0.948,
+      "gapTopPx": 10.5,
+      "gapBottomPx": 21,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "#incidents": {
+      "hasSvg": true,
+      "svgW": 924,
+      "svgH": 570,
+      "scale": 1.004,
+      "minEffFontPx": 14.56,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.911,
+      "heightFill": 0.953,
+      "gapTopPx": 10,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 3.57,
+        "outlineVsIsoTop": 3.84,
+        "outlineVsPanel": 3.84,
+        "titleVsPanel": 16.82,
+        "mutedVsPanel": 6.81
+      }
+    },
+    "errors": []
+  },
+  "1024-dark": {
+    "#architecture": {
+      "hasSvg": true,
+      "svgW": 974,
+      "svgH": 588,
+      "scale": 0.828,
+      "minEffFontPx": 12,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.965,
+      "heightFill": 0.961,
+      "gapTopPx": 6,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "#how-it-works": {
+      "hasSvg": true,
+      "svgW": 974,
+      "svgH": 601,
+      "scale": 1.059,
+      "minEffFontPx": 15.35,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.908,
+      "heightFill": 0.948,
+      "gapTopPx": 10.5,
+      "gapBottomPx": 21,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "#incidents": {
+      "hasSvg": true,
+      "svgW": 924,
+      "svgH": 570,
+      "scale": 1.004,
+      "minEffFontPx": 14.56,
+      "labelLabelOverlaps": [],
+      "labelGateOverlaps": [],
+      "overlayOverlaps": [],
+      "widthFill": 0.911,
+      "heightFill": 0.953,
+      "gapTopPx": 10,
+      "gapBottomPx": 17,
+      "contrastMetrics": {
+        "outlineVsCanvas": 4.26,
+        "outlineVsIsoTop": 3.04,
+        "outlineVsPanel": 3.82,
+        "titleVsPanel": 13.84,
+        "mutedVsPanel": 6.49
+      }
+    },
+    "errors": []
+  },
+  "768-dark": {
+    "#architecture": {
+      "hasSvg": false
+    },
+    "#how-it-works": {
+      "hasSvg": false
+    },
+    "#incidents": {
+      "hasSvg": false
+    },
+    "errors": []
+  },
+  "r5Extras": {
+    "themes": {
+      "dark": {
+        "heroRect": {
+          "top": 389,
+          "bottom": 802
+        },
+        "visitedRoutes": [
+          "/app",
+          "/app/findings",
+          "/app/incidents",
+          "/app/workflows",
+          "/app/secrets",
+          "/app/artifacts",
+          "/app/pipelines",
+          "/app/runs",
+          "/app/audit",
+          "/app/settings"
+        ],
+        "errors": [],
+        "badAssets": []
+      },
+      "light": {
+        "heroRect": {
+          "top": 389,
+          "bottom": 802
+        },
+        "visitedRoutes": [
+          "/app",
+          "/app/findings",
+          "/app/incidents",
+          "/app/workflows",
+          "/app/secrets",
+          "/app/artifacts",
+          "/app/pipelines",
+          "/app/runs",
+          "/app/audit",
+          "/app/settings"
+        ],
+        "errors": [],
+        "badAssets": []
+      }
+    },
+    "mobile360": {
+      "/": {
+        "overflow": false,
+        "scrollWidth": 360,
+        "innerWidth": 360,
+        "svgScenes": 0
+      },
+      "/app": {
+        "overflow": false,
+        "scrollWidth": 360,
+        "innerWidth": 360,
+        "svgScenes": 0
+      },
+      "/app/findings": {
+        "overflow": false,
+        "scrollWidth": 360,
+        "innerWidth": 360,
+        "svgScenes": 0
+      },
+      "/app/artifacts": {
+        "overflow": false,
+        "scrollWidth": 360,
+        "innerWidth": 360,
+        "svgScenes": 0
+      },
+      "/app/pipelines": {
+        "overflow": false,
+        "scrollWidth": 360,
+        "innerWidth": 360,
+        "svgScenes": 0
+      }
+    },
+    "motionNoPref": {
+      "errors": [],
+      "replayClicked": true
+    },
+    "forcedColors": {
+      "errors": [],
+      "textLen": 998
+    },
+    "allBadAssets": []
+  }
+}

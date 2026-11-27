@@ -96,7 +96,7 @@ export function DashboardPreviewSection() {
                   data-hotspot={spot.id}
                   onFocus={() => setActiveId(spot.id)}
                   onBlur={() => setActiveId((prev) => (prev === spot.id ? null : prev))}
-                  onClick={() => setActiveId((prev) => (prev === spot.id ? null : spot.id))}
+                  onClick={() => setActiveId(spot.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setActiveId(null);
                   }}
