@@ -18,8 +18,8 @@
 | 3D Phase 7 — Verification & Docs | Done | 2026-11-26 | 2026-11-26 | 8d920fe |
 | Step 0 — Locate & Commit Redesign Docs | Done | 2026-11-27 | 2026-11-27 | a6ff876 |
 | R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | 72eaf02 |
-| R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| R2 — Iso Kit & Architecture Scene SVG | Not started | — | — | — |
+| R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | 89ce992 |
+| R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | R3 — How It Works & Attack Path SVG | Not started | — | — | — |
 | R4 — Remove Three.js & Supersede 3D Spec | Not started | — | — | — |
 | R5 — Final Verification Gates | Not started | — | — | — |
@@ -340,6 +340,32 @@
 - **Deviations from spec:** Fixed `LandingNav` `768px` nav link overlap spotted during R0 inspection (`hidden md:flex` -> `hidden lg:flex`); optional 2D rules strip skipped per brief §5 because it duplicated table Severity column.
 - **Open questions:** None — proceed to **Phase R2** (Isometric kit `src/iso/` and rebuilt `Architecture` SVG scene).
 
+### Phase R2 — Isometric Kit (`src/iso/`) & Rebuilt `Architecture` SVG Scene
+
+- **Goal:** Build the zero-dependency 2:1 isometric SVG kit (`dashboard/src/iso/`) with CSS token palette (`--pg-iso-top/left/right`, `color-mix` severity tones, 7% hard-edged contact polygons), rebuild `ArchitectureSection` to match `dashboard/design/reference/architecture-reference.svg` (`U=56`, `1177x710`, 6 gates `Sources -> Parse -> Detect -> Score -> Record -> Act`, `23` rules / `5` secret detectors / `70` threshold from `rules/*`), bottom-left heading & controls, top-right packet legend, `>=1024px` SVG + `<1024px` 6-gate Flat list, and enforce all Section 7 Playwright gates.
+- **Files changed:**
+  - `dashboard/src/styles/tokens.css` (added `--pg-iso-top/left/right/rail/packet-*/notch-*` for dark, light, `.pg-force-dark`, and `@media (forced-colors: active)`).
+  - Created: `dashboard/src/iso/kit.tsx`, `dashboard/src/iso/__tests__/kit.test.ts`, `dashboard/src/iso/architecture/graph.ts`, `dashboard/src/iso/architecture/__tests__/graph.test.ts`, `dashboard/src/iso/architecture/ArchitectureIso.tsx`, `dashboard/scripts/verifyIsoGates.mjs`, and screenshots `dashboard/docs/screenshots/r2/{1440-light,1440-dark,1024-light,1024-dark,768-dark}/*.png`.
+  - Updated: `dashboard/src/features/landing/components/ArchitectureSection.tsx` (replaced WebGL canvas with `<ArchitectureIso />`, top-right packet legend, bottom-left copy/controls + gate node popover, and responsive `<1024px` / `#architecture-flat` 6-gate list) & `src/three/scenes/ArchitectureFlow3D/graph.ts` (re-export stub pending R4 removal).
+  - Deleted: `dashboard/src/three/scenes/ArchitectureFlow3D/index.tsx` & duplicate `graph.test.ts`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files, 16 passed`, `exit 0` including `kit.test.ts` and `graph.test.ts`)
+  - `npm run build` + `node scripts/checkManifest3D.mjs` -> **PASS** (`isolationPassed: true`, `ArchitectureFlow3D` WebGL chunk eliminated cleanly, remaining lazy 3D chunks `241.70 KiB gz`, `landingStaticClosureGzKb: 249.73`)
+  - `node scripts/verifyIsoGates.mjs r2` -> **PASS** (`ISO_GATES_OK`):
+    - `1440-light`: `minEffFontPx: 14.17` (>=12), `labelLabelOverlaps: []`, `labelGateOverlaps: []`, `overlayOverlaps: []`, `widthFill: 0.97`, `heightFill: 0.966`, `gapTopPx: 6.9`, `gapBottomPx: 17`, contrast `outlineVsCanvas: 3.57`, `outlineVsIsoTop: 3.84`, `titleVsPanel: 16.82`, `mutedVsPanel: 6.81`.
+    - `1440-dark`: `minEffFontPx: 14.17`, zero overlaps, contrast `outlineVsCanvas: 4.26`, `outlineVsIsoTop: 3.04`, `outlineVsPanel: 3.82`, `titleVsPanel: 13.84`, `mutedVsPanel: 6.49`.
+    - `1024-light` & `1024-dark`: `scale: 0.828`, `minEffFontPx: 12.0` (>=12), zero overlaps (`labelLabelOverlaps: []`, `labelGateOverlaps: []`, `overlayOverlaps: []`), `widthFill: 0.965`, `heightFill: 0.961`.
+    - `768-dark`: `hasSvg: false` (6-gate Flat list rendered cleanly, zero overflow).
+    - Interactive checks passed across 1440/1024: gate card click opens node popover (`Detect stage (3)`), `"Trace a finding"` highlights trace flow, `"Isometric | Flat"` removes SVG cleanly, zero console errors.
+- **Visual Inspection Summary (Three Sentences Compared Side-by-Side vs `dashboard/design/reference/architecture-reference.png`):**
+  - *What it shows:* The rebuilt `ArchitectureSection` renders six isometric gates (`Sources` through `Act`) along a shared diagonal rail inside the `1177x710` viewBox (`97%` width, `96.6%` height), complete with neutral workflow cubes (`Sources`/`Parse`), Critical and High findings cubes (`Detect`/`Score`), verdigris recorded cubes and lintels (`Record`/`Act`), top-right severity legend, and bottom-left controls.
+  - *What is weakest:* In `1440-light/05-architecture-trace.png`, opening a gate's click popover (`Detect stage (3)`) slightly covers part of the `Sources`/`Parse` base plates while active, whereas closing or default landing renders zero overlap anywhere across `1440` and `1024`.
+  - *What I changed:* Matching `architecture-reference.py`'s 5-pass draw order (rail -> shadows -> plates -> gates -> labels) and offsetting `IsoLabelCard` `+18px` horizontally (`174x62`, `offsetY: -63`) eliminated neighbor-lintel card overlap caught on first pass (`parse<->gate:sources`), while tightening bottom-left copy height eliminated `1024px` heading collision with Plate 2 (`Detect`).
+- **Deviations from spec:** Used crisp light steel-bone `--pg-iso-packet-*` tokens (`#D2E0DD / #9FB3B0 / #768D8A`) in dark mode so neutral workflow cubes stand out clearly against `#1F353D` plates while light mode keeps `#FFFFFF / #DCE6E3 / #C3D3CF` from the reference.
+- **Open questions:** None — proceed to **Phase R3** (`HowItWorks` and `AttackPath` isometric SVGs).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -366,4 +392,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase R2** — build zero-dependency isometric SVG kit (`dashboard/src/iso/`) with `--pg-iso-top/left/right` tokens in `tokens.css` and rebuild `Architecture` section to match `dashboard/design/reference/architecture-reference.svg` (`U=56`, `1177x710`, 6 gates, bottom-left copy/controls, top-right legend, `>=1024px` SVG + `<1024px` Flat view, Playwright Section 7 gates).
+- **Next action:** Execute **Phase R3** — rebuild `HowItWorksSection` (`4` gates along diagonal rail driven by `sequenceData.ts` counts and scroll progress / WAAPI replay) and `IncidentTabsSection` (`AttackPath`, same diagonal rail + `"Without guard / With guard"` toggle stopping compromised packets at the active rule gate) using `dashboard/src/iso/kit.tsx`, verify Playwright Section 7 gates, inspect screenshots, update tracker, and commit.
