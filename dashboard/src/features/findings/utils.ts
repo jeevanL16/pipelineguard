@@ -1,6 +1,7 @@
 import { lookupRule } from "../../rules/registry";
-import type { Rule } from "../../rules/schemas";
-import type { ApiSecurityEvent } from "../../services/api";
+import type { Rule, Severity } from "../../rules/schemas";
+import { SEVERITY_META } from "../../rules/severity";
+import type { ApiAuditLog, ApiPipeline, ApiSecurityEvent } from "../../services/api";
 
 const EVENT_TYPE_RULE_MAP: Record<string, string> = {
   COMMAND_INJECTION: "PG-WF-001",
@@ -17,6 +18,21 @@ const EVENT_TYPE_RULE_MAP: Record<string, string> = {
   SECRET_ECHO: "PG-WF-021",
 };
 
+export interface OffendingLine {
+  lineNumber?: number;
+  lineText: string;
+}
+
+export interface PipelineRiskSummary {
+  pipelineId: string;
+  name: string;
+  repository?: string | null;
+  branch?: string | null;
+  openCount: number;
+  maxScore: number;
+  worstSeverity: Severity | "PASS";
+}
+
 export function inferRuleForEvent(evt: ApiSecurityEvent): Rule | null {
   const direct = /PG-WF-\d{3}/i.exec(`${evt.event_type} ${evt.description}`);
   if (direct) {
@@ -29,23 +45,71 @@ export function inferRuleForEvent(evt: ApiSecurityEvent): Rule | null {
   return null;
 }
 
+/**
+ * Extracts a real offending snippet strictly from event description evidence.
+ * Returns null whenever no real line or snippet exists (never invents sample YAML).
+ */
+export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | null {
+  const desc = (evt.description || "").trim();
+  if (!desc) return null;
+
+  // Match "... at <file> line 14: <code>" or "... line 14: <code>"
+  const lineColonMatch = /(?:^|\s)line\s+(\d+)\s*:\s*(.+)$/i.exec(desc);
+  if (lineColonMatch && lineColonMatch[2].trim().length > 0) {
+    return {
+      lineNumber: Number(lineColonMatch[1]),
+      lineText: lineColonMatch[2].trim(),
+    };
+  }
+
+  // Match "<file>.yml:14: <code>"
+  const fileLineMatch = /[^\s:]+\.ya?ml:(\d+):\s*(.+)$/i.exec(desc);
+  if (fileLineMatch && fileLineMatch[2].trim().length > 0) {
+    return {
+      lineNumber: Number(fileLineMatch[1]),
+      lineText: fileLineMatch[2].trim(),
+    };
+  }
+
+  // Multi-line evidence inside description
+  const lines = desc.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length >= 2) {
+    const linePrefix = /^L?(\d+)[:\s]+(.+)$/.exec(lines[1]);
+    if (linePrefix) {
+      return { lineNumber: Number(linePrefix[1]), lineText: linePrefix[2].trim() };
+    }
+    return { lineText: lines[1] };
+  }
+
+  // Inline YAML / command fragment marker (e.g. "run: ...", "uses: ...", "ref: ...", "permissions: ...")
+  const yamlInline = /\b(run|uses|ref|permissions|with|env)\s*:\s*(.+)$/i.exec(desc);
+  if (yamlInline) {
+    return { lineText: `${yamlInline[1]}: ${yamlInline[2].trim()}` };
+  }
+
+  return null;
+}
+
 export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent, rule: Rule | null): {
   code: string;
   flaggedLine: number;
   fixDiffRemoved: string;
   fixDiffAdded: string;
 } {
-  if (rule?.example) {
-    const lines = rule.example.split("\n");
+  const realSnippet = extractOffendingLine(evt);
+  if (realSnippet) {
     const code = [
       `# Source: ${evt.source} | Pipeline: ${evt.pipeline_id || "global"}`,
-      ...lines,
+      realSnippet.lineNumber
+        ? `# Flagged line ${realSnippet.lineNumber}`
+        : `# Evidence snippet`,
+      realSnippet.lineText,
     ].join("\n");
     return {
       code,
-      flaggedLine: 2,
-      fixDiffRemoved: `- ${lines[0]}`,
-      fixDiffAdded: `+ ${rule.fixSummary}`,
+      flaggedLine: 3,
+      fixDiffRemoved: `- ${realSnippet.lineText}`,
+      fixDiffAdded: `+ ${rule?.fixSummary ?? "Apply rule remediation and re-run workflow scan"}`,
     };
   }
 
@@ -57,15 +121,15 @@ export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent, rule: Rule | nu
     ].join("\n"),
     flaggedLine: 3,
     fixDiffRemoved: `- ${evt.event_type} detected in ${evt.pipeline_id || "workflow"}`,
-    fixDiffAdded: `+ Remediate source finding and re-run inspection`,
+    fixDiffAdded: `+ ${rule?.fixSummary ?? "Remediate source finding and re-run inspection"}`,
   };
 }
 
-export function formatShortAge(iso?: string | null): string {
+export function formatShortAge(iso?: string | null, nowMs: number = Date.now()): string {
   if (!iso) return "0m";
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return "0m";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
   if (diffSec < 60) return `${diffSec}s`;
   const mins = Math.floor(diffSec / 60);
   if (mins < 60) return `${mins}m`;
@@ -73,6 +137,126 @@ export function formatShortAge(iso?: string | null): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   return `${days}d`;
+}
+
+export function formatOpenDurationPhrase(iso?: string | null, nowMs: number = Date.now()): string {
+  if (!iso) return "Open just now";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return "Open";
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 1) return "Open just now";
+  if (mins < 60) return `Open for ${mins} ${mins === 1 ? "minute" : "minutes"}`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Open for ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const days = Math.floor(hours / 24);
+  return `Open for ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+export function formatRelativeTimeAgo(iso?: string | null, nowMs: number = Date.now()): string {
+  if (!iso) return "—";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return iso;
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 45) return "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+/**
+ * Computes age bar fill ratio (0..1 over a 7-day ceiling per Gatehouse §4).
+ */
+export function getAgeFillFraction(iso?: string | null, nowMs: number = Date.now()): number {
+  if (!iso) return 0.1;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return 0.1;
+  const days = Math.max(0, (nowMs - ts) / 86_400_000);
+  return Math.min(1, Math.max(0.08, days / 7));
+}
+
+export function groupPipelineRiskSummaries(
+  pipelines: readonly ApiPipeline[],
+  events: readonly ApiSecurityEvent[]
+): PipelineRiskSummary[] {
+  const openEvents = events.filter((e) => e.status === "OPEN" || e.status === "INVESTIGATING");
+  const byPipe = new Map<string, ApiSecurityEvent[]>();
+
+  for (const p of pipelines) {
+    byPipe.set(p.pipeline_id, []);
+  }
+  for (const evt of openEvents) {
+    const pid = evt.pipeline_id || "global";
+    const list = byPipe.get(pid) ?? [];
+    list.push(evt);
+    byPipe.set(pid, list);
+  }
+
+  const pipeLookup = new Map(pipelines.map((p) => [p.pipeline_id, p]));
+  const rows: PipelineRiskSummary[] = [];
+
+  for (const [pipelineId, pipeEvents] of byPipe.entries()) {
+    const meta = pipeLookup.get(pipelineId);
+    if (pipeEvents.length === 0) {
+      rows.push({
+        pipelineId,
+        name: meta?.name ?? pipelineId,
+        repository: meta?.repository,
+        branch: meta?.branch,
+        openCount: 0,
+        maxScore: 0,
+        worstSeverity: "PASS",
+      });
+      continue;
+    }
+
+    let maxScore = 0;
+    let worstSeverity: Severity = "INFO";
+    let worstOrder = 99;
+    for (const evt of pipeEvents) {
+      const score = Math.round(evt.risk_score ?? 0);
+      if (score > maxScore) maxScore = score;
+      const sevKey = (evt.severity || "INFO").toUpperCase() as Severity;
+      const order = SEVERITY_META[sevKey]?.order ?? 99;
+      if (order < worstOrder) {
+        worstOrder = order;
+        worstSeverity = sevKey in SEVERITY_META ? sevKey : "INFO";
+      }
+    }
+
+    rows.push({
+      pipelineId,
+      name: meta?.name ?? pipelineId,
+      repository: meta?.repository,
+      branch: meta?.branch,
+      openCount: pipeEvents.length,
+      maxScore,
+      worstSeverity,
+    });
+  }
+
+  return rows.sort((a, b) => {
+    if (b.maxScore !== a.maxScore) return b.maxScore - a.maxScore;
+    if (b.openCount !== a.openCount) return b.openCount - a.openCount;
+    return a.pipelineId.localeCompare(b.pipelineId);
+  });
+}
+
+export function formatAuditTransitionSummary(entry: ApiAuditLog): string {
+  const next = (entry.new_status || "").toUpperCase();
+  if (!entry.previous_status && next === "OPEN") {
+    return `${entry.event_id} opened`;
+  }
+  if (next === "RESOLVED") {
+    return `${entry.event_id} marked resolved`;
+  }
+  if (next === "FALSE_POSITIVE") {
+    return `${entry.event_id} marked false positive`;
+  }
+  return `${entry.event_id} set to ${next.toLowerCase().replace(/_/g, " ")}`;
 }
 
 export function formatIsoDate(iso?: string | null): string {

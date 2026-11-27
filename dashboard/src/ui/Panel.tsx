@@ -3,6 +3,7 @@ import { getSeverityMeta } from "../rules/severity";
 import type { Severity } from "../rules/schemas";
 import { MOTION, prefersReducedMotion } from "../motion/motion";
 import { Button } from "./Button";
+import { IsoEmptyGate } from "./IsoEmptyGate";
 
 export interface PanelProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
@@ -184,14 +185,17 @@ export function EmptyState({
   description,
   actionLabel,
   onAction,
+  showIllustration = true,
 }: {
   title: string;
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  showIllustration?: boolean;
 }) {
   return (
-    <div className="border border-[var(--pg-line)] bg-[var(--pg-panel)] rounded-[14px] px-6 py-10 text-left space-y-3">
+    <div className="border border-[var(--pg-line)] bg-[var(--pg-panel)] rounded-[14px] px-6 py-8 text-left space-y-3">
+      {showIllustration && <IsoEmptyGate />}
       <h3 className="pg-headline-sm text-[var(--pg-text)] m-0">{title}</h3>
       <p className="pg-body-sm text-[var(--pg-text-muted)] max-w-[40rem] m-0">{description}</p>
       {actionLabel && onAction && (

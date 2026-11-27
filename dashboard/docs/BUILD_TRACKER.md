@@ -24,8 +24,8 @@
 | R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | 72b395c |
 | R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | 8da969f |
 | Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | 9df1cb1 |
-| D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D1 — Shared Primitives & DESIGN.md Amendments | Not started | — | — | — |
+| D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | 005e44d |
+| D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | D2 — Overview Rebuild to Reference | Not started | — | — | — |
 | D3 — Findings, Incidents, Pipelines | Not started | — | — | — |
 | D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Not started | — | — | — |
@@ -492,6 +492,23 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D1** (`DESIGN.md` amendments + lint, and shared Gatehouse primitives under `src/ui/` & `src/features/`).
 
+### Phase D1 — Shared Gatehouse Primitives, Shell Polish & `DESIGN.md` Amendments
+
+- **Goal:** Apply the three Section 6 amendments to `DESIGN.md` (`0` errors on `designmd lint`), resolve the responsive TopBar/sidebar title clipping seen at `768px` and `360px` plus `11px` floor issues on `Seal`, and build the reusable Gatehouse primitives (`MonoChip`, `AgeBar`, `EvidenceCodePanel`, `SeverityEdgeRow`, `PipelineRiskList`, `DecisionList`, `IsoEmptyGate` ~120px, honest `extractOffendingLine` / `groupPipelineRiskSummaries` / `formatAuditTransitionSummary` utilities).
+- **Files changed:**
+  - Modified: `DESIGN.md` (Section 6 amendments under `Dashboard patterns` and `Charts`), `dashboard/src/features/findings/utils.ts`, `dashboard/src/ui/Button.tsx` (`data-variant` attribute), `dashboard/src/ui/Seal.tsx` (`text-[12px]` floor), `dashboard/src/ui/Panel.tsx` (`IsoEmptyGate` inside `EmptyState`), `dashboard/src/ui/index.ts`, `dashboard/src/features/shell/TopBar.tsx` (secondary `"Connect repository"` support, mobile/tablet truncation fix), `dashboard/src/features/shell/DashboardShell.tsx` (`56px` compact icon rail at `640px–1023px`, wired TopBar `onOpenConnect`).
+  - Created: `dashboard/src/ui/IsoEmptyGate.tsx`, `dashboard/src/ui/GatehouseElements.tsx`, `dashboard/src/features/findings/__tests__/utils.test.ts`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` (`vitest run`) -> **PASS** (`5 test files passed (5)`, `13 passed (13)` including 3 new `utils.test.ts` cases covering `extractOffendingLine` honest `null` fallback, `groupPipelineRiskSummaries`, `getAgeFillFraction`, and `formatAuditTransitionSummary`)
+  - `npm run build` -> **PASS** (`3277 modules`, `1.80s`)
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
+  - `git -C d:\pipelineguard diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase D2** (rebuild `/app` Overview to match `overview-reference-{light,dark}.png` and brief §§1–3).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -519,4 +536,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D1** — apply the three Section 6 amendments to `DESIGN.md` and run `designmd lint` (`0` errors), fix TopBar responsive truncation / `data-variant` on `Button`, and build shared D1 components (`SeverityEdgeRow`, `MonoChip`, `AgeBar`, `EvidenceCodePanel`, `PipelineRiskBars`, `DecisionList`, `IsoEmptyState` ~120px using `src/iso/kit.tsx`).
+- **Next action:** Execute **Phase D2** — rebuild `dashboard/src/features/overview/OverviewPage.tsx` (plus `NeedsAttentionQueue.tsx` if needed) to match `overview-reference-{light,dark}.png`: cardless posture headline + 4 right-aligned plain stats + stacked bar + aligned legend, 8-column `Needs attention` with featured offending-line row (`"Open evidence"` sole primary button, `"Mark resolved"` secondary with undo toast, `J`/`K`/`Enter`/`Esc` keyboard navigation) + 2-line `SeverityEdgeRow` items, 4-column `"Pipeline risk against the gate"` (`Gate 70` from `CI_GATE_THRESHOLD`) + `"Recent decisions"`, conditional run-risk chart only when `>= 5` date points exist, secondary `"Connect repository"` in TopBar; capture light/dark screenshots and verify gates before committing D2.

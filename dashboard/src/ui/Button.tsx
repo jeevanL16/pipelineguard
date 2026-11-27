@@ -45,6 +45,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
+      data-variant={variant}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       className={`inline-grid place-items-center rounded-[8px] font-medium whitespace-nowrap transition-[background-color,border-color,transform] duration-120 ease-out active:translate-y-px disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}

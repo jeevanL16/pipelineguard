@@ -278,9 +278,15 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen flex bg-[var(--pg-canvas)] text-[var(--pg-text)]">
-      {/* Desktop & tablet sidebar (56px collapsed / 232px expanded) */}
+      {/* Tablet compact 56px icon rail (640px–1023px) & desktop collapsible sidebar (>= 1024px) */}
       <aside
-        className="hidden sm:block shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)] [transition:width_var(--pg-motion-view-change)] motion-reduce:transition-none"
+        className="hidden sm:block lg:hidden shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)]"
+        style={{ width: "var(--pg-sidebar-collapsed-w)" }}
+      >
+        {renderNavContent(true)}
+      </aside>
+      <aside
+        className="hidden lg:block shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)] [transition:width_var(--pg-motion-view-change)] motion-reduce:transition-none"
         style={{
           width: collapsed ? "var(--pg-sidebar-collapsed-w)" : "var(--pg-sidebar-w)",
         }}
@@ -324,6 +330,11 @@ export function DashboardShell({
           pageTitle={activeConfig.label}
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
+          onOpenConnect={
+            activeConfig.id === "overview" || activeConfig.id === "pipelines"
+              ? (el) => onOpenConnect(el)
+              : undefined
+          }
           commandButtonRef={cmdTriggerRef}
           onRefresh={handleManualRefresh}
           isFetching={isFetching}

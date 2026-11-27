@@ -50,7 +50,7 @@ export function Seal({
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[var(--pg-panel)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] border border-[var(--pg-line)] text-[11px] leading-none cursor-pointer transition-colors"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[var(--pg-panel)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] border border-[var(--pg-line)] text-[12px] leading-none cursor-pointer transition-colors"
         aria-label={copied ? "Full SHA-256 digest copied" : "Copy full SHA-256 digest"}
       >
         <Copy size={12} strokeWidth={1.5} />

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Menu, RefreshCw, Search } from "lucide-react";
-import { Kbd } from "../../ui";
+import { Button, Kbd } from "../../ui";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 function formatRelativeAge(updatedAtMs: number | null, nowMs: number): string {
@@ -16,6 +16,7 @@ export interface TopBarProps {
   pageTitle: string;
   onOpenMobileNav: () => void;
   onOpenCommandPalette: () => void;
+  onOpenConnect?: (openerEl?: HTMLElement | null) => void;
   commandButtonRef?: React.RefObject<HTMLButtonElement | null>;
   onRefresh: () => void;
   isFetching: boolean;
@@ -27,6 +28,7 @@ export function TopBar({
   pageTitle,
   onOpenMobileNav,
   onOpenCommandPalette,
+  onOpenConnect,
   commandButtonRef,
   onRefresh,
   isFetching,
@@ -35,6 +37,7 @@ export function TopBar({
 }: TopBarProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const refreshBtnRef = useRef<HTMLButtonElement | null>(null);
+  const connectBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 5000);
@@ -42,29 +45,44 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="h-14 px-4 sm:px-6 bg-[var(--pg-canvas)] border-b border-[var(--pg-line)] flex items-center justify-between gap-3 sticky top-0 z-30">
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="h-14 px-4 sm:px-6 bg-[var(--pg-canvas)] border-b border-[var(--pg-line)] flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
           aria-label="Open navigation menu"
-          className="sm:hidden p-2 -ml-2 rounded-[8px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] cursor-pointer"
+          className="sm:hidden p-2 -ml-2 rounded-[8px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] cursor-pointer shrink-0"
         >
           <Menu size={18} strokeWidth={1.5} />
         </button>
-        <h1 className="pg-headline-sm text-[var(--pg-text)] m-0 truncate">{pageTitle}</h1>
+        <h1 className="pg-headline-sm text-[var(--pg-text)] m-0 whitespace-nowrap truncate" title={pageTitle}>
+          {pageTitle}
+        </h1>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {onOpenConnect && (
+          <Button
+            ref={connectBtnRef}
+            variant="secondary"
+            size="compact"
+            onClick={() => onOpenConnect(connectBtnRef.current)}
+            className="hidden md:inline-flex"
+          >
+            Connect repository
+          </Button>
+        )}
+
         <button
           ref={commandButtonRef}
           type="button"
           onClick={onOpenCommandPalette}
+          aria-label="Search commands and findings"
           className="inline-flex items-center gap-2 h-8 px-2.5 rounded-[8px] bg-[var(--pg-panel)] border border-[var(--pg-line)] hover:border-[var(--pg-line-strong)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] pg-body-sm transition-colors cursor-pointer"
         >
           <Search size={14} strokeWidth={1.5} />
           <span className="hidden md:inline">Search</span>
-          <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+          <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
         </button>
 
         <div className="hidden lg:block">
@@ -76,8 +94,8 @@ export function TopBar({
           className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 h-8 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] pg-body-sm"
           title={
             isDegraded
-              ? "Two or more consecutive status checks failed"
-              : "Connected to local FastAPI backend"
+              ? `Degraded — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
+              : `Connected to local FastAPI backend — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
           }
         >
           <span
@@ -87,10 +105,10 @@ export function TopBar({
               backgroundColor: isDegraded ? "var(--pg-high)" : "var(--pg-pass)",
             }}
           />
-          <span className="text-[var(--pg-text)] pg-label-sm">
+          <span className="text-[var(--pg-text)] pg-label-sm hidden sm:inline">
             {isDegraded ? "Degraded" : "Connected"}
           </span>
-          <span className="text-[var(--pg-text-muted)] pg-label-sm pg-tnum hidden md:inline">
+          <span className="text-[var(--pg-text-muted)] pg-label-sm pg-tnum hidden xl:inline">
             {formatRelativeAge(lastUpdatedAt, nowMs)}
           </span>
         </div>
