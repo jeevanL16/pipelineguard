@@ -20,8 +20,8 @@
 | R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | 72eaf02 |
 | R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | 89ce992 |
 | R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | 83c60f8 |
-| R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| R4 — Remove Three.js & Supersede 3D Spec | Not started | — | — | — |
+| R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | 2c9e57f |
+| R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | R5 — Final Verification Gates | Not started | — | — | — |
 
 ## 2. Per-Phase Log
@@ -389,7 +389,29 @@
   - *`HowItWorks` (3 sentences):* Shows four isometric gates along the shared diagonal rail displaying real counts from `sequenceData.ts` (`23 rules`, `5 detectors`, `70+ fails CI`, `SHA-256`) with a packet traversing the rail under scroll progress (`view()` timeline) or WAAPI replay; weakest point is that only the two endpoint posts (`File` and `Digest`) carry full structural portals while intermediate steps stay flat plates to preserve `1024px` label headroom; what changed is replacing `GateSequence3D` WebGL canvas with crisp light/dark theme-aware SVG geometry, readable card typography (`minEffFontPx >= 15.35`), and an accessible Flat fallback below `1024px`.
   - *`AttackPath` (3 sentences):* Shows the same four-stage attack rail paired with the three incident tabs and `"Without guard | With guard"` toggle, where `"With guard"` activates a verdigris checkpoint portal at stage 2 that halts the orange compromised packet and stamps the real Rule ID and CWE (`PG-WF-019 / CWE-829`, etc.), while `"Without guard"` lets the compromised packet reach the coral terminal plate (`Impact reached`); weakest point is the bottom-left floating status badge sits close to plate 1 in tight dark/light frames though without geometric overlap (`overlayOverlaps: []`); what changed is eliminating the faint wireframe WebGL tunnel in favor of deterministic high-contrast SVG state transitions, crisp card callouts (`minEffFontPx >= 14.56`), and mobile Flat cards under `1024px`.
 - **Deviations from spec:** None.
-- **Open questions:** None — proceed to **Phase R4** (remove Three.js, `@react-three/*`, `@types/three`, `src/three/`, manifest checks, and mark `GATEHOUSE_3D_LAYER_SPEC.md` superseded).
+- **Open questions:** None — proceed to **Phase R4** (remove Three.js, \`@react-three/*\`, \`@types/three\`, \`src/three/\`, manifest checks, and mark \`GATEHOUSE_3D_LAYER_SPEC.md\` superseded).
+
+### Phase R4 — Remove Three.js, 3D Core & Manifest Checks; Supersede Spec
+
+- **Goal:** Uninstall `three`, `@react-three/fiber`, `@react-three/drei`, and `@types/three`, preserve the non-3D incident/rule data assertions inside `src/iso/incident/__tests__/`, delete `dashboard/src/three/`, remove Vite `build.manifest: true` and obsolete 3D manifest/smoke scripts, mark `GATEHOUSE_3D_LAYER_SPEC.md` superseded, and verify zero 3D chunks exist with smaller total `/` and `/app/artifacts` transfer.
+- **Files changed:**
+  - Created: `dashboard/src/iso/incident/__tests__/incidentData.test.ts` (relocated from `phase4Data.test.ts`, renamed suite to `"AttackPath incident data & rule weight integrity"`)
+  - Modified: `dashboard/package.json`, `dashboard/package-lock.json` (`npm uninstall three @react-three/fiber @react-three/drei @types/three`, removed 54 packages), `dashboard/vite.config.js` (removed `build: { manifest: true }`), `GATEHOUSE_3D_LAYER_SPEC.md` (prepended `[SUPERSEDED — 2026-11-27]` banner linking `dashboard/design/GATEHOUSE_3D_REDESIGN.md`; kept in place untracked in repo root)
+  - Deleted: `dashboard/src/three/` (entire WebGL core + legacy scene stubs + `core.test.ts` + `phase4Data.test.ts`), `dashboard/scripts/checkManifest3D.mjs`, `dashboard/scripts/verifyPhaseScenes.mjs`, `dashboard/scripts/verifyPhase7Full.mjs`
+- **Commands run (PASS / FAIL):**
+  - `npm uninstall three @react-three/fiber @react-three/drei @types/three` -> **PASS** (`removed 54 packages, and audited 281 packages`)
+  - `git grep -n -E "three|@react-three|HeroGate|GateSequence3D|ArchitectureFlow3D|AttackPath3D|RuleCatalog3D|LedgerChain3D|checkManifest3D" -- dashboard/src/ dashboard/scripts/ dashboard/package.json` -> **PASS** (`0` code/dependency matches)
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`4 test files, 10 passed` across `kit.test.ts`, `graph.test.ts`, `sequenceData.test.ts`, `incidentData.test.ts`)
+  - `npm run build` -> **PASS** (`3275 modules`, `1.40s`, `0` Three/3D chunks in `dist/assets/`)
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+- **Measurements (Bundle Comparison vs Pre-Redesign Phase 7 Baseline):**
+  - Pre-redesign (3D Phase 7): Landing static closure `249.04 KiB` gz + combined lazy 3D chunks `248.92 KiB` gz (`~497.96 KiB` total `/` JS transfer); `/app/artifacts` chunk `3.09 kB` gz + lazy `LedgerChain3D`/`core` `238.50 KiB` gz; `OverviewPage` `105.75 kB` gz.
+  - Post-R4: Entry static closure (`index` + `react` + `ui` + `query`) `178.97 KiB` gz; Landing static closure `249.12 KiB` gz (`LandingPage` `70.77 kB / 18.06 kB` gz inline-including the 3 light SVGs cleanly, `+0.08 KiB` static diff vs `249.04 KiB` while eliminating all **`248.92 KiB` gz** of lazy 3D chunks -> **~50% reduction in total `/` JS transferred**); `OverviewPage` `365.28 kB / 105.75 kB` gz (unchanged, `appOverviewClosureGzKiB: 331.94 KiB`, 0 3D chunks); `/app/artifacts` `8.05 kB / 2.50 kB` gz (`2.44 KiB`, down from `3.09 kB` and zero `238.50 KiB` WebGL fetch). Combined JS+CSS across all `dist/assets/` is now `446.17 KiB` gz total.
+- **Deviations from spec:** None. (`LandingPage` chunk alone shifted `15.25 kB -> 18.06 kB` gz strictly because synchronous inline `<svg>` modules live inside `LandingPage` rather than dynamic lazy Three.js chunks, eliminating Suspense layout shift and `248.92 KiB` of runtime Three.js bundles.)
+- **Open questions:** None — proceed to **Phase R5** (Final verification gates).
 
 ## 3. Assumptions
 
@@ -417,4 +439,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase R4** — relocate `phase4Data.test.ts` to `dashboard/src/iso/incident/__tests__/`, uninstall `three`, `@react-three/fiber`, `@react-three/drei`, and `@types/three`, delete `dashboard/src/three/` and obsolete 3D manifest/smoke scripts, simplify `vite.config.js`, mark `GATEHOUSE_3D_LAYER_SPEC.md` superseded, verify bundle size drop & tests, update tracker, and commit.
+- **Next action:** Execute **Phase R5** — run complete end-to-end verification across `1440` light/dark, `1024` light/dark, `768` dark, `360` mobile overflow, hero above-the-fold + Web Crypto Seal, Dashboard Preview 3 hotspots, `prefers-reduced-motion: reduce`, `forced-colors: active`, all 10 `/app/*` routes light/dark (0 console/page errors, 0 `three` requests/chunks), `tsc`, `lint`, `vitest`, `build`, `verifyRules.ts`, `designmd lint DESIGN.md`, and inspect R5 screenshots before committing final Phase R5.
