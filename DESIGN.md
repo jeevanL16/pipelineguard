@@ -110,7 +110,7 @@ Theme switching: generate CSS variables from the `light` and `dark` groups under
 
 One family for reading, one for literal machine strings. The headline itself is the visual element on the landing page.
 
-- **Instrument Sans** for headlines, interface and body. Display sizes use weight 600 with tight tracking.
+- **Instrument Sans** for headlines, interface and body. Display sizes use weight 600 with tight tracking. Below 640px use the `-sm` variants of display-xl, display-lg and headline-lg.
 - **JetBrains Mono** only for things that are literally code or machine output: YAML, commands, SHA-256 digests, run IDs, rule IDs. Never for generic labels or decoration.
 - Sentence case everywhere. No all-caps labels, no tracked-out eyebrows.
 - Line length under 68 characters for prose. Tables use tabular numerals.
@@ -195,25 +195,24 @@ typography:
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.5
-  sm:
-    display-xl:
-      fontFamily: Instrument Sans
-      fontSize: 40px
-      fontWeight: 600
-      lineHeight: 1.05
-      letterSpacing: -0.03em
-    display-lg:
-      fontFamily: Instrument Sans
-      fontSize: 34px
-      fontWeight: 600
-      lineHeight: 1.1
-      letterSpacing: -0.025em
-    headline-lg:
-      fontFamily: Instrument Sans
-      fontSize: 26px
-      fontWeight: 600
-      lineHeight: 1.2
-      letterSpacing: -0.02em
+  display-xl-sm:
+    fontFamily: Instrument Sans
+    fontSize: 40px
+    fontWeight: 600
+    lineHeight: 1.05
+    letterSpacing: -0.03em
+  display-lg-sm:
+    fontFamily: Instrument Sans
+    fontSize: 34px
+    fontWeight: 600
+    lineHeight: 1.1
+    letterSpacing: -0.025em
+  headline-lg-sm:
+    fontFamily: Instrument Sans
+    fontSize: 26px
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: -0.02em
 ```
 
 ## Layout
@@ -245,7 +244,7 @@ Breakpoints: `sm` below 640px (single column, drawer navigation), `md` 640 to 10
 
 ## Elevation & Depth
 
-Depth comes from tonal layers: canvas, then panel, then raised. Separation is a 1px `line`, not a shadow. Only overlays (dialog, drawer, command palette, toast) get a shadow, `0 12px 40px rgba(0,0,0,0.45)` in dark and `0 12px 40px rgba(16,32,31,0.18)` in light, over a flat `scrim`. No backdrop blur on cards, no glow, no gradient washes, no noise textures.
+Depth comes from tonal layers: canvas, then panel, then raised. Separation is a 1px `line`, not a shadow. Only overlays (dialog, drawer, command palette, toast) get a shadow, `0 12px 40px rgba(0,0,0,0.45)` in dark and `0 12px 40px rgba(16,32,31,0.18)` in light, over a flat `scrim`. No backdrop blur on cards, no glow, no gradient washes, no noise textures. Illustrations may use a flat, hard-edged contact polygon at 7% ink opacity under plates. No blur, no glow, no lights.
 
 ## Shapes
 
@@ -620,7 +619,7 @@ Left: read-only YAML with line numbers (`code-md`) inside a `code-panel`, titled
 
 Sample (broken) workflow, 15 lines. Rule IDs and wording are placeholders to remap:
 
-```yaml
+```text
 name: release
 on:
   pull_request_target:
@@ -651,7 +650,7 @@ Expected findings, in line order (six, the maximum shown):
 
 Sample (fixed) workflow shown by "Show fix" (the SHA is an obvious sample value):
 
-```yaml
+```text
 name: release
 on:
   pull_request:

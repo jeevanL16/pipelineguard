@@ -3,7 +3,6 @@ import { RotateCcw } from "lucide-react";
 import { analyzeWorkflowText } from "../../../rules/analyzer";
 import { HERO_BROKEN_WORKFLOW, HERO_FIXED_WORKFLOW } from "../../../rules/sampleWorkflows";
 import { prefersReducedMotion, MOTION } from "../../../motion/motion";
-import { setHeroScanState } from "../../../three/state/heroScanStore";
 import { Badge, Button, CodePanel, Panel, Seal } from "../../../ui";
 import type { CodeLineAnnotation } from "../../../ui/Panel";
 
@@ -103,23 +102,6 @@ export function HeroScanDemo() {
       window.clearInterval(interval);
     };
   }, [phase, replayNonce, brokenFindings, totalLines]);
-
-  // Publish live scan state into heroScanStore so HeroGateScene stays slaved without independent animation
-  useEffect(() => {
-    const mappedPhase = phase === "found" || phase === "diffing" ? "done" : phase;
-    setHeroScanState({
-      phase: mappedPhase,
-      scanLine,
-      totalLines:
-        phase === "rescanning" || phase === "fixed"
-          ? HERO_FIXED_WORKFLOW.split(/\r?\n/).length
-          : totalLines,
-      findings: brokenFindings,
-      revealedCount,
-      fixedCount,
-      digest: verifiedSha,
-    });
-  }, [phase, scanLine, totalLines, brokenFindings, revealedCount, fixedCount, verifiedSha]);
 
   const handleShowFix = async () => {
     const digest = await sha256Hex(HERO_FIXED_WORKFLOW);

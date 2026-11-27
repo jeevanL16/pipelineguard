@@ -3,7 +3,7 @@ import { INCIDENT_PATHS } from "../../../features/landing/components/incidentPat
 import { WORKFLOW_RULES } from "../../../rules/registry";
 import { SEVERITY_META } from "../../../rules/severity";
 
-describe("Phase 4 RuleCatalog3D & AttackPath3D data integrity", () => {
+describe("Phase 4 AttackPath3D & rules weight data integrity", () => {
   it("ties rule-based incident tabs to real rules from registry", () => {
     expect(INCIDENT_PATHS).toHaveLength(3);
     for (const path of INCIDENT_PATHS) {

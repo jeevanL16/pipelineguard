@@ -16,7 +16,7 @@ export function LandingNav({
             <BrandWordmark />
           </a>
 
-          <nav aria-label="Landing sections" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Landing sections" className="hidden lg:flex items-center gap-6">
             <a
               href="#rules"
               className="pg-label-md text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] no-underline transition-colors"

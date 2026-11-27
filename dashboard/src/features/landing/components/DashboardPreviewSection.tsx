@@ -1,67 +1,63 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useTheme } from "../../../app/theme";
-import { analyzeWorkflowText } from "../../../rules/analyzer";
-import { HERO_BROKEN_WORKFLOW } from "../../../rules/sampleWorkflows";
-import { Badge, Button, Panel } from "../../../ui";
+import { Button, Panel } from "../../../ui";
 
 interface HotspotSpec {
   id: "queue" | "drawer" | "audit";
-  label: string;
   title: string;
   detail: string;
-  positionClass: string;
+  /** Percentage offsets strictly inside whitespace gaps so pins never cover screenshot text */
+  leftPct: number;
+  topPct: number;
+  calloutAlign: "right" | "left";
 }
 
 const HOTSPOTS: readonly HotspotSpec[] = [
   {
     id: "queue",
-    label: "1. Needs attention queue",
-    title: "Needs attention queue",
+    title: "Ranked queue",
     detail:
-      "Open findings sorted strictly by severity first, then oldest age, so engineers know which pipeline failure needs triage next.",
-    positionClass: "top-6 left-6",
+      "Open findings sorted strictly by severity first, then oldest age, so engineers see what needs triage next.",
+    leftPct: 55.5,
+    topPct: 15.2,
+    calloutAlign: "right",
   },
   {
     id: "drawer",
-    label: "2. Evidence drawer",
-    title: "Side-by-side evidence drawer",
+    title: "Evidence drawer",
     detail:
-      "Selecting any row slides open the offending YAML line in severity tint alongside remediation diff and one-click undoable status controls.",
-    positionClass: "top-6 right-6",
+      "Selecting any finding opens its YAML lines in severity tint alongside remediation steps and undoable status controls.",
+    leftPct: 13.0,
+    topPct: 19.2,
+    calloutAlign: "left",
   },
   {
     id: "audit",
-    label: "3. Audit log",
-    title: "Immutable audit log",
+    title: "Audit log",
     detail:
-      "Every finding status transition writes a timestamped audit record showing prior status, new status, and actor.",
-    positionClass: "bottom-6 left-1/2 -translate-x-1/2",
+      "Every triage status change appends an audit record with previous status, new status, actor, and timestamp.",
+    leftPct: 14.5,
+    topPct: 70.2,
+    calloutAlign: "left",
   },
 ];
 
 export function DashboardPreviewSection() {
   const { resolvedTheme } = useTheme();
-  const [activeHotspot, setActiveHotspot] = useState<HotspotSpec["id"]>("queue");
-  const current = HOTSPOTS.find((h) => h.id === activeHotspot) ?? HOTSPOTS[0];
-  const sampleAnalysis = useMemo(
-    () => analyzeWorkflowText(HERO_BROKEN_WORKFLOW, ".github/workflows/ci.yml"),
-    []
-  );
-  const featuredFinding =
-    sampleAnalysis.findings.find((f) => f.ruleId === "PG-WF-001") ??
-    sampleAnalysis.findings[0];
+  const [activeId, setActiveId] = useState<HotspotSpec["id"] | null>(null);
   const themeSuffix = resolvedTheme === "light" ? "light" : "dark";
+  const current = HOTSPOTS.find((h) => h.id === activeId) ?? null;
 
   return (
-    <section className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
+    <section id="preview" className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6 scroll-mt-20">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="max-w-[40rem] space-y-2">
           <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">
             Built for daily triage
           </h2>
           <p className="pg-body-md text-[var(--pg-text-muted)] m-0">
-            Inspect the queue, open posture, and risk trend in the active theme. Focus any marker to read how it works.
+            Hover or focus a marker to inspect the workflow from ranked queue to audit ledger.
           </p>
         </div>
 
@@ -72,89 +68,95 @@ export function DashboardPreviewSection() {
         </NavLink>
       </div>
 
-      {/* Real-layout CSS 3D layered dashboard preview with light/dark Playwright captures & flat fallback */}
-      <Panel padding="none" className="overflow-hidden">
-        <div className="pg-preview-3d-stage bg-[var(--pg-canvas)] p-4 sm:p-6">
-          <div className="pg-preview-3d-grid grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            {/* Layer 0: Needs attention screenshot */}
-            <figure className="m-0 lg:col-span-7 border border-[var(--pg-line)] rounded-[8px] bg-[var(--pg-panel)] overflow-hidden">
-              <figcaption className="px-3 py-2 border-b border-[var(--pg-line)] pg-label-sm text-[var(--pg-text-muted)] flex items-center justify-between">
-                <span>Layer 1 · Needs attention queue</span>
-                <span className="pg-code-sm">{sampleAnalysis.findings.length} open in sample</span>
-              </figcaption>
-              <img
-                src={`/images/preview/needs-attention-${themeSuffix}-1x.webp`}
-                srcSet={`/images/preview/needs-attention-${themeSuffix}-1x.webp 1x, /images/preview/needs-attention-${themeSuffix}-2x.webp 2x`}
-                alt="PipelineGuard Needs attention triage queue sorted by severity and age"
-                loading="lazy"
-                className="block w-full h-auto"
-              />
-            </figure>
+      <Panel padding="none" className="overflow-hidden border border-[var(--pg-line)] bg-[var(--pg-panel)]">
+        <div className="relative">
+          <img
+            src={`/images/preview/overview-${themeSuffix}-1x.webp`}
+            srcSet={`/images/preview/overview-${themeSuffix}-1x.webp 1x, /images/preview/overview-${themeSuffix}-2x.webp 2x`}
+            alt={`PipelineGuard ${themeSuffix} theme operational console overview showing ranked queue, severity posture, risk chart, and audit navigation`}
+            loading="lazy"
+            className="block w-full h-auto"
+          />
 
-            {/* Layer 1: Open now posture screenshot */}
-            <figure className="pg-preview-layer-1 m-0 lg:col-span-5 border border-[var(--pg-line)] rounded-[8px] bg-[var(--pg-panel)] overflow-hidden">
-              <figcaption className="px-3 py-2 border-b border-[var(--pg-line)] pg-label-sm text-[var(--pg-text-muted)] flex items-center justify-between">
-                <span>Layer 2 · Open now posture</span>
-                <Badge severity={featuredFinding?.severity ?? "CRITICAL"} />
-              </figcaption>
-              <img
-                src={`/images/preview/open-now-${themeSuffix}-1x.webp`}
-                srcSet={`/images/preview/open-now-${themeSuffix}-1x.webp 1x, /images/preview/open-now-${themeSuffix}-2x.webp 2x`}
-                alt="PipelineGuard Open now severity breakdown and pipeline summary"
-                loading="lazy"
-                className="block w-full h-auto"
-              />
-            </figure>
+          {/* Three 20px verdigris rings placed strictly in whitespace margins */}
+          {HOTSPOTS.map((spot) => {
+            const isOpen = activeId === spot.id;
+            return (
+              <div
+                key={spot.id}
+                className="hidden sm:block absolute -translate-x-1/2 -translate-y-1/2 z-10"
+                style={{ left: `${spot.leftPct}%`, top: `${spot.topPct}%` }}
+                onMouseEnter={() => setActiveId(spot.id)}
+                onMouseLeave={() => setActiveId((prev) => (prev === spot.id ? null : prev))}
+              >
+                <button
+                  type="button"
+                  aria-label={spot.title}
+                  aria-expanded={isOpen}
+                  data-hotspot={spot.id}
+                  onFocus={() => setActiveId(spot.id)}
+                  onBlur={() => setActiveId((prev) => (prev === spot.id ? null : prev))}
+                  onClick={() => setActiveId((prev) => (prev === spot.id ? null : spot.id))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setActiveId(null);
+                  }}
+                  className="w-5 h-5 rounded-full border-2 border-[var(--pg-primary)] bg-[var(--pg-canvas)]/90 flex items-center justify-center cursor-pointer transition-transform duration-120 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pg-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--pg-canvas)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isOpen ? "bg-[var(--pg-primary)]" : "bg-[var(--pg-primary)]/75"
+                    }`}
+                  />
+                </button>
 
-            {/* Layer 2: Run risk trend screenshot */}
-            <figure className="pg-preview-layer-2 m-0 lg:col-span-12 border border-[var(--pg-line)] rounded-[8px] bg-[var(--pg-panel)] overflow-hidden">
-              <figcaption className="px-3 py-2 border-b border-[var(--pg-line)] pg-label-sm text-[var(--pg-text-muted)] flex items-center justify-between">
-                <span>Layer 3 · Mean finding risk vs CI gate threshold</span>
-                <span className="pg-code-sm">
-                  {featuredFinding?.ruleId ?? "PG-WF-001"} · Risk {sampleAnalysis.risk.score}/100 ({sampleAnalysis.risk.grade})
-                </span>
-              </figcaption>
-              <img
-                src={`/images/preview/run-risk-${themeSuffix}-1x.webp`}
-                srcSet={`/images/preview/run-risk-${themeSuffix}-1x.webp 1x, /images/preview/run-risk-${themeSuffix}-2x.webp 2x`}
-                alt="PipelineGuard mean finding risk trend chart plotted against the 70-point CI gate threshold"
-                loading="lazy"
-                className="block w-full h-auto"
-              />
-            </figure>
-          </div>
-
-          {/* 3 Focusable Hotspot Controls + Accessible Callout */}
-          <div className="mt-5 pt-4 border-t border-[var(--pg-line)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Dashboard walkthrough hotspots">
-              {HOTSPOTS.map((spot) => {
-                const selected = activeHotspot === spot.id;
-                return (
-                  <button
-                    key={spot.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActiveHotspot(spot.id)}
-                    onMouseEnter={() => setActiveHotspot(spot.id)}
-                    onFocus={() => setActiveHotspot(spot.id)}
-                    className={`h-8 px-3 rounded-[8px] pg-label-sm border transition-colors cursor-pointer ${
-                      selected
-                        ? "bg-[var(--pg-raised)] text-[var(--pg-primary)] border-[var(--pg-primary)]"
-                        : "bg-[var(--pg-panel)] text-[var(--pg-text-muted)] border-[var(--pg-line)] hover:text-[var(--pg-text)]"
+                {isOpen && (
+                  <div
+                    role="status"
+                    className={`absolute top-7 w-64 p-3 rounded-[8px] border border-[var(--pg-line-strong)] bg-[var(--pg-panel)] text-left pointer-events-none shadow-[var(--pg-overlay-shadow)] ${
+                      spot.calloutAlign === "right" ? "right-0" : "left-0"
                     }`}
                   >
-                    {spot.label}
-                  </button>
-                );
-              })}
-            </div>
+                    <div className="pg-label-md font-semibold text-[var(--pg-text)]">
+                      {spot.title}
+                    </div>
+                    <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
+                      {spot.detail}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
 
-            <div className="md:max-w-md pg-body-sm text-[var(--pg-text)]">
-              <span className="font-medium">{current.title}:</span>{" "}
-              <span className="text-[var(--pg-text-muted)]">{current.detail}</span>
-            </div>
+        {/* Accessible compact controls for touch / narrow (<640px) screens */}
+        <div className="sm:hidden p-3 border-t border-[var(--pg-line)] space-y-2 bg-[var(--pg-canvas)]">
+          <div className="flex flex-wrap gap-1.5">
+            {HOTSPOTS.map((spot) => {
+              const selected = (current?.id ?? "queue") === spot.id;
+              return (
+                <button
+                  key={spot.id}
+                  type="button"
+                  onClick={() => setActiveId(spot.id)}
+                  className={`h-8 px-2.5 rounded-[8px] pg-label-sm border cursor-pointer ${
+                    selected
+                      ? "border-[var(--pg-primary)] bg-[var(--pg-raised)] text-[var(--pg-primary)]"
+                      : "border-[var(--pg-line)] bg-[var(--pg-panel)] text-[var(--pg-text-muted)]"
+                  }`}
+                >
+                  {spot.title}
+                </button>
+              );
+            })}
           </div>
+          <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+            <span className="font-medium text-[var(--pg-text)]">
+              {(current ?? HOTSPOTS[0]).title}:
+            </span>{" "}
+            {(current ?? HOTSPOTS[0]).detail}
+          </p>
         </div>
       </Panel>
     </section>

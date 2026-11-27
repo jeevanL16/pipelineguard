@@ -91,6 +91,12 @@ async function pngBufferToWebp(page, pngBuf, scale) {
 
 async function run() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  for (const oldFile of fs.readdirSync(OUT_DIR)) {
+    if (/^(needs-attention|open-now|run-risk)-.*\.webp$/i.test(oldFile)) {
+      fs.unlinkSync(path.join(OUT_DIR, oldFile));
+    }
+  }
+
   const server = await startPreviewServer();
   const executablePath = resolveChromiumExecutable();
   const browser = await chromium.launch({
@@ -103,7 +109,7 @@ async function run() {
   try {
     for (const theme of ["dark", "light"]) {
       const context = await browser.newContext({
-        viewport: { width: 1360, height: 960 },
+        viewport: { width: 1200, height: 760 },
         deviceScaleFactor: 2,
       });
       await context.addInitScript((t) => {
@@ -131,32 +137,35 @@ async function run() {
       await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
       await page.waitForSelector("text=Needs attention", { timeout: 10000 });
       await page.waitForSelector("text=Mean finding risk by date", { timeout: 10000 });
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(450);
 
-      // Locate the 3 Overview layer elements directly inside <main>
-      const main = page.locator("main");
-      const panels = [
-        { key: "needs-attention", locator: main.locator("> div > div.grid > div").nth(0) },
-        { key: "open-now", locator: main.locator("> div > div.grid > div").nth(1) },
-        { key: "run-risk", locator: main.locator("> div > div").nth(1) },
-      ];
+      // Compute exact element box of Audit log nav item & Needs attention panels for documentation
+      const layoutInfo = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const vh = document.documentElement.scrollHeight;
+        const audit = Array.from(document.querySelectorAll("a")).find((a) => /audit log/i.test(a.textContent || ""));
+        const ar = audit ? audit.getBoundingClientRect() : null;
+        return {
+          vw,
+          vh,
+          auditNav: ar ? { leftPct: +(ar.left / vw * 100).toFixed(1), rightPct: +(ar.right / vw * 100).toFixed(1), topPct: +(ar.top / vh * 100).toFixed(1), bottomPct: +(ar.bottom / vh * 100).toFixed(1) } : null,
+        };
+      });
 
-      for (const p of panels) {
-        const png2x = await p.locator.screenshot({ type: "png" });
-        const webp2x = await pngBufferToWebp(page, png2x, 1);
-        const webp1x = await pngBufferToWebp(page, png2x, 0.5);
+      const png2x = await page.screenshot({ type: "png", fullPage: true });
+      const webp2x = await pngBufferToWebp(page, png2x, 1);
+      const webp1x = await pngBufferToWebp(page, png2x, 0.5);
 
-        const f1x = `${p.key}-${theme}-1x.webp`;
-        const f2x = `${p.key}-${theme}-2x.webp`;
-        fs.writeFileSync(path.join(OUT_DIR, f1x), webp1x);
-        fs.writeFileSync(path.join(OUT_DIR, f2x), webp2x);
-        saved.push({ f1x, bytes1x: webp1x.length, f2x, bytes2x: webp2x.length });
-      }
+      const f1x = `overview-${theme}-1x.webp`;
+      const f2x = `overview-${theme}-2x.webp`;
+      fs.writeFileSync(path.join(OUT_DIR, f1x), webp1x);
+      fs.writeFileSync(path.join(OUT_DIR, f2x), webp2x);
+      saved.push({ theme, f1x, bytes1x: webp1x.length, f2x, bytes2x: webp2x.length, layoutInfo });
 
       await context.close();
     }
 
-    console.log("CAPTURED_PREVIEW_WEBP:", JSON.stringify(saved, null, 2));
+    console.log("CAPTURED_OVERVIEW_WEBP:", JSON.stringify(saved, null, 2));
   } finally {
     await browser.close();
     if (process.platform === "win32") {

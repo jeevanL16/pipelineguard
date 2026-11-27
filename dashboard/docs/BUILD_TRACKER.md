@@ -17,8 +17,8 @@
 | 3D Phase 6 — LedgerChain3D (Artifacts) | Done | 2026-11-26 | 2026-11-26 | 50c8254 |
 | 3D Phase 7 — Verification & Docs | Done | 2026-11-26 | 2026-11-26 | 8d920fe |
 | Step 0 — Locate & Commit Redesign Docs | Done | 2026-11-27 | 2026-11-27 | a6ff876 |
-| R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| R1 — Kill List, Hero, Flat Preview, Rules | Not started | — | — | — |
+| R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | 72eaf02 |
+| R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | R2 — Iso Kit & Architecture Scene SVG | Not started | — | — | — |
 | R3 — How It Works & Attack Path SVG | Not started | — | — | — |
 | R4 — Remove Three.js & Supersede 3D Spec | Not started | — | — | — |
@@ -316,6 +316,30 @@
   - *Rules, Preview, Artifacts (`06-rules`, `07-preview`, `10-artifacts`):* `RuleCatalog3D` duplicates the catalog table below it and truncates outer bars at `768px`; CSS 3D tilted screenshots blur table numerals and crowd `"Layer 1/2/3"` captions; `LedgerArtifactScene3D` renders nearly invisible staircases that collide with the `"Chain locked · Pass"` badge at `1024px`. All four will be deleted or replaced cleanly in `R1`.
   - *Additional layout defect spotted in `768-dark/01-hero.png`:* At `768px` width, `LandingNav` middle nav links collide behind the centered `ThemeSwitch` pill (`Playground Docs` overlaps theme buttons); `R1` will fix the nav breakpoint/spacing cleanly so zero collisions occur at `768px`.
 
+### Phase R1 — Kill List Deletions, Hero Fold Fix, Flat Dashboard Preview & Rules Cleanup
+
+- **Goal:** Amend `DESIGN.md` (Elevation & Depth illustration sentence) and pass `designmd lint` with 0 errors; delete `HeroGateScene`/`HeroGateSlot`, `RuleCatalog3D` (+ CSS weight band), and `LedgerArtifactScene3D` on `/app/artifacts`; pull `HeroScanDemo` cleanly above the `1440x900` fold; fix the `LandingNav` 768px overlap; replace the CSS-3D tilted preview with one crisp flat Overview screenshot per theme + 3 non-overlapping 20px verdigris hotspots (`Ranked queue`, `Evidence drawer`, `Audit log`).
+- **Files changed:**
+  - `DESIGN.md` (added Section 6 one-sentence illustration amendment to `## Elevation & Depth`).
+  - Deleted: `HeroGateSlot.tsx`, `HeroGateScene.tsx`, `three/state/heroScanStore.ts`, `heroScanStore.test.ts`, `RuleCatalog3D.tsx`, and the 12 old cropped preview WebPs (`needs-attention-*`, `open-now-*`, `run-risk-*`).
+  - Added: `dashboard/public/images/preview/overview-{dark,light}-{1x,2x}.webp` & `dashboard/docs/screenshots/r1/{1440-light,1440-dark,1024-dark,768-dark}/*.png`.
+  - Updated: `LandingNav.tsx` (`hidden lg:flex` to prevent 768px link/switch overlap), `LandingPage.tsx`, `HeroScanDemo.tsx`, `RulesCatalogSection.tsx` (`scroll-mt-20` + table-only catalog), `ArtifactsPage.tsx`, `DashboardPreviewSection.tsx` (flat `panel` + 3 `20px` hotspots + `--pg-overlay-shadow` callout card), `tokens.css` (removed `.pg-preview-3d-*` CSS transforms/keyframes), `capturePreviewScreenshots.mjs`, and `phase4Data.test.ts`.
+- **Commands run (PASS / FAIL):**
+  - `npx --yes --package=@google/design.md designmd lint DESIGN.md` -> **PASS** (`0 errors, 25 warnings, 1 info`).
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`).
+  - `npm run lint` -> **PASS** (`exit 0`).
+  - `npm test` -> **PASS** (`4 test files, 13 passed`, `exit 0`).
+  - `npm run build` + `node scripts/checkManifest3D.mjs` -> **PASS** (`exit 0`, `isolationPassed: true`, `landingStaticClosureGzKb: 246.82`, `LandingPage` `13.82 kB gz` down from `15.25 kB gz`, `ArtifactsPage` `2.50 kB gz` down from `3.09 kB gz`).
+  - `verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`).
+  - Playwright R1 check (`verify_r1.mjs` across `1440-light`, `1440-dark`, `1024-dark`, `768-dark`) -> **PASS** (`R1_VERIFY_OK`: `heroCanvases: 0`, `codeTopPx: 389` above 900px fold, `headerOverlap: false` at 1440/1024/768, `rulesCheck.canvases: 0`, `spotBoxes` all `20x20` opening callout cards cleanly, `artifactsCheck.canvases: 0`, `errors: []`).
+  - `git diff --stat -- backend security` -> **PASS** (empty).
+- **Visual Inspection Summary (Three Sentences on R1 Screenshots):**
+  - *Hero (`00-fold.png`):* Removing the unlabeled `HeroGateScene` pulls `Sample workflow: ci.yml` cleanly above the `1440x900` fold (`codeTopPx: 389`) alongside `LandingNav` at `768px` with zero link collision (`768-dark/00-fold.png`). The weakest remaining element below Hero is `AttackPath3D` (`R3`), whereas the hero code + findings stepper now owns full focus cleanly until "Show fix" stamps the real SHA-256 `Seal`. By deleting `HeroGateSlot` and tightening top padding (`pt-8 sm:pt-10`), both panels sit balanced side-by-side in light and dark themes.
+  - *Flat Dashboard Preview (`07-preview.png`):* Replacing the three tilted screenshots with a single flat Overview capture (`overview-light`/`overview-dark`) restores razor-sharp monospace legibility and fits `Needs attention`, `Open now`, `Mean finding risk`, and the `Audit log` nav rail inside one quiet `panel`. The weakest point is that opening a callout temporarily covers middle queue rows while focused, whereas all three `20px` verdigris hotspot pins themselves sit completely inside clean whitespace margins covering zero text across `1440`, `1024`, and `768`. I removed all CSS perspective/layer captions and added `--pg-overlay-shadow` keyboard/hover callout cards.
+  - *Rules & Artifacts (`06-rules.png`, `10-artifacts.png`):* Removing `RuleCatalog3D` and `LedgerArtifactScene3D` eliminates redundant bars and low-contrast staircases so `/#rules` shows the Severity chips directly over the catalog table and `/app/artifacts` displays Outcome, Verified Seal, digests, and verification log cleanly. Zero decorative graphics distract from `/app` triage workflows, and zero JS chunks load WebGL on `/app/artifacts`. We kept `LedgerChainGroup` inside `LedgerChain3D.tsx` temporarily until `GateSequence3D` is rebuilt in `R3`.
+- **Deviations from spec:** Fixed `LandingNav` `768px` nav link overlap spotted during R0 inspection (`hidden md:flex` -> `hidden lg:flex`); optional 2D rules strip skipped per brief §5 because it duplicated table Severity column.
+- **Open questions:** None — proceed to **Phase R2** (Isometric kit `src/iso/` and rebuilt `Architecture` SVG scene).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -341,5 +365,5 @@
 
 ## 5. Blockers and Next Action
 
-- **Blockers:** None (note: root `M DESIGN.md` pre-dated Step 0 and will remain unstaged until the explicit R1 Section 6 amendment is applied and linted).
-- **Next action:** Execute **Phase R1** — amend `DESIGN.md`, delete `HeroGateSlot`/`HeroGateScene`, `RuleCatalog3D` (+ band), `LedgerArtifactScene3D`, replace tilted `DashboardPreview3D` with 1 flat light/dark Overview screenshot + 3 non-overlapping verdigris hotspots, fix `LandingNav` 768px link overlap, verify screenshots, update tracker, and commit.
+- **Blockers:** None.
+- **Next action:** Execute **Phase R2** — build zero-dependency isometric SVG kit (`dashboard/src/iso/`) with `--pg-iso-top/left/right` tokens in `tokens.css` and rebuild `Architecture` section to match `dashboard/design/reference/architecture-reference.svg` (`U=56`, `1177x710`, 6 gates, bottom-left copy/controls, top-right legend, `>=1024px` SVG + `<1024px` Flat view, Playwright Section 7 gates).
