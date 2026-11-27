@@ -1,6 +1,6 @@
 # PipelineGuard Frontend Build Tracker
 
-> Source of truth: [DESIGN.md](../../DESIGN.md) and [GATEHOUSE_3D_LAYER_SPEC.md](../../GATEHOUSE_3D_LAYER_SPEC.md).
+> Source of truth: [DESIGN.md](../../DESIGN.md), [GATEHOUSE_3D_REDESIGN.md](../design/GATEHOUSE_3D_REDESIGN.md) (supersedes [GATEHOUSE_3D_LAYER_SPEC.md](../../GATEHOUSE_3D_LAYER_SPEC.md) where they disagree), and [architecture-reference.svg](../design/reference/architecture-reference.svg).
 
 ## 1. Status Table
 
@@ -15,7 +15,14 @@
 | 3D Phase 4 — RuleCatalog3D & AttackPath3D | Done | 2026-11-26 | 2026-11-26 | fab9f6c |
 | 3D Phase 5 — DashboardPreview3D (CSS) | Done | 2026-11-26 | 2026-11-26 | 150b3e1 |
 | 3D Phase 6 — LedgerChain3D (Artifacts) | Done | 2026-11-26 | 2026-11-26 | 50c8254 |
-| 3D Phase 7 — Verification & Docs | Done | 2026-11-26 | 2026-11-26 | pending commit |
+| 3D Phase 7 — Verification & Docs | Done | 2026-11-26 | 2026-11-26 | 8d920fe |
+| Step 0 — Locate & Commit Redesign Docs | Done | 2026-11-27 | 2026-11-27 | a6ff876 |
+| R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | pending commit |
+| R1 — Kill List, Hero, Flat Preview, Rules | Not started | — | — | — |
+| R2 — Iso Kit & Architecture Scene SVG | Not started | — | — | — |
+| R3 — How It Works & Attack Path SVG | Not started | — | — | — |
+| R4 — Remove Three.js & Supersede 3D Spec | Not started | — | — | — |
+| R5 — Final Verification Gates | Not started | — | — | — |
 
 ## 2. Per-Phase Log
 
@@ -280,11 +287,41 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — all Phases (A, B, and 3D Phases 0–7) are Done.
 
+### Phase R0 — Screenshot Capture & 7-Point Scene Audit
+
+- **Goal:** Locate all redesign briefs/references (Step 0), capture every landing section and `/app/artifacts` across `1440` light & dark, `1024`, and `768`, visually inspect every capture, and apply the 7-point keep-or-kill test (`GATEHOUSE_3D_REDESIGN.md` §2) to produce an unambiguous R1–R4 plan.
+- **Files changed:**
+  - `dashboard/docs/screenshots/r0/{1440-light,1440-dark,1024-dark,768-dark}/{00-fold,01-hero,02-incidents,03-playground,04-how-it-works,05-architecture,06-rules,07-preview,08-faq,09-cta,10-artifacts}.png` (`44` screenshots total, `4.93 MB`).
+  - `dashboard/docs/BUILD_TRACKER.md` (R0 verdict table, Step 0 file inventory, and Phase R0 observations).
+- **Commands run (PASS / FAIL):**
+  - `Get-ChildItem ...` (Step 0 search across repo root, `dashboard/`, Downloads, Desktop) -> **PASS** (all 7 docs located; 4 new files copied cleanly to `dashboard/design/` and `dashboard/design/reference/` in commit `a6ff876`).
+  - `$env:VITE_E2E="1"; npm run build; node capture_r0.mjs` -> **PASS** (`R0_CAPTURE_OK`, 44 PNGs captured across all 9 landing `<section>` bands + `/app/artifacts` after SHA-256 verification, 0 console/page errors, `scrollWidth === innerWidth`).
+  - `Remove-Item Env:VITE_E2E; npx tsc --noEmit; npm run lint; npm run build; git diff --stat -- backend security` -> **PASS** (`exit 0`, production bundle restored cleanly, `backend/` and `security/` untouched).
+- **7-Point Keep-or-Kill Verdict Table:**
+
+| Scene (Route / Section) | 1. Names | 2. Adds something | 3. Legible >=12px / no overlap | 4. Fills band (>=70% W, >=55% H) | 5. One idea | 6. Both themes (>=3:1 / 4.5:1) | 7. Fallback parity | Verdict & Target Phase |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `HeroGateScene` (`/`, beside H1) | Fail (unlabeled slabs) | Fail (repeats `HeroScanDemo` below) | Fail (no text; tiny ornament) | Fail (~45% H inside whitespace) | Pass | Fail (grey frame low contrast on light) | Pass | **Delete** (`R1`) |
+| `AttackPath3D` (`/#incidents`) | Fail (anonymous plates) | Pass (shows guard intercept vs bypass) | Fail (clips left/right at `768px`) | Fail (~190px strip, >70px gap) | Pass | Fail (plate outlines invisible on light `#F4F7F6` and dark `#142329`) | Pass | **Rebuild** as isometric SVG using `src/iso/` (`R3`) |
+| `GateSequence3D` (`/#how-it-works`) | Fail (unlabeled cubes & floating diamond) | Pass (4-stage deterministic flow) | Fail (Stage 1 clipped off left edge in all widths) | Fail (~120px strip inside 280px height) | Pass | Fail (white plate on light canvas < 3:1 outline) | Pass | **Rebuild** as isometric SVG using `src/iso/` (`R3`) |
+| `ArchitectureFlow3D` (`/#architecture`) | Pass (`graph.ts` 16 nodes) | Pass (stage fan-in/fan-out) | Fail (DOM pills collide heavily and clip off edges at `1024`/`768`) | Fail (~100px strip in 380px empty height = 26%) | Pass | Fail (white plates invisible on light canvas) | Pass | **Rebuild** as isometric SVG matching `architecture-reference.svg` (`R2`) |
+| `RuleCatalog3D` (`/#rules`) | Pass (`001`–`023`) | Fail (repeats table Severity column verbatim) | Fail (no descriptions; clips `001`–`003` & `021`–`023` at `768`) | Fail (~100px bars in 180px height) | Pass | Pass | Pass | **Delete** (`R1`) |
+| `DashboardPreview3D` (`/`, Daily triage) | Partial | Pass (real UI views) | Fail (CSS skew blurs monospace text & clips borders; sticky nav caught above fold) | Partial (overflows tilted edges) | Fail (3 split captions vs 1 view) | Pass | Pass | **Delete tilt/layers; replace with 1 flat screenshot per theme + 3 hotspots** (`R1`) |
+| `LedgerArtifactScene3D` (`/app/artifacts`) | Fail (first 3 blocks unnamed) | Fail (repeats Verified seal & badge above it) | Fail (`sha256:...` overlaps `Chain locked` badge at `1024px`) | Fail (tiny staircase in empty box) | Fail (clutters quiet `/app` workspace) | Fail (blocks blend into `#FFFFFF` light and `#142329` dark panels) | Pass | **Delete** (`R1`) |
+
+- **Visual Observations From Inspected R0 Screenshots (`1440-light`, `1440-dark`, `1024-dark`, `768-dark`):**
+  - *Hero (`00-fold`, `01-hero`):* The floating slab stack on the right pushes `HeroScanDemo` below the `1440x900` fold (`00-fold.png` clips the bottom half of the sample panel) without explaining what any colored slab means. Removing `HeroGateSlot` pulls the real code + findings interactive card cleanly into view above the fold.
+  - *Incidents & How It Works (`02-incidents`, `04-how-it-works`):* Both WebGL strips leave huge empty vertical padding, nearly vanish on light mode (`#F4F7F6` background vs `#FFFFFF` plates with faint stroke), and clip Station 1 or edge pills horizontally across `1440`, `1024`, and `768`. Both carry real causal ideas (`With/Without guard` intercept and 4-stage pipeline transformation), so rebuilding them with our `src/iso/` kit + card callouts in `R3` cleanly solves legibility and contrast.
+  - *Architecture (`05-architecture`):* Squeezed into a ~100px vertical band inside 380px empty height with overlapping labels (`GitHub repository`, `Workflow YAML`, `Rule engine`, `Secret detectors`, `Artifact verifier`) and edge clipping at `1024` and `768`. Rebuilding to `architecture-reference.svg` (`U=56`, `1177x710`, 6 gates with clean non-overlapping card callouts) in `R2` directly fixes every failure.
+  - *Rules, Preview, Artifacts (`06-rules`, `07-preview`, `10-artifacts`):* `RuleCatalog3D` duplicates the catalog table below it and truncates outer bars at `768px`; CSS 3D tilted screenshots blur table numerals and crowd `"Layer 1/2/3"` captions; `LedgerArtifactScene3D` renders nearly invisible staircases that collide with the `"Chain locked · Pass"` badge at `1024px`. All four will be deleted or replaced cleanly in `R1`.
+  - *Additional layout defect spotted in `768-dark/01-hero.png`:* At `768px` width, `LandingNav` middle nav links collide behind the centered `ThemeSwitch` pill (`Playground Docs` overlaps theme buttons); `R1` will fix the nav breakpoint/spacing cleanly so zero collisions occur at `768px`.
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
 | --- | --- | --- |
 | Spec path `dashboard/design/DESIGN.md` & `dashboard/design/GATEHOUSE_3D_LAYER_SPEC.md` | Checked `Test-Path dashboard\design\*` vs repo root | Paths in `dashboard/design/` do not exist; actual specs live at `d:\pipelineguard\DESIGN.md` and `d:\pipelineguard\GATEHOUSE_3D_LAYER_SPEC.md`. |
+| Step 0 file search (`GATEHOUSE_3D_REDESIGN.md`, `architecture-reference.{svg,png,py}`, plus `DESIGN.md`, `GATEHOUSE_3D_LAYER_SPEC.md`, `BUILD_TRACKER.md`) | Recursive case-insensitive scan across repo root, `dashboard/`, `Downloads`, and `Desktop` + SHA-256 verification | All 4 new files found with identical timestamps & SHA-256 in both repo root and `C:\Users\Jeevan\Downloads\`: (1) `GATEHOUSE_3D_REDESIGN.md` (`8,747` B, `2026-11-27 13:43:40`) -> copied to `d:\pipelineguard\dashboard\design\GATEHOUSE_3D_REDESIGN.md`; (2) `architecture-reference.svg` (`28,531` B, `13:43:43`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.svg`; (3) `architecture-reference.png` (`83,154` B, `13:43:45`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.png`; (4) `architecture-reference.py` (`4,240` B, `13:43:09`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.py`. Existing untouched docs verified at: (5) `d:\pipelineguard\DESIGN.md` (`55,647` B, `2026-11-26 10:17:09`; older copy in Downloads `55,603` B `2026-11-25 19:00:58`), (6) `d:\pipelineguard\GATEHOUSE_3D_LAYER_SPEC.md` (`38,846` B, `2026-11-26 10:14:27`; matching copy in Downloads), (7) `d:\pipelineguard\dashboard\docs\BUILD_TRACKER.md`. |
 | 3D spec §4.5 imports `../../styles/motion` and `heroScanStore` | Inspected `dashboard/src/` file tree | Actual motion helper lives at `dashboard/src/motion/motion.ts`; 3D stores will live under `dashboard/src/three/state/`. |
 | Rule engine export symbols for UI & 3D | Verified `src/rules/{analyzer,registry,sampleWorkflows,severity}.ts` & ran `verifyRules.ts` | Exports `analyzeWorkflowText`, `calculateRisk`, `WORKFLOW_RULES` (24 entries: 23 active + `PG-WF-900`), `lookupRule`, `HERO_BROKEN_WORKFLOW`, `HERO_FIXED_WORKFLOW`, `PLAYGROUND_SAMPLES`, `SECRET_PATTERN_RULES`, `SEVERITY_META`. |
 | React & Three.js peer dependency compatibility | Ran `npm ls react` and `npm view` for 3D packages | Installed `react@19.3.0`; `three@0.187.0`, `@react-three/fiber@9.8.2` (`react >=19 <19.4`), `@react-three/drei@10.7.9` (`react ^19`) are mutually compatible. |
@@ -300,8 +337,9 @@
 | 2026-11-26 | Classify Phase A findings A1–A14 strictly against `DESIGN.md` and hard constraints so Phase B touches only genuine `DESIGN.md` / correctness gaps before 3D Phase 0. | Matches requested three-stage execution order (A -> B -> 3D 0..7). |
 | 2026-11-26 | Copy `@fontsource/instrument-sans` & `@fontsource/jetbrains-mono` Latin `.woff2` subsets into `dashboard/public/fonts/` and preload weights 400 & 600 cleanly via `/fonts/...`. | Ensures 100% offline deterministic font delivery with zero external Google Fonts dependency and matching preload URLs (<35 kB for 400+600). |
 | 2026-11-26 | Keep `eslint.config.js` scoped to JS/JSX rather than forcing `--legacy-peer-deps` on `typescript-eslint@8.74.0` against `typescript@7.0.2`. | Clean npm resolution and native TypeScript 7 validation via `npx tsc --noEmit`. |
+| 2026-11-27 | Kill `HeroGateScene`, `RuleCatalog3D`, `LedgerArtifactScene3D`, and CSS tilted preview layers (`R1`); rebuild `ArchitectureFlow3D` (`R2`) and `GateSequence3D` + `AttackPath3D` (`R3`) as `src/iso/` isometric SVGs; skip optional 2D rules bar strip. | Every deleted scene failed >=3 of the 7 rubric criteria; skipping the 2D rules strip avoids duplicating the table severity column; rebuilding `HowItWorks` and `AttackPath` in `src/iso/` gives both themes crisp `>=3:1` outlines and `>=12px` card labels. |
 
 ## 5. Blockers and Next Action
 
-- **Blockers:** None.
-- **Next action:** Complete — all requested phases (Phase A, Phase B, and Gatehouse 3D Layer Spec Phases 0–7) are finished and verified with zero console errors, zero idle GPU frames, isolated lazy bundles (< 280 KB gz), and zero changes to `backend/` or `security/`.
+- **Blockers:** None (note: root `M DESIGN.md` pre-dated Step 0 and will remain unstaged until the explicit R1 Section 6 amendment is applied and linted).
+- **Next action:** Execute **Phase R1** — amend `DESIGN.md`, delete `HeroGateSlot`/`HeroGateScene`, `RuleCatalog3D` (+ band), `LedgerArtifactScene3D`, replace tilted `DashboardPreview3D` with 1 flat light/dark Overview screenshot + 3 non-overlapping verdigris hotspots, fix `LandingNav` 768px link overlap, verify screenshots, update tracker, and commit.
