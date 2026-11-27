@@ -1,98 +1,49 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  flexRender,
-  type SortingState,
-} from "@tanstack/react-table";
-import {
-  getCoreRowModel,
-  getSortedRowModel,
-  useLegacyTable,
-  type LegacyColumnDef,
-} from "@tanstack/react-table/legacy";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { EmptyState, ErrorPanel, Skeleton } from "../../ui";
-import { ApiError, type ApiAuditLog } from "../../services/api";
+import { ArrowDownUp } from "lucide-react";
+import { Button, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
+import { SeverityShapeIcon } from "../../ui/Badge";
+import { ApiError } from "../../services/api";
 import { useAuditLogsQuery } from "../findings/queries";
-import { formatIsoDateTime } from "../findings/utils";
+import {
+  formatAuditTransitionSummary,
+  formatIsoDateTime,
+  formatRelativeTimeAgo,
+} from "../findings/utils";
 
 export function AuditLogPage() {
   const navigate = useNavigate();
   const auditQuery = useAuditLogsQuery();
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [newestFirst, setNewestFirst] = useState(true);
 
-  const columns = useMemo<LegacyColumnDef<ApiAuditLog>[]>(
-    () => [
-      {
-        id: "id",
-        header: "Record",
-        accessorKey: "id",
-        cell: ({ row }) => (
-          <span className="pg-code-sm text-[var(--pg-text-muted)]">#{row.original.id}</span>
-        ),
-      },
-      {
-        id: "event_id",
-        header: "Finding",
-        accessorKey: "event_id",
-        cell: ({ row }) => (
-          <span className="pg-code-sm text-[var(--pg-primary)] font-medium">
-            {row.original.event_id}
-          </span>
-        ),
-      },
-      {
-        id: "transition",
-        header: "Status transition",
-        accessorFn: (row) => `${row.previous_status || "OPEN"} -> ${row.new_status}`,
-        cell: ({ row }) => (
-          <span className="inline-flex items-center gap-2 pg-code-sm">
-            <span className="text-[var(--pg-text-muted)]">
-              {row.original.previous_status || "OPEN"}
-            </span>
-            <span aria-hidden="true" className="text-[var(--pg-text-muted)]">→</span>
-            <span className="text-[var(--pg-text)]">{row.original.new_status}</span>
-          </span>
-        ),
-      },
-      {
-        id: "actor",
-        header: "Actor",
-        accessorKey: "actor",
-        cell: ({ row }) => (
-          <span className="pg-body-sm text-[var(--pg-text)]">{row.original.actor}</span>
-        ),
-      },
-      {
-        id: "changed_at",
-        header: "Changed",
-        accessorFn: (row) => row.changed_at || "",
-        cell: ({ row }) => (
-          <span className="pg-data-md text-[var(--pg-text-muted)]">
-            {formatIsoDateTime(row.original.changed_at)}
-          </span>
-        ),
-      },
-    ],
-    []
-  );
-
-  const table = useLegacyTable({
-    data: auditQuery.data ?? [],
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
-
-  const rows = table.getRowModel().rows;
+  const records = useMemo(() => {
+    const items = [...(auditQuery.data ?? [])];
+    items.sort((a, b) => {
+      const ta = Date.parse(a.changed_at || "") || a.id;
+      const tb = Date.parse(b.changed_at || "") || b.id;
+      return newestFirst ? tb - ta : ta - tb;
+    });
+    return items;
+  }, [auditQuery.data, newestFirst]);
 
   return (
-    <div className="space-y-5">
-      <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-        Append-only record of finding status transitions and analyst sign-offs.
-      </p>
+    <div className="max-w-[1160px] space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+          Append-only decision record of finding status transitions and analyst sign-offs.
+        </p>
+
+        {records.length > 0 && (
+          <Button
+            variant="secondary"
+            size="compact"
+            onClick={() => setNewestFirst((p) => !p)}
+          >
+            <ArrowDownUp size={14} strokeWidth={1.5} />
+            {newestFirst ? "Newest first" : "Oldest first"}
+          </Button>
+        )}
+      </div>
 
       {auditQuery.isError && (
         <ErrorPanel
@@ -106,84 +57,79 @@ export function AuditLogPage() {
         />
       )}
 
-      {!auditQuery.isLoading && rows.length === 0 ? (
+      {!auditQuery.isLoading && records.length === 0 ? (
         <EmptyState
           title="No audit entries yet"
           description="Changing a finding status records a permanent entry here."
         />
       ) : (
-        <div className="bg-[var(--pg-panel)] border border-[var(--pg-line)] rounded-[14px] overflow-hidden">
-          <div className="overflow-x-auto max-h-[600px]">
-            <table className="w-full border-collapse text-left">
-              <thead className="sticky top-0 z-10 bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
-                {table.getHeaderGroups().map((hg) => (
-                  <tr key={hg.id}>
-                    {hg.headers.map((header) => {
-                      const sorted = header.column.getIsSorted();
-                      const ariaSort =
-                        sorted === "asc"
-                          ? "ascending"
-                          : sorted === "desc"
-                          ? "descending"
-                          : "none";
-                      return (
-                        <th
-                          key={header.id}
-                          aria-sort={header.column.getCanSort() ? ariaSort : undefined}
-                          className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)] whitespace-nowrap"
-                        >
-                          <button
-                            type="button"
-                            onClick={header.column.getToggleSortingHandler()}
-                            className="inline-flex items-center gap-1.5 text-inherit hover:text-[var(--pg-text)] bg-transparent cursor-pointer"
-                          >
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                            {sorted === "asc" ? (
-                              <ArrowUp size={13} strokeWidth={1.5} />
-                            ) : sorted === "desc" ? (
-                              <ArrowDown size={13} strokeWidth={1.5} />
-                            ) : (
-                              <ArrowUpDown size={13} strokeWidth={1.5} className="opacity-50" />
-                            )}
-                          </button>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </thead>
-              <tbody className="divide-y divide-[var(--pg-line)]">
-                {auditQuery.isLoading
-                  ? [1, 2, 3].map((idx) => (
-                      <tr key={idx} className="h-10">
-                        <td className="px-4 py-2"><Skeleton width="40px" height="16px" /></td>
-                        <td className="px-4 py-2"><Skeleton width="100px" height="16px" /></td>
-                        <td className="px-4 py-2"><Skeleton width="160px" height="16px" /></td>
-                        <td className="px-4 py-2"><Skeleton width="70px" height="16px" /></td>
-                        <td className="px-4 py-2"><Skeleton width="110px" height="16px" /></td>
-                      </tr>
-                    ))
-                  : rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={() =>
-                          navigate(
-                            `/app/findings?finding=${encodeURIComponent(row.original.event_id)}`
-                          )
-                        }
-                        className="h-9 hover:bg-[var(--pg-raised)] transition-colors cursor-pointer"
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="py-2 px-4 align-middle">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-              </tbody>
-            </table>
+        <Panel padding="none" className="overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[var(--pg-line)] flex items-baseline justify-between gap-4">
+            <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
+              Audit decisions
+            </h2>
+            <span className="text-[13px] font-medium text-[var(--pg-text-muted)] pg-tnum">
+              {auditQuery.isLoading ? "Loading…" : `${records.length} recorded`}
+            </span>
           </div>
-        </div>
+
+          {auditQuery.isLoading ? (
+            <div className="p-5 space-y-3">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} width="100%" height="44px" />
+              ))}
+            </div>
+          ) : (
+            <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
+              {records.map((entry) => {
+                const summary = formatAuditTransitionSummary(entry);
+                const iso = formatIsoDateTime(entry.changed_at);
+                const rel = formatRelativeTimeAgo(entry.changed_at);
+
+                return (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/app/findings?finding=${encodeURIComponent(entry.event_id)}`)
+                      }
+                      className="w-full px-5 py-3.5 text-left flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--pg-raised)]/50 transition-colors cursor-pointer bg-transparent"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span style={{ color: "var(--pg-pass)" }} className="shrink-0">
+                          <SeverityShapeIcon shape="check" />
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              title={summary}
+                              className="text-[15px] font-semibold text-[var(--pg-text)]"
+                            >
+                              {summary}
+                            </span>
+                            <MonoChip>{entry.actor}</MonoChip>
+                          </div>
+                          <div className="text-[12px] pg-mono text-[var(--pg-text-muted)]">
+                            Record #{entry.id} · {entry.previous_status || "NEW"} → {entry.new_status}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 space-y-0.5">
+                        <div className="text-[13px] font-medium text-[var(--pg-text)] pg-tnum">
+                          {rel}
+                        </div>
+                        <div className="text-[12px] text-[var(--pg-text-muted)] pg-tnum">
+                          {iso}
+                        </div>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
       )}
     </div>
   );

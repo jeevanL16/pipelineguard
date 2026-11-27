@@ -174,6 +174,8 @@ const ROUTES_FOR_PHASE =
     ? ROUTES.filter((r) => r.key === "01-overview")
     : PHASE === "d3"
     ? ROUTES.filter((r) => ["02-findings", "03-incidents", "07-pipelines"].includes(r.key))
+    : PHASE === "d4"
+    ? ROUTES.filter((r) => ["04-workflows", "05-secrets", "06-artifacts", "08-runs", "09-audit", "10-settings"].includes(r.key))
     : ROUTES;
 
 async function routeMockApi(page) {

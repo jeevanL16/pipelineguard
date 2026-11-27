@@ -116,12 +116,12 @@ export function SettingsPage() {
   }, null);
 
   return (
-    <div className="max-w-[820px] space-y-6">
+    <div className="max-w-[920px] space-y-6">
       {/* Backend Connection Diagnostics (plain rows per DESIGN.md) */}
       <Panel className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">
+            <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
               Backend connection diagnostics
             </h2>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
@@ -140,25 +140,36 @@ export function SettingsPage() {
         </div>
 
         {rows.length > 0 && (
-          <div className="overflow-x-auto border border-[var(--pg-line)] rounded-[8px]">
+          <div className="overflow-x-auto border-t border-[var(--pg-line)] pt-2">
             <table className="w-full border-collapse text-left">
-              <thead className="border-b border-[var(--pg-line)] bg-[var(--pg-canvas)]">
-                <tr>
-                  <th className="py-2 px-3 pg-label-sm text-[var(--pg-text-muted)]">Request</th>
+              <thead>
+                <tr className="border-b border-[var(--pg-line)]">
+                  <th className="py-2 pr-3 pg-label-sm text-[var(--pg-text-muted)]">Request</th>
                   <th className="py-2 px-3 pg-label-sm text-[var(--pg-text-muted)]">Status</th>
-                  <th className="py-2 px-3 pg-label-sm text-[var(--pg-text-muted)]">Response time</th>
-                  <th className="py-2 px-3 pg-label-sm text-[var(--pg-text-muted)]">Request ID</th>
+                  <th className="py-2 px-3 pg-label-sm text-[var(--pg-text-muted)] text-right">Response time</th>
+                  <th className="py-2 pl-3 pg-label-sm text-[var(--pg-text-muted)] text-right">Request ID</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--pg-line)]">
                 {rows.map((r) => (
                   <tr key={r.request}>
-                    <td className="py-2 px-3 pg-code-sm text-[var(--pg-text)]">{r.request}</td>
-                    <td className="py-2 px-3">
-                      <Badge severity={r.ok ? "PASS" : "CRITICAL"} label={r.status} />
+                    <td className="py-2.5 pr-3 text-[12px] pg-mono text-[var(--pg-text)] break-all">
+                      {r.request}
                     </td>
-                    <td className="py-2 px-3 pg-data-md text-[var(--pg-text)]">{r.responseMs}</td>
-                    <td className="py-2 px-3 pg-code-sm text-[var(--pg-text-muted)]">{r.requestId}</td>
+                    <td className="py-2.5 px-3 text-[13px] text-[var(--pg-text)] whitespace-nowrap">
+                      <span
+                        style={{ color: r.ok ? "var(--pg-pass)" : "var(--pg-critical)" }}
+                        className="font-medium"
+                      >
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-[13px] pg-tnum text-[var(--pg-text)] text-right whitespace-nowrap">
+                      {r.responseMs}
+                    </td>
+                    <td className="py-2.5 pl-3 text-[12px] pg-mono text-[var(--pg-text-muted)] text-right whitespace-nowrap">
+                      {r.requestId}
+                    </td>
                   </tr>
                 ))}
               </tbody>

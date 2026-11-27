@@ -2,8 +2,9 @@ import React, { useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { WORKFLOW_RULES } from "../../rules/registry";
 import type { RuleCategory, Severity } from "../../rules/schemas";
+import { getSeverityMeta } from "../../rules/severity";
 import { runViewTransition } from "../../motion/motion";
-import { Badge, Button, Chip, Panel } from "../../ui";
+import { Badge, Button, Chip, EmptyState, MonoChip, Panel } from "../../ui";
 
 const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 const CATEGORIES: readonly { key: RuleCategory; label: string }[] = [
@@ -31,6 +32,11 @@ export function WorkflowsPage() {
     });
   };
 
+  const clearFilters = () => {
+    setSelectedSevs([]);
+    setSelectedCats([]);
+  };
+
   const rules = useMemo(() => {
     return WORKFLOW_RULES.filter((r) => r.category !== "system").filter((r) => {
       const sevOk = selectedSevs.length === 0 || selectedSevs.includes(r.severity);
@@ -39,11 +45,13 @@ export function WorkflowsPage() {
     });
   }, [selectedSevs, selectedCats]);
 
+  const hasFilters = selectedSevs.length > 0 || selectedCats.length > 0;
+
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1160px] space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[40rem]">
-          Deterministic AST and pattern inspection rules from{" "}
+        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[42rem]">
+          Deterministic AST and pattern inspection rules ({rules.length} active) from{" "}
           <span className="pg-code-sm text-[var(--pg-text)]">security/workflow/rules.py</span>.
         </p>
         <NavLink to="/#playground" className="no-underline">
@@ -81,46 +89,108 @@ export function WorkflowsPage() {
         </div>
       </div>
 
-      <Panel padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead className="bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
-              <tr>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Rule ID</th>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Severity</th>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Action</th>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Check</th>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Remediation</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--pg-line)]">
-              {rules.map((r) => (
-                <tr key={r.id} className="hover:bg-[var(--pg-raised)] transition-colors">
-                  <td className="py-3 px-4 pg-code-sm text-[var(--pg-text)] whitespace-nowrap align-top">
-                    <div>{r.id}</div>
-                    <div className="text-[11px] text-[var(--pg-text-muted)]">{r.cwe}</div>
-                  </td>
-                  <td className="py-3 px-4 align-top whitespace-nowrap">
-                    <Badge severity={r.severity} />
-                  </td>
-                  <td className="py-3 px-4 pg-code-sm text-[var(--pg-text)] align-top whitespace-nowrap">
-                    {r.action}
-                  </td>
-                  <td className="py-3 px-4 align-top min-w-[240px]">
-                    <div className="pg-label-md text-[var(--pg-text)]">{r.title}</div>
-                    <div className="pg-body-sm text-[var(--pg-text-muted)] mt-0.5">
-                      {r.description}
+      {rules.length === 0 ? (
+        <EmptyState
+          title="No workflow rules match these filters"
+          description="Clear the severity or category chips to inspect all 23 deterministic workflow checks."
+          actionLabel={hasFilters ? "Clear filters" : undefined}
+          onAction={hasFilters ? clearFilters : undefined}
+        />
+      ) : (
+        <Panel padding="none" className="overflow-hidden">
+          {/* Mobile & narrow cards (< 768px) */}
+          <ul className="md:hidden m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
+            {rules.map((r) => {
+              const meta = getSeverityMeta(r.severity);
+              return (
+                <li key={r.id} className="p-4 flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="w-[3px] self-stretch min-h-[44px] rounded-[1.5px] shrink-0"
+                    style={{ backgroundColor: meta.fgVar }}
+                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <MonoChip>{r.id}</MonoChip>
+                        <span className="text-[12px] pg-mono text-[var(--pg-text-muted)]">
+                          {r.cwe}
+                        </span>
+                      </div>
+                      <Badge severity={r.severity} />
                     </div>
-                  </td>
-                  <td className="py-3 px-4 pg-body-sm text-[var(--pg-text-muted)] align-top min-w-[200px]">
-                    {r.fixSummary}
-                  </td>
+                    <div className="text-[15px] leading-[1.35] font-semibold text-[var(--pg-text)]">
+                      {r.title}
+                    </div>
+                    <p className="text-[13px] text-[var(--pg-text-muted)] m-0">
+                      {r.description}
+                    </p>
+                    <div className="text-[12px] pg-mono text-[var(--pg-text-muted)]">
+                      {r.action} · {r.fixSummary}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {/* Desktop sticky table (>= 768px) with 3px severity edges and >= 12px mono floor */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
+                <tr>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Rule</th>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Severity</th>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Action</th>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Check</th>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Remediation</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+              </thead>
+              <tbody className="divide-y divide-[var(--pg-line)]">
+                {rules.map((r) => {
+                  const meta = getSeverityMeta(r.severity);
+                  return (
+                    <tr key={r.id} className="hover:bg-[var(--pg-raised)]/50 transition-colors">
+                      <td className="py-3 px-4 align-top whitespace-nowrap">
+                        <div className="flex items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="w-[3px] h-10 rounded-[1.5px] shrink-0"
+                            style={{ backgroundColor: meta.fgVar }}
+                          />
+                          <div className="space-y-1">
+                            <MonoChip>{r.id}</MonoChip>
+                            <div className="text-[12px] pg-mono text-[var(--pg-text-muted)]">
+                              {r.cwe}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 align-top whitespace-nowrap">
+                        <Badge severity={r.severity} />
+                      </td>
+                      <td className="py-3 px-4 align-top whitespace-nowrap">
+                        <MonoChip>{r.action}</MonoChip>
+                      </td>
+                      <td className="py-3 px-4 align-top min-w-[240px]">
+                        <div className="text-[15px] leading-[1.35] font-semibold text-[var(--pg-text)]">
+                          {r.title}
+                        </div>
+                        <div className="text-[13px] text-[var(--pg-text-muted)] mt-0.5">
+                          {r.description}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-[13px] text-[var(--pg-text-muted)] align-top min-w-[200px]">
+                        {r.fixSummary}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

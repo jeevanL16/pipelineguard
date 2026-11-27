@@ -1,7 +1,52 @@
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Copy } from "lucide-react";
 import { z } from "zod";
-import { Badge, Button, Field, Panel, Seal } from "../../ui";
+import {
+  Badge,
+  Button,
+  Field,
+  IsoEmptyGate,
+  Panel,
+  Seal,
+  SeverityEdgeRow,
+} from "../../ui";
+import { getSeverityMeta } from "../../rules/severity";
+import { formatShortAge, inferRuleForEvent, splitFindingDescription } from "../findings/utils";
 import { useFindingsQuery } from "../findings/queries";
+
+function DigestCopyChip({ digest, label }: { digest: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const shortHex = digest.slice(0, 12);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(digest);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore non-HTTPS clipboard denial
+    }
+  };
+
+  return (
+    <span className="inline-flex items-center gap-2 rounded-[5px] px-2 py-1 border border-[var(--pg-line)] bg-[var(--pg-canvas)] text-[12px] pg-mono pg-tnum">
+      {label && <span className="text-[var(--pg-text-muted)] font-sans">{label}</span>}
+      <span title={digest} className="text-[var(--pg-text)] select-all">
+        {shortHex}
+      </span>
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={copied ? "Digest copied" : "Copy full 64-character SHA-256 digest"}
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[var(--pg-panel)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] border border-[var(--pg-line)] text-[12px] leading-none cursor-pointer"
+      >
+        <Copy size={12} strokeWidth={1.5} />
+        <span>{copied ? "Copied" : "Copy"}</span>
+      </button>
+    </span>
+  );
+}
 
 const Sha256Schema = z
   .string()
@@ -25,6 +70,7 @@ async function computeBufferSha256(buf: ArrayBuffer): Promise<string> {
 }
 
 export function ArtifactsPage() {
+  const navigate = useNavigate();
   const eventsQuery = useFindingsQuery();
   const artifactFindings = useMemo(() => {
     const events = eventsQuery.data ?? [];
@@ -107,7 +153,7 @@ export function ArtifactsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1160px] space-y-6">
       <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[40rem]">
         SHA-256 artifact integrity verifier computed locally via Web Crypto API using the fail-closed model from{" "}
         <span className="pg-code-sm text-[var(--pg-text)]">security/artifacts/artifact_verifier.py</span>.
@@ -190,49 +236,63 @@ export function ArtifactsPage() {
         </Panel>
 
         <Panel className="lg:col-span-5 space-y-4">
-          <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Verification outcome</h2>
+          <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
+            Verification outcome
+          </h2>
 
           {!result ? (
-            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-              Select an artifact or enter text plus a trusted SHA-256 hash to run a fail-closed digest comparison.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="pg-code-sm text-[var(--pg-text)]">{result.artifactName}</span>
-                {result.outcome === "MATCH" ? (
-                  <Badge severity="PASS" label="MATCH · PASS" />
-                ) : (
-                  <Badge severity="CRITICAL" label={`${result.outcome} · BLOCK`} />
-                )}
-              </div>
-
-              {result.outcome === "MATCH" && result.actualHash && (
-                <div>
-                  <Seal digest={result.actualHash} label="Verified" animate />
-                </div>
-              )}
-
-              <div className="space-y-1.5 pt-2 border-t border-[var(--pg-line)] pg-body-sm">
-                <div>
-                  <span className="text-[var(--pg-text-muted)]">Expected: </span>
-                  <span className="pg-code-sm text-[var(--pg-text)] break-all">
-                    {result.expectedHash}
-                  </span>
-                </div>
-                {result.actualHash && (
-                  <div>
-                    <span className="text-[var(--pg-text-muted)]">Computed: </span>
-                    <span className="pg-code-sm text-[var(--pg-text)] break-all">
-                      {result.actualHash}
-                    </span>
-                  </div>
-                )}
-                {result.error && (
-                  <p className="text-[var(--pg-critical)] m-0">{result.error}</p>
-                )}
-              </div>
+            <div className="space-y-3 py-2">
+              {artifactFindings.length === 0 && <IsoEmptyGate />}
+              <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+                Select an artifact or enter text plus a trusted SHA-256 hash to run a fail-closed digest comparison.
+              </p>
             </div>
+          ) : (
+            (() => {
+              const isMatch = result.outcome === "MATCH";
+              const meta = getSeverityMeta(isMatch ? "PASS" : "CRITICAL");
+              return (
+                <div
+                  className="rounded-[10px] overflow-hidden flex"
+                  style={{ backgroundColor: meta.tintVar }}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="w-[4px] shrink-0"
+                    style={{ backgroundColor: meta.fgVar }}
+                  />
+                  <div className="flex-1 min-w-0 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-semibold pg-mono text-[var(--pg-text)] truncate">
+                        {result.artifactName}
+                      </span>
+                      {isMatch ? (
+                        <Badge severity="PASS" label="MATCH · PASS" />
+                      ) : (
+                        <Badge severity="CRITICAL" label={`${result.outcome} · BLOCK`} />
+                      )}
+                    </div>
+
+                    {isMatch && result.actualHash && (
+                      <div>
+                        <Seal digest={result.actualHash} label="Verified" animate />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <DigestCopyChip digest={result.expectedHash} label="Expected" />
+                      {result.actualHash && !isMatch && (
+                        <DigestCopyChip digest={result.actualHash} label="Computed" />
+                      )}
+                    </div>
+
+                    {result.error && (
+                      <p className="text-[var(--pg-critical)] pg-body-sm m-0">{result.error}</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           )}
 
           {artifactFindings.length > 0 && (
@@ -240,18 +300,28 @@ export function ArtifactsPage() {
               <div className="pg-label-sm text-[var(--pg-text-muted)]">
                 Recorded tamper events ({artifactFindings.length})
               </div>
-              {artifactFindings.map((evt) => (
-                <div
-                  key={evt.event_id}
-                  className="p-2.5 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] pg-body-sm"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="pg-code-sm text-[var(--pg-text)]">{evt.event_id}</span>
-                    <Badge severity={evt.severity} />
-                  </div>
-                  <p className="text-[var(--pg-text-muted)] m-0 mt-1">{evt.description}</p>
-                </div>
-              ))}
+              <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)] border border-[var(--pg-line)] rounded-[10px] overflow-hidden">
+                {artifactFindings.map((evt) => {
+                  const rule = inferRuleForEvent(evt);
+                  const split = splitFindingDescription(evt);
+                  const ts = evt.timestamp || evt.created_at;
+                  return (
+                    <li key={evt.event_id}>
+                      <SeverityEdgeRow
+                        severity={evt.severity}
+                        title={split.headline}
+                        ruleOrEventId={rule?.id ?? evt.event_id}
+                        pipelineId={evt.pipeline_id}
+                        ageLabel={formatShortAge(ts)}
+                        timestamp={ts}
+                        onClick={() =>
+                          navigate(`/app/findings?finding=${encodeURIComponent(evt.event_id)}`)
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
         </Panel>
@@ -261,7 +331,7 @@ export function ArtifactsPage() {
         <Panel padding="none" className="overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--pg-line)] flex items-center justify-between">
             <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Session verification log</h2>
-            <span className="pg-data-md text-[var(--pg-text-muted)]">{history.length} checked</span>
+            <span className="pg-data-md text-[var(--pg-text-muted)] pg-tnum">{history.length} checked</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
@@ -270,12 +340,12 @@ export function ArtifactsPage() {
                   <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Artifact</th>
                   <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Outcome</th>
                   <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Computed digest</th>
-                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Checked</th>
+                  <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)] text-right">Checked</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--pg-line)]">
                 {history.map((item, idx) => (
-                  <tr key={`${item.artifactName}-${idx}`} className="hover:bg-[var(--pg-raised)] transition-colors">
+                  <tr key={`${item.artifactName}-${idx}`} className="hover:bg-[var(--pg-raised)]/50 transition-colors">
                     <td className="py-2.5 px-4 pg-code-sm text-[var(--pg-text)]">{item.artifactName}</td>
                     <td className="py-2.5 px-4">
                       <Badge
@@ -288,15 +358,15 @@ export function ArtifactsPage() {
                         item.outcome === "MATCH" ? (
                           <Seal digest={item.actualHash} label="Verified" />
                         ) : (
-                          <span className="pg-code-sm text-[var(--pg-text-muted)]">
-                            {item.actualHash.slice(0, 12)}
-                          </span>
+                          <DigestCopyChip digest={item.actualHash} />
                         )
                       ) : (
                         "—"
                       )}
                     </td>
-                    <td className="py-2.5 px-4 pg-data-md text-[var(--pg-text-muted)]">{item.checkedAt}</td>
+                    <td className="py-2.5 px-4 pg-data-md text-[var(--pg-text-muted)] text-right pg-tnum">
+                      {item.checkedAt}
+                    </td>
                   </tr>
                 ))}
               </tbody>

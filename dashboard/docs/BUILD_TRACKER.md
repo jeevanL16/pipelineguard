@@ -27,8 +27,8 @@
 | D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | 005e44d |
 | D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | cf46e2d |
 | D2 — Overview Rebuild to Reference | Done | 2026-11-27 | 2026-11-27 | de59a31 |
-| D3 — Findings, Incidents, Pipelines | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Not started | — | — | — |
+| D3 — Findings, Incidents, Pipelines | Done | 2026-11-27 | 2026-11-27 | 94b7c69 |
+| D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | D5 — Full Dashboard Playwright Gates & Docs | Not started | — | — | — |
 
 ## 2. Per-Phase Log
@@ -555,6 +555,29 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D4** (`/app/workflows`, `/app/secrets`, `/app/artifacts`, `/app/runs`, `/app/audit`, `/app/settings`, plus empty/loading/error polish).
 
+### Phase D4 — Workflows, Secrets, Artifacts, Runs, Audit Log, Settings & States
+
+- **Goal:** Apply Section 4 visual polish, 3px left severity/status edges, `MonoChip` IDs, `>= 12px` floor, right-aligned tabular numerals, isometric `~120px` empty states (`IsoEmptyGate`), responsive `< 768px` layouts, and fix the `SecretsPage` event filter bug (`source === "secret"` / `PG-SEC-`).
+- **Files changed:**
+  - Modified: `dashboard/src/features/workflows/WorkflowsPage.tsx`, `dashboard/src/features/secrets/SecretsPage.tsx` (`isSecretSecurityEvent` fix + severity edges + `MonoChip`), `dashboard/src/features/artifacts/ArtifactsPage.tsx` (`DigestCopyChip` for MATCH & MISMATCH, 4px edge outcome card, `SeverityEdgeRow` tamper list, `IsoEmptyGate` empty prompt), `dashboard/src/features/runs/RunsPage.tsx` (status edges, `MonoChip`, right-aligned durations & relative time, mobile cards), `dashboard/src/features/audit/AuditLogPage.tsx` (rebuilt as decision record list with actor `MonoChip`, transition summary, relative time + ISO tooltip, sort toggle), `dashboard/src/features/settings/SettingsPage.tsx` (plain aligned diagnostics table), `dashboard/scripts/verifyDashboardGates.mjs`.
+  - Screenshots generated: `dashboard/docs/screenshots/d4/{1440,1024,768,360}-{dark,light}/{04-workflows,05-secrets,06-artifacts,08-runs,09-audit,10-settings}.png` + `report.json`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files`, `13 passed`)
+  - `npm run build` -> **PASS** (`3278 modules`, `866ms`)
+  - `node scripts/verifyDashboardGates.mjs d4` -> **PASS** (`DASHBOARD_GATES_OK`, strict mode across all 8 configs `1440/1024/768/360 x dark/light` x 6 pages = `48` captures: `overflow: false`, `primaryButtonCount <= 1`, `minFontPx: 12`, `clippedWithoutTitle: 0`, `errors: 0`).
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `git diff --stat -- backend security dashboard/src/services/api.ts` -> empty
+- **Visual Inspection Summary (`d4/` Light, Dark & 360px Captures):**
+  - *Workflows (`04-workflows`):* Shows filterable AST rules (`23 active`) with 3px left severity edges, `MonoChip` rule ID + action pills, `12px` CWE labels (fixing the D0 `11px` floor), and responsive card rows on `360-dark`; weakest point is multi-line descriptions still stretch vertical scan height across 23 rows on mobile; what changed is removing 11px text, adding severity strips, mono chips, and mobile card stack.
+  - *Secrets (`05-secrets`):* Now surfaces real `source: "secret"` / `PG-SEC-001` findings (`EVT-PG-002`, Risk `92`) inside `FindingsTable` cleanly above the 5 severity-edged pattern policy rows (`private-key`, `aws-access-token`, `github-pat`, `stripe-access-token`, `generic-api-key`); weakest point is long regex patterns like `generic-api-key` wrap across two mono lines at narrow column widths; what changed is fixing `isSecretSecurityEvent` plus adding `3px` severity edges, `MonoChip` IDs, and `< 768px` mobile rows.
+  - *Artifacts (`06-artifacts`):* Keeps the Web Crypto SHA-256 form with sole `Verify digest` primary CTA beside an empty-state/tamper outcome panel (`PG-ART-001` rendered as clickable `SeverityEdgeRow` with `3d` `AgeBar`); weakest point is the default pre-verify prompt shows plain guidance when `artifactFindings.length > 0` (saving `IsoEmptyGate` for true zero-tamper empty states); what changed is upgrading outcome styling to `4px`-edged tint cards, adding copyable 12-char `DigestCopyChip` on mismatch states too, and unifying tamper rows via `SeverityEdgeRow`.
+  - *Runs & Audit log (`08-runs`, `09-audit`):* Runs now renders 3px status edges, `MonoChip` pipeline pills, and right-aligned tabular durations (`0s`, `2m 0s`) and relative start times, while Audit log renders a clickable decision record list with check shapes, actor `MonoChip`, transition summary, and `Newest first` toggle; weakest point is `Audit decisions` wraps actor chips below long transition phrases on `360px` mobile; what changed is replacing raw `#1` tables with right-aligned tabular numbers, status edges, and scannable decision records.
+  - *Settings (`10-settings`):* Renders backend diagnostics, theme selector, and loopback/JWT login form with `Sign in` as the sole primary CTA; weakest point is the diagnostics table hides until `"Run connection test"` is clicked; what changed is flattening the diagnostics table header and aligning response time / request ID columns as plain tabular rows per `DESIGN.md`.
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase D5** (complete verification suite across all 10 routes, empty/error/loading/motion/forced-colors/CLS gates, and final documentation).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -582,4 +605,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D4** — polish `/app/workflows` (`3px` severity edges, `>=12px` mono CWE/rule floor, mobile cards), fix & polish `/app/secrets` (`source === "secret"` / `PG-SEC-` filter bug, severity edges, isometric empty gate, policy rows), polish `/app/artifacts` (12-char mono digests + severity-edged tamper list + clear MATCH/MISMATCH cards), `/app/runs` (left status edges, `MonoChip` run/pipeline, right-aligned `tnum`, isometric empty state), `/app/audit` (record-list layout via `DecisionList` + actor chip + relative time + ISO tooltip + empty gate), and `/app/settings` (clean plain diagnostic rows & single primary auth action); verify D4 build & screenshots.
+- **Next action:** Execute **Phase D5** — extend `verifyDashboardGates.mjs` to enforce every Section 5 gate (`overflow`, `primaryButtonCount <= 1`, `minFontPx >= 12`, contrast `>= 4.5 / >= 3.0`, Overview above-fold, `< 5` chart omission, keyboard `j`/`k`/`Enter`/`Esc`, focus rings, `reducedMotion: "reduce"`, `forcedColors: "active"`, empty state `IsoEmptyGate`, Artifacts SHA-256 `MATCH` + `MISMATCH` 12-char digest copy, CLS / zero layout shift when data loads, zero console errors) across all 10 `/app/*` routes x 4 widths x 2 themes, run final `tsc`, `lint`, `vitest`, `build`, `verifyRules.ts`, `designmd lint`, inspect screenshots, and commit D5.
