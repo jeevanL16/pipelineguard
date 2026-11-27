@@ -26,8 +26,8 @@
 | Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | 9df1cb1 |
 | D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | 005e44d |
 | D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | cf46e2d |
-| D2 — Overview Rebuild to Reference | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D3 — Findings, Incidents, Pipelines | Not started | — | — | — |
+| D2 — Overview Rebuild to Reference | Done | 2026-11-27 | 2026-11-27 | de59a31 |
+| D3 — Findings, Incidents, Pipelines | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Not started | — | — | — |
 | D5 — Full Dashboard Playwright Gates & Docs | Not started | — | — | — |
 
@@ -533,6 +533,28 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D3** (rebuild `/app/findings`, `/app/incidents`, and `/app/pipelines`).
 
+### Phase D3 — Rebuild Findings, Incidents & Pipelines
+
+- **Goal:** Extract shared `FeaturedFindingCard.tsx` and rebuild `FindingsTable.tsx`, `FindingsPage.tsx`, `IncidentsPage.tsx`, and `PipelinesPage.tsx` around Section 4 rules (`3–4px` left severity edges, `MonoChip`, `AgeBar`, right-aligned tabular numbers, featured priority finding/incident with real offending line + `Open evidence` sole primary CTA, risk bullet bar vs `CI_GATE_THRESHOLD`, verdigris check only on zero-open pipelines, tooltipped repository URLs, and responsive mobile rows).
+- **Files changed:**
+  - Created: `dashboard/src/features/findings/components/FeaturedFindingCard.tsx`
+  - Modified: `dashboard/src/features/findings/components/NeedsAttentionQueue.tsx` (reuses `FeaturedFindingCard`), `dashboard/src/features/findings/components/FindingsTable.tsx`, `dashboard/src/features/findings/FindingsPage.tsx`, `dashboard/src/features/incidents/IncidentsPage.tsx`, `dashboard/src/features/pipelines/PipelinesPage.tsx`.
+  - Screenshots generated: `dashboard/docs/screenshots/d3/{1440,1024,768,360}-{dark,light}/{02-findings,03-incidents,07-pipelines}.png` + `report.json`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files`, `13 passed`)
+  - `npm run build` -> **PASS** (`3278 modules`, `893ms`)
+  - `node scripts/verifyDashboardGates.mjs d3` -> **PASS** (`DASHBOARD_GATES_OK`, strict mode across all 8 configs `1440/1024/768/360 x dark/light`: `overflow: false`, `primaryButtonCount: 1`, `minFontPx: 12`, `clippedWithoutTitle: 0`, `errors: 0`).
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `git diff --stat -- backend security dashboard/src/services/api.ts` -> empty
+- **Visual Inspection Summary (Three Sentences per Changed Page vs Reference & §4):**
+  - *Findings (`d3/1440-{dark,light}/02-findings.png`, `360-dark/02-findings.png`):* Shows the URL-filtered chip bar, highlighted `FeaturedFindingCard` (`EVT-PG-002` + line 14 snippet + `Open evidence`), and sortable sticky table with 3px left severity edges, `15px` headlines, `MonoChip` pipelines, right-aligned Risk & `AgeBar`, plus `SeverityEdgeRow` mobile cards at `360px`; weakest point is row descriptions still clamp at wide desktop widths on long copy (with full text preserved on hover `title` and drawer); what changed is replacing raw duplicate IDs and stripped mobile tables with severity edges, age bars, featured snippet card, and `>= 12px` mono lines.
+  - *Incidents (`d3/1440-{dark,light}/03-incidents.png`):* Shows a cardless containment header with tabular Critical/High counts (`2 Critical / 1 High`), the featured top active incident card with offending line evidence, and the severity-edge triage table below; weakest point is when filtering reveals the same top incident in both the featured card and first table row, trading slight vertical repetition for fast `Open evidence` / `Mark resolved` access above the fold; what changed is removing the boxed `"Active high-severity incidents"` summary card and wiring `FeaturedFindingCard` + `FindingDrawer`.
+  - *Pipelines (`d3/1440-{dark,light}/07-pipelines.png`, `768-light/07-pipelines.png`):* Shows connected repository cards ordered by highest open score with `3px` severity/pass left edges, `MonoChip` pipeline IDs, honest `N open` vs `✓ None open` badges, dashed `Gate 70` risk bullet bars, and tooltipped repo links (`View findings` on risky repos); weakest point is URL strings still truncate on 2-column `768px` cards (`https://github.com/org/data-pipeli...`) though zero un-tooltipped clipping remains (`clippedWithoutTitle: 0`); what changed is eliminating misleading green `"Active"` badges on critical repos and surfacing real open finding risk against `CI_GATE_THRESHOLD`.
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase D4** (`/app/workflows`, `/app/secrets`, `/app/artifacts`, `/app/runs`, `/app/audit`, `/app/settings`, plus empty/loading/error polish).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -560,4 +582,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D3** — rebuild `/app/findings` (featured critical finding if open + severity-edge table/rows with `AgeBar`, `MonoChip`, full tooltip + keyboard `j`/`k`/`Enter`/`Esc` + `FindingDrawer`), `/app/incidents` (featured top critical/high incident + severity-edge rows), and `/app/pipelines` (risk bullet bar vs `CI_GATE_THRESHOLD`, verdigris check only when clean, tooltipped repository URLs, 1 primary CTA); verify screenshots and strict Playwright D3 gates before committing.
+- **Next action:** Execute **Phase D4** — polish `/app/workflows` (`3px` severity edges, `>=12px` mono CWE/rule floor, mobile cards), fix & polish `/app/secrets` (`source === "secret"` / `PG-SEC-` filter bug, severity edges, isometric empty gate, policy rows), polish `/app/artifacts` (12-char mono digests + severity-edged tamper list + clear MATCH/MISMATCH cards), `/app/runs` (left status edges, `MonoChip` run/pipeline, right-aligned `tnum`, isometric empty state), `/app/audit` (record-list layout via `DecisionList` + actor chip + relative time + ISO tooltip + empty gate), and `/app/settings` (clean plain diagnostic rows & single primary auth action); verify D4 build & screenshots.

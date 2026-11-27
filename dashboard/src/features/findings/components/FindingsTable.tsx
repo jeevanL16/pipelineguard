@@ -1,8 +1,5 @@
 import React, { startTransition, useEffect, useMemo, useOptimistic, useState } from "react";
-import {
-  flexRender,
-  type SortingState,
-} from "@tanstack/react-table";
+import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
   getCoreRowModel,
   getSortedRowModel,
@@ -10,26 +7,40 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { Badge, EmptyState, Select, Skeleton, useToast } from "../../../ui";
-import { SEVERITY_META, STATUS_LABELS, STATUS_VERBS } from "../../../rules/severity";
+import {
+  AgeBar,
+  Badge,
+  EmptyState,
+  MonoChip,
+  Select,
+  SeverityEdgeRow,
+  Skeleton,
+  useToast,
+} from "../../../ui";
+import { getSeverityMeta, SEVERITY_META, STATUS_LABELS, STATUS_VERBS } from "../../../rules/severity";
 import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiSecurityEvent } from "../../../services/api";
-import { formatIsoDate, inferRuleForEvent } from "../utils";
+import {
+  formatIsoDate,
+  formatShortAge,
+  inferRuleForEvent,
+  splitFindingDescription,
+} from "../utils";
 
 export type TableDensity = "compact" | "default" | "comfortable";
 
 const DENSITY_KEY = "pg-table-density";
 
 const DENSITY_ROW_HEIGHT: Record<TableDensity, string> = {
-  compact: "h-7", // 28px
-  default: "h-9", // 36px
-  comfortable: "h-11", // 44px
+  compact: "h-10",
+  default: "min-h-[60px]",
+  comfortable: "min-h-[70px]",
 };
 
 const DENSITY_PAD: Record<TableDensity, string> = {
-  compact: "py-1 px-3",
-  default: "py-1.5 px-4",
-  comfortable: "py-2.5 px-4",
+  compact: "py-1.5 px-3",
+  default: "py-2.5 px-4",
+  comfortable: "py-3.5 px-4",
 };
 
 const STATUS_SELECT_OPTIONS: readonly { value: FindingStatus; label: string }[] = [
@@ -144,25 +155,38 @@ export function FindingsTable({
       {
         id: "rule",
         header: "Finding",
-        accessorFn: (row) => `${row.event_id} ${row.event_type}`,
+        accessorFn: (row) => `${row.event_id} ${row.description}`,
         cell: ({ row }) => {
           const evt = row.original;
           const rule = inferRuleForEvent(evt);
+          const meta = getSeverityMeta(evt.severity);
+          const split = splitFindingDescription(evt);
+          const displayId = rule?.id ?? evt.event_id;
+          const secondaryId = rule && rule.id !== evt.event_id ? `${evt.event_id} · ` : "";
+
           return (
-            <div className="min-w-[200px]">
-              <div className="flex items-center gap-2">
-                <span className="pg-code-sm text-[var(--pg-text)] font-medium">
-                  {rule?.id ?? evt.event_id}
-                </span>
-                <span className="pg-body-sm text-[var(--pg-text)] truncate max-w-[260px]">
-                  {evt.event_type}
-                </span>
-              </div>
-              {density !== "compact" && (
-                <div className="pg-code-sm text-[var(--pg-text-muted)] text-[11px] truncate max-w-[320px]">
-                  {evt.event_id}
+            <div className="flex items-center gap-3 min-w-[240px] max-w-[440px]">
+              <span
+                aria-hidden="true"
+                className="w-[3px] h-10 rounded-[1.5px] shrink-0"
+                style={{ backgroundColor: meta.fgVar }}
+              />
+              <div className="min-w-0 space-y-0.5">
+                <div
+                  title={evt.description}
+                  className="text-[15px] leading-[1.35] font-semibold text-[var(--pg-text)] truncate"
+                >
+                  {split.headline}
                 </div>
-              )}
+                {density !== "compact" && (
+                  <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono pg-tnum truncate">
+                    {secondaryId}
+                    {displayId}
+                    {" · "}
+                    {evt.source}
+                  </div>
+                )}
+              </div>
             </div>
           );
         },
@@ -181,7 +205,9 @@ export function FindingsTable({
         header: "Risk",
         accessorKey: "risk_score",
         cell: ({ row }) => (
-          <span className="pg-data-md text-[var(--pg-text)]">{row.original.risk_score}</span>
+          <div className="text-right pg-data-md text-[var(--pg-text)] pg-tnum">
+            {row.original.risk_score}
+          </div>
         ),
       },
       {
@@ -189,28 +215,27 @@ export function FindingsTable({
         header: "Pipeline",
         accessorFn: (row) => row.pipeline_id || "global",
         cell: ({ row }) => (
-          <span className="pg-code-sm text-[var(--pg-text-muted)]">
+          <MonoChip title={row.original.pipeline_id || "global"}>
             {row.original.pipeline_id || "global"}
-          </span>
-        ),
-      },
-      {
-        id: "source",
-        header: "Source",
-        accessorKey: "source",
-        cell: ({ row }) => (
-          <span className="pg-body-sm text-[var(--pg-text-muted)]">{row.original.source}</span>
+          </MonoChip>
         ),
       },
       {
         id: "timestamp",
-        header: "Recorded",
+        header: "Age",
         accessorFn: (row) => row.timestamp || row.created_at || "",
-        cell: ({ row }) => (
-          <span className="pg-data-md text-[var(--pg-text-muted)] whitespace-nowrap">
-            {formatIsoDate(row.original.timestamp || row.original.created_at)}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const ts = row.original.timestamp || row.original.created_at;
+          return (
+            <div title={formatIsoDate(ts)} className="flex justify-end">
+              <AgeBar
+                ageLabel={formatShortAge(ts)}
+                timestamp={ts}
+                severity={row.original.severity}
+              />
+            </div>
+          );
+        },
       },
       {
         id: "status",
@@ -296,13 +321,13 @@ export function FindingsTable({
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="hidden md:inline pg-body-sm text-[var(--pg-text-muted)]">
+          <span className="hidden lg:inline text-[12px] text-[var(--pg-text-muted)]">
             Press j / k to move, Enter to inspect
           </span>
           <div
             role="group"
             aria-label="Row density"
-            className="inline-flex items-center rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] p-0.5"
+            className="hidden md:inline-flex items-center rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] p-0.5"
           >
             {(["compact", "default", "comfortable"] as const).map((d) => (
               <button
@@ -323,7 +348,46 @@ export function FindingsTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto max-h-[640px]">
+      {/* Narrow viewports (< 768px): two-line SeverityEdgeRow cards */}
+      <div className="md:hidden">
+        {loading ? (
+          <div className="p-4 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} width="100%" height="56px" />
+            ))}
+          </div>
+        ) : (
+          <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
+            {rows.map((row, idx) => {
+              const evt = row.original;
+              const rule = inferRuleForEvent(evt);
+              const split = splitFindingDescription(evt);
+              const ts = evt.timestamp || evt.created_at;
+              return (
+                <li key={evt.event_id}>
+                  <SeverityEdgeRow
+                    severity={evt.severity}
+                    title={split.headline}
+                    ruleOrEventId={rule?.id ?? evt.event_id}
+                    pipelineId={evt.pipeline_id}
+                    ageLabel={formatShortAge(ts)}
+                    timestamp={ts}
+                    active={focusedIndex === idx || selectedFindingId === evt.event_id}
+                    badgeExtra={<span className="pg-tnum">· Risk {evt.risk_score}</span>}
+                    onClick={() => {
+                      setFocusedIndex(idx);
+                      onSelectFinding(evt.event_id);
+                    }}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Tablet & desktop (>= 768px): sortable sticky table with 3px left severity edge */}
+      <div className="hidden md:block overflow-x-auto max-h-[640px]">
         <table className="w-full border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
             {table.getHeaderGroups().map((hg) => (
@@ -336,11 +400,14 @@ export function FindingsTable({
                       : sorted === "desc"
                       ? "descending"
                       : "none";
+                  const alignRight = header.id === "risk_score" || header.id === "timestamp";
                   return (
                     <th
                       key={header.id}
                       aria-sort={header.column.getCanSort() ? ariaSort : undefined}
-                      className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)] whitespace-nowrap bg-[var(--pg-panel)]"
+                      className={`py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)] whitespace-nowrap bg-[var(--pg-panel)] ${
+                        alignRight ? "text-right" : ""
+                      }`}
                     >
                       {header.column.getCanSort() ? (
                         <button
@@ -370,13 +437,12 @@ export function FindingsTable({
           <tbody className="divide-y divide-[var(--pg-line)]">
             {loading
               ? [1, 2, 3, 4].map((idx) => (
-                  <tr key={`skel-${idx}`} className="h-11">
-                    <td className="px-4 py-2"><Skeleton width="180px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="72px" height="20px" /></td>
+                  <tr key={`skel-${idx}`} className="h-14">
+                    <td className="px-4 py-2"><Skeleton width="260px" height="18px" /></td>
+                    <td className="px-4 py-2"><Skeleton width="72px" height="22px" /></td>
                     <td className="px-4 py-2"><Skeleton width="32px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="120px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="64px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="84px" height="16px" /></td>
+                    <td className="px-4 py-2"><Skeleton width="130px" height="22px" /></td>
+                    <td className="px-4 py-2"><Skeleton width="60px" height="16px" /></td>
                     <td className="px-4 py-2"><Skeleton width="110px" height="28px" /></td>
                   </tr>
                 ))
@@ -402,9 +468,9 @@ export function FindingsTable({
                           onSelectFinding(evt.event_id);
                         }
                       }}
-                      className={`cursor-pointer transition-colors duration-120 hover:bg-[var(--pg-raised)] focus-visible:outline-2 focus-visible:outline-[var(--pg-primary)] focus-visible:outline-offset-[-2px] ${
+                      className={`cursor-pointer transition-colors duration-120 hover:bg-[var(--pg-raised)]/60 focus-visible:outline-2 focus-visible:outline-[var(--pg-primary)] focus-visible:outline-offset-[-2px] ${
                         DENSITY_ROW_HEIGHT[density]
-                      } ${isSelected || isFocused ? "bg-[var(--pg-raised)]" : ""} ${
+                      } ${isSelected || isFocused ? "bg-[var(--pg-raised)]/70" : ""} ${
                         isFlashing ? "pg-row-flash" : ""
                       }`}
                     >

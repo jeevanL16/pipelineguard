@@ -1,22 +1,12 @@
 import React from "react";
-import {
-  Badge,
-  Button,
-  EmptyState,
-  EvidenceCodePanel,
-  MonoChip,
-  Panel,
-  SeverityEdgeRow,
-  Skeleton,
-} from "../../../ui";
-import { getSeverityMeta } from "../../../rules/severity";
+import { EmptyState, Panel, SeverityEdgeRow, Skeleton } from "../../../ui";
 import type { ApiSecurityEvent } from "../../../services/api";
 import {
-  formatOpenDurationPhrase,
   formatShortAge,
   inferRuleForEvent,
   splitFindingDescription,
 } from "../utils";
+import { FeaturedFindingCard } from "./FeaturedFindingCard";
 
 export function NeedsAttentionQueue({
   rankedEvents,
@@ -37,10 +27,6 @@ export function NeedsAttentionQueue({
 }) {
   const featured = rankedEvents[0] ?? null;
   const secondary = rankedEvents.slice(1, 5);
-
-  const featuredRule = featured ? inferRuleForEvent(featured) : null;
-  const featuredMeta = featured ? getSeverityMeta(featured.severity) : null;
-  const featuredSplit = featured ? splitFindingDescription(featured) : null;
 
   return (
     <Panel padding="none" className="overflow-hidden">
@@ -75,7 +61,7 @@ export function NeedsAttentionQueue({
             </div>
           ))}
         </div>
-      ) : !featured || !featuredMeta || !featuredSplit ? (
+      ) : !featured ? (
         <div className="px-5 pb-5">
           <EmptyState
             title="No open findings"
@@ -86,79 +72,15 @@ export function NeedsAttentionQueue({
         </div>
       ) : (
         <>
-          {/* Featured top item with offending line evidence */}
-          <div
-            data-featured-row="true"
-            data-active={focusedIndex === 0 || undefined}
-            className={`mx-4 sm:mx-5 mb-3 rounded-[10px] overflow-hidden relative flex transition-shadow ${
-              focusedIndex === 0 ? "ring-2 ring-[var(--pg-primary)]" : ""
-            }`}
-            style={{ backgroundColor: featuredMeta.tintVar }}
-          >
-            <div
-              aria-hidden="true"
-              className="w-[4px] shrink-0"
-              style={{ backgroundColor: featuredMeta.fgVar }}
-            />
+          <FeaturedFindingCard
+            finding={featured}
+            focused={focusedIndex === 0}
+            resolving={resolvingId === featured.event_id}
+            onOpenEvidence={onSelectFinding}
+            onMarkResolved={onMarkResolved}
+            className="mx-4 sm:mx-5 mb-3"
+          />
 
-            <div className="flex-1 min-w-0 p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Badge severity={featured.severity} className="bg-[var(--pg-panel)]" />
-                  <span className="pg-code-sm text-[13px] font-medium text-[var(--pg-text-muted)]">
-                    {featuredRule?.id ?? featured.event_id}
-                  </span>
-                </div>
-                <span className="text-[13px] font-medium text-[var(--pg-text-muted)] pg-tnum">
-                  {formatOpenDurationPhrase(featured.timestamp || featured.created_at)}
-                </span>
-              </div>
-
-              <h3 className="text-[17px] sm:text-[18px] leading-[1.35] font-semibold text-[var(--pg-text)] m-0">
-                {featuredSplit.headline}
-              </h3>
-
-              <div>
-                <MonoChip>{featured.pipeline_id || "global"}</MonoChip>
-              </div>
-
-              {featuredSplit.snippet && (
-                <EvidenceCodePanel
-                  snippet={featuredSplit.snippet}
-                  severity={featured.severity}
-                />
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    variant="primary"
-                    size="compact"
-                    onClick={() => onSelectFinding(featured.event_id)}
-                  >
-                    Open evidence
-                  </Button>
-                  {onMarkResolved && (
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      pending={resolvingId === featured.event_id}
-                      pendingText="Resolving…"
-                      onClick={() => onMarkResolved(featured)}
-                    >
-                      Mark resolved
-                    </Button>
-                  )}
-                </div>
-
-                <span className="hidden sm:inline text-[12px] text-[var(--pg-text-muted)]">
-                  J and K move, Enter opens
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Compact two-line secondary rows */}
           {secondary.length > 0 && (
             <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)] border-t border-[var(--pg-line)]">
               {secondary.map((evt, idx) => {

@@ -1,14 +1,16 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Chip, ErrorPanel } from "../../ui";
-import { ApiError } from "../../services/api";
+import { Chip, ErrorPanel, useToast } from "../../ui";
+import { ApiError, type ApiSecurityEvent } from "../../services/api";
 import type { FindingStatus, Severity } from "../../rules/schemas";
 import { STATUS_LABELS } from "../../rules/severity";
 import {
+  rankNeedsAttention,
   useAuditLogsQuery,
   useFindingsQuery,
   useUpdateFindingStatusMutation,
 } from "./queries";
+import { FeaturedFindingCard } from "./components/FeaturedFindingCard";
 import { FindingsTable } from "./components/FindingsTable";
 import { FindingDrawer } from "./components/FindingDrawer";
 
@@ -22,9 +24,11 @@ const STATUS_FILTERS: readonly FindingStatus[] = [
 
 export function FindingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pushToast } = useToast();
   const eventsQuery = useFindingsQuery();
   const auditQuery = useAuditLogsQuery();
   const statusMutation = useUpdateFindingStatusMutation();
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const selectedSevs = (searchParams.get("severity") || "")
     .split(",")
@@ -68,22 +72,58 @@ export function FindingsPage() {
   };
 
   const events = eventsQuery.data ?? [];
-  const filtered = events.filter((evt) => {
-    const sevOk =
-      selectedSevs.length === 0 ||
-      selectedSevs.includes((evt.severity || "").toUpperCase());
-    const statusOk =
-      selectedStatuses.length === 0 ||
-      selectedStatuses.includes((evt.status || "OPEN").toUpperCase());
-    return sevOk && statusOk;
-  });
+  const filtered = useMemo(
+    () =>
+      events.filter((evt) => {
+        const sevOk =
+          selectedSevs.length === 0 ||
+          selectedSevs.includes((evt.severity || "").toUpperCase());
+        const statusOk =
+          selectedStatuses.length === 0 ||
+          selectedStatuses.includes((evt.status || "OPEN").toUpperCase());
+        return sevOk && statusOk;
+      }),
+    [events, selectedSevs, selectedStatuses]
+  );
+
+  const topOpenFinding = useMemo(
+    () => rankNeedsAttention(filtered)[0] ?? null,
+    [filtered]
+  );
 
   const activeFinding = drawerId
     ? events.find((e) => e.event_id === drawerId) ?? null
     : null;
 
+  const handleFeaturedResolve = async (evt: ApiSecurityEvent) => {
+    const prev = (evt.status || "OPEN") as FindingStatus;
+    setResolvingId(evt.event_id);
+    try {
+      await statusMutation.mutateAsync({
+        eventId: evt.event_id,
+        status: "RESOLVED",
+        previousStatus: prev,
+      });
+      pushToast({
+        message: `${evt.event_id} marked resolved.`,
+        tone: "pass",
+        durationMs: 6000,
+        actionLabel: "Undo",
+        onAction: async () => {
+          await statusMutation.mutateAsync({
+            eventId: evt.event_id,
+            status: prev,
+            previousStatus: "RESOLVED",
+          });
+        },
+      });
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1160px] space-y-5">
       <div>
         <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
           Security findings detected across workflow definitions, secrets scans, and build artifacts.
@@ -133,11 +173,23 @@ export function FindingsPage() {
         />
       )}
 
+      {!eventsQuery.isLoading && topOpenFinding && (
+        <FeaturedFindingCard
+          finding={topOpenFinding}
+          resolving={resolvingId === topOpenFinding.event_id}
+          onOpenEvidence={openDrawer}
+          onMarkResolved={handleFeaturedResolve}
+          hintText="Priority open finding"
+        />
+      )}
+
       <FindingsTable
         events={filtered}
         loading={eventsQuery.isLoading}
         selectedFindingId={drawerId}
         onSelectFinding={openDrawer}
+        hasActiveFilters={selectedSevs.length > 0 || selectedStatuses.length > 0}
+        onClearFilters={clearFilters}
         onStatusChange={async (eventId, nextStatus, previousStatus) => {
           await statusMutation.mutateAsync({
             eventId,
@@ -145,8 +197,6 @@ export function FindingsPage() {
             previousStatus,
           });
         }}
-        hasActiveFilters={selectedSevs.length > 0 || selectedStatuses.length > 0}
-        onClearFilters={clearFilters}
       />
 
       <FindingDrawer
