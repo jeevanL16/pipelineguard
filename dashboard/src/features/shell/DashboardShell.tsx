@@ -331,7 +331,7 @@ export function DashboardShell({
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
           onOpenConnect={
-            activeConfig.id === "overview" || activeConfig.id === "pipelines"
+            activeConfig.id === "overview"
               ? (el) => onOpenConnect(el)
               : undefined
           }

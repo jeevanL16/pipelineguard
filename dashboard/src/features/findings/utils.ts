@@ -90,6 +90,44 @@ export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | nul
   return null;
 }
 
+/**
+ * Splits description into a clean human headline plus real offending snippet (if present).
+ * Keeps full headline untouched when no snippet exists.
+ */
+export function splitFindingDescription(evt: ApiSecurityEvent): {
+  headline: string;
+  snippet: OffendingLine | null;
+} {
+  const snippet = extractOffendingLine(evt);
+  const desc = (evt.description || "").trim();
+  if (!snippet || !desc) {
+    return { headline: desc, snippet };
+  }
+
+  const linePrefixMatch = /\s+(?:at\s+[^\s:]+\s+)?line\s+\d+\s*:.*$/i.exec(desc);
+  if (linePrefixMatch && linePrefixMatch.index > 10) {
+    const headline = desc.slice(0, linePrefixMatch.index).trim().replace(/[.:,\s]+$/, "");
+    if (headline.length > 0) {
+      return { headline, snippet };
+    }
+  }
+
+  const fileColonMatch = /\s+[^\s:]+\.ya?ml:\d+:.*$/i.exec(desc);
+  if (fileColonMatch && fileColonMatch.index > 10) {
+    const headline = desc.slice(0, fileColonMatch.index).trim().replace(/[.:,\s]+$/, "");
+    if (headline.length > 0) {
+      return { headline, snippet };
+    }
+  }
+
+  const lines = desc.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length >= 2) {
+    return { headline: lines[0], snippet };
+  }
+
+  return { headline: desc, snippet };
+}
+
 export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent, rule: Rule | null): {
   code: string;
   flaggedLine: number;

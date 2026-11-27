@@ -7,7 +7,7 @@ const PORT = 4188;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const DASHBOARD_DIR = path.resolve(import.meta.dirname, "..");
 const PHASE = process.argv[2] || "d0";
-const STRICT = process.argv.includes("--strict") || PHASE === "d5";
+const STRICT = process.argv.includes("--strict") || PHASE !== "d0";
 const OUT_ROOT = path.resolve(DASHBOARD_DIR, `docs/screenshots/${PHASE}`);
 
 const ROUTES = [
@@ -168,6 +168,13 @@ const SEED_AUDIT = [
   { id: 2, event_id: "PG-ART-001", previous_status: "OPEN", new_status: "RESOLVED", actor: "ci-bot", changed_at: minsAgoIso(41) },
   { id: 3, event_id: "EVT-PG-002", previous_status: null, new_status: "OPEN", actor: "scanner", changed_at: daysAgoIso(2) },
 ];
+
+const ROUTES_FOR_PHASE =
+  PHASE === "d2"
+    ? ROUTES.filter((r) => r.key === "01-overview")
+    : PHASE === "d3"
+    ? ROUTES.filter((r) => ["02-findings", "03-incidents", "07-pipelines"].includes(r.key))
+    : ROUTES;
 
 async function routeMockApi(page) {
   await page.route("http://127.0.0.1:8000/api/**", async (route) => {
@@ -344,10 +351,11 @@ async function run() {
       });
 
       const cfgRes = {};
-      for (const rt of ROUTES) {
+      for (const rt of ROUTES_FOR_PHASE) {
         const errBefore = pageErrors.length;
-        await page.goto(`${BASE_URL}${rt.path}`, { waitUntil: "networkidle" });
-        await page.waitForTimeout(250);
+        await page.goto(`${BASE_URL}${rt.path}`, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector("main", { timeout: 10000 });
+        await page.waitForTimeout(260);
         await page.screenshot({ path: path.join(dir, `${rt.key}.png`) });
         const m = await measureRoute(page, rt.key);
         const routeErrors = pageErrors.slice(errBefore);
@@ -360,11 +368,29 @@ async function run() {
           if (m.contrast.textVsCanvas < 4.5 || m.contrast.mutedVsCanvas < 4.5 || m.contrast.lineStrongVsCanvas < 3) {
             throw new Error(`${cfg.name} ${rt.key} contrast failed: ${JSON.stringify(m.contrast)}`);
           }
-          if (rt.key === "01-overview" && cfg.name.startsWith("1440-") && !m.overviewFold?.openEvidenceAboveFold) {
-            throw new Error(`${cfg.name} Overview failed above-fold gate: ${JSON.stringify(m.overviewFold)}`);
+          if (rt.key === "01-overview" && cfg.name.startsWith("1440-")) {
+            if (!m.overviewFold?.openEvidenceAboveFold) {
+              throw new Error(`${cfg.name} Overview failed above-fold gate: ${JSON.stringify(m.overviewFold)}`);
+            }
+            if (m.overviewFold?.hasRunRiskChart) {
+              throw new Error(`${cfg.name} Overview rendered line chart with < 5 date points`);
+            }
           }
           if (routeErrors.length > 0) throw new Error(`${cfg.name} ${rt.key} errors: ${routeErrors.join("; ")}`);
         }
+      }
+
+      if (STRICT && cfg.name === "1440-dark" && ROUTES_FOR_PHASE.some((r) => r.key === "01-overview")) {
+        await page.goto(`${BASE_URL}/app`, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector("[data-featured-row]", { timeout: 10000 });
+        await page.keyboard.press("j");
+        await page.keyboard.press("j");
+        await page.keyboard.press("k");
+        await page.keyboard.press("Enter");
+        await page.waitForSelector("[role='dialog']", { timeout: 5000 });
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("[role='dialog']", { state: "detached", timeout: 2500 });
+        cfgRes.keyboardNavOk = true;
       }
 
       report.configs[cfg.name] = cfgRes;

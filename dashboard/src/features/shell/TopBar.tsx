@@ -62,15 +62,16 @@ export function TopBar({
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
         {onOpenConnect && (
-          <Button
-            ref={connectBtnRef}
-            variant="secondary"
-            size="compact"
-            onClick={() => onOpenConnect(connectBtnRef.current)}
-            className="hidden md:inline-flex"
-          >
-            Connect repository
-          </Button>
+          <div className="hidden md:block">
+            <Button
+              ref={connectBtnRef}
+              variant="secondary"
+              size="compact"
+              onClick={() => onOpenConnect(connectBtnRef.current)}
+            >
+              Connect repository
+            </Button>
+          </div>
         )}
 
         <button
@@ -82,7 +83,9 @@ export function TopBar({
         >
           <Search size={14} strokeWidth={1.5} />
           <span className="hidden md:inline">Search</span>
-          <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
+          <span className="hidden sm:inline-flex">
+            <Kbd>Ctrl K</Kbd>
+          </span>
         </button>
 
         <div className="hidden lg:block">

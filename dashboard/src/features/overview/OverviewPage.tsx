@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { NavLink, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import {
   CartesianGrid,
   Line,
@@ -10,23 +10,32 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, ErrorPanel, Panel } from "../../ui";
+import {
+  DecisionList,
+  ErrorPanel,
+  Panel,
+  PipelineRiskList,
+  Skeleton,
+  useToast,
+} from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
-import { ApiError } from "../../services/api";
+import { ApiError, type ApiSecurityEvent } from "../../services/api";
 import {
   rankNeedsAttention,
+  useAuditLogsQuery,
   useFindingsQuery,
   useUpdateFindingStatusMutation,
 } from "../findings/queries";
 import { NeedsAttentionQueue } from "../findings/components/NeedsAttentionQueue";
 import { FindingDrawer } from "../findings/components/FindingDrawer";
 import { usePipelinesQuery, useRunsQuery } from "../pipelines/queries";
-import { useAuditLogsQuery } from "../findings/queries";
 import { ConnectRepositoryForm } from "../pipelines/components/ConnectRepositoryForm";
-import { useToast } from "../../ui";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
-import { formatShortAge } from "../findings/utils";
+import {
+  formatOpenDurationPhrase,
+  groupPipelineRiskSummaries,
+} from "../findings/utils";
 
 export function OverviewPage() {
   const navigate = useNavigate();
@@ -40,23 +49,82 @@ export function OverviewPage() {
   const auditQuery = useAuditLogsQuery();
   const statusMutation = useUpdateFindingStatusMutation();
 
+  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+
   const selectedFindingId = searchParams.get("finding");
-  const openDrawer = (eventId: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set("finding", eventId);
-    setSearchParams(next, { replace: false });
-  };
-  const closeDrawer = () => {
+  const openDrawer = useCallback(
+    (eventId: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set("finding", eventId);
+      setSearchParams(next, { replace: false });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const closeDrawer = useCallback(() => {
     const next = new URLSearchParams(searchParams);
     next.delete("finding");
     setSearchParams(next, { replace: true });
-  };
+  }, [searchParams, setSearchParams]);
 
   const events = eventsQuery.data ?? [];
   const pipelines = pipelinesQuery.data ?? [];
   const runs = runsQuery.data ?? [];
+  const auditLogs = auditQuery.data ?? [];
 
   const ranked = useMemo(() => rankNeedsAttention(events), [events]);
+  const visibleQueue = useMemo(() => ranked.slice(0, 5), [ranked]);
+
+  // J / K / Enter / Esc keyboard navigation across Needs attention items
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (selectedFindingId) {
+          closeDrawer();
+        } else if (focusedIndex !== -1) {
+          setFocusedIndex(-1);
+        }
+        return;
+      }
+
+      if (selectedFindingId || visibleQueue.length === 0) return;
+
+      if (e.key === "j" || e.key === "J") {
+        e.preventDefault();
+        setFocusedIndex((prev) =>
+          prev < 0 ? 0 : Math.min(visibleQueue.length - 1, prev + 1)
+        );
+      } else if (e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        setFocusedIndex((prev) => (prev <= 0 ? 0 : prev - 1));
+      } else if (e.key === "Enter" && focusedIndex >= 0) {
+        if (target && (target.tagName === "BUTTON" || target.tagName === "A")) {
+          return;
+        }
+        const chosen = visibleQueue[focusedIndex];
+        if (chosen) {
+          e.preventDefault();
+          openDrawer(chosen.event_id);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeDrawer, focusedIndex, openDrawer, selectedFindingId, visibleQueue]);
 
   const openEvents = ranked;
   const criticalCount = openEvents.filter(
@@ -72,9 +140,12 @@ export function OverviewPage() {
     (e) => e.severity?.toUpperCase() === "LOW"
   ).length;
 
-  const affectedPipelinesCount = new Set(
-    openEvents.filter((e) => e.severity?.toUpperCase() === "CRITICAL").map((e) => e.pipeline_id)
+  const criticalPipelinesCount = new Set(
+    openEvents
+      .filter((e) => e.severity?.toUpperCase() === "CRITICAL")
+      .map((e) => e.pipeline_id)
   ).size;
+  const openPipelinesCount = new Set(openEvents.map((e) => e.pipeline_id)).size;
 
   const oldestTimestamp = useMemo(() => {
     if (openEvents.length === 0) return null;
@@ -88,11 +159,65 @@ export function OverviewPage() {
     return minTs === Infinity ? null : new Date(minTs).toISOString();
   }, [openEvents]);
 
-  const oldestAge = oldestTimestamp ? formatShortAge(oldestTimestamp) : "0m";
+  const oldestSentence = useMemo(() => {
+    if (openEvents.length === 0 || !oldestTimestamp) {
+      return "Connect another repository or inspect historical verification records below.";
+    }
+    const phrase = formatOpenDurationPhrase(oldestTimestamp);
+    if (phrase.startsWith("Open for ")) {
+      return `The oldest has been ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}. Start with the top item below.`;
+    }
+    return "Newest finding opened moments ago. Start with the top item below.";
+  }, [oldestTimestamp, openEvents.length]);
 
-  const totalOpenForBar = Math.max(1, criticalCount + highCount + mediumCount + lowCount);
+  const totalOpenForBar = criticalCount + highCount + mediumCount + lowCount;
+  const barSegments = useMemo(() => {
+    if (totalOpenForBar === 0) return [];
+    const defs = [
+      { key: "critical", count: criticalCount, label: `${criticalCount} critical`, color: "var(--pg-critical)", shape: "diamond" as const },
+      { key: "high", count: highCount, label: `${highCount} high`, color: "var(--pg-high)", shape: "triangle" as const },
+      { key: "medium", count: mediumCount, label: `${mediumCount} medium`, color: "var(--pg-medium)", shape: "square" as const },
+      { key: "low", count: lowCount, label: `${lowCount} low`, color: "var(--pg-low)", shape: "circle" as const },
+    ];
+    let cumPct = 0;
+    return defs.map((s) => {
+      const pct = (s.count / totalOpenForBar) * 100;
+      const startPct = cumPct;
+      if (s.count > 0) cumPct += pct;
+      return {
+        ...s,
+        pct,
+        startPct,
+      };
+    });
+  }, [criticalCount, highCount, lowCount, mediumCount, totalOpenForBar]);
 
-  // Single-series run risk trend strictly grouped from real recorded finding dates
+  const nonZeroSegments = barSegments.filter((s) => s.count > 0);
+  const lastNonZeroStart =
+    nonZeroSegments.length > 0 ? nonZeroSegments[nonZeroSegments.length - 1].startPct : 0;
+  const canAlignLegendToSegments =
+    nonZeroSegments.length > 0 &&
+    nonZeroSegments.every((s) => s.pct >= 18) &&
+    !(lowCount === 0 && lastNonZeroStart > 80);
+
+  const pipelineRiskRows = useMemo(
+    () => groupPipelineRiskSummaries(pipelines, events),
+    [events, pipelines]
+  );
+
+  const recentDecisions = useMemo(
+    () =>
+      [...auditLogs]
+        .sort((a, b) => {
+          const ta = Date.parse(a.changed_at || "") || 0;
+          const tb = Date.parse(b.changed_at || "") || 0;
+          return tb - ta;
+        })
+        .slice(0, 3),
+    [auditLogs]
+  );
+
+  // Run risk chart only when >= 5 real recorded date points exist (DESIGN.md & brief §2.5)
   const chartData = useMemo(() => {
     const byDay = new Map<string, { sum: number; count: number; ts: number }>();
     for (const evt of events) {
@@ -117,6 +242,38 @@ export function OverviewPage() {
         risk: Math.round(agg.sum / agg.count),
       }));
   }, [events]);
+
+  const handleMarkResolved = async (evt: ApiSecurityEvent) => {
+    const prev = (evt.status || "OPEN") as "OPEN" | "INVESTIGATING" | "RESOLVED" | "FALSE_POSITIVE";
+    setResolvingId(evt.event_id);
+    try {
+      await statusMutation.mutateAsync({
+        eventId: evt.event_id,
+        status: "RESOLVED",
+        previousStatus: prev,
+      });
+      pushToast({
+        message: `${evt.event_id} marked resolved.`,
+        tone: "pass",
+        durationMs: 6000,
+        actionLabel: "Undo",
+        onAction: async () => {
+          await statusMutation.mutateAsync({
+            eventId: evt.event_id,
+            status: prev,
+            previousStatus: "RESOLVED",
+          });
+        },
+      });
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : "Failed to update finding status.",
+        tone: "critical",
+      });
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   const activeFinding = selectedFindingId
     ? events.find((e) => e.event_id === selectedFindingId) ?? null
@@ -165,7 +322,7 @@ export function OverviewPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1160px] space-y-6">
       {(eventsQuery.isError || pipelinesQuery.isError) && (
         <ErrorPanel
           message={
@@ -181,210 +338,307 @@ export function OverviewPage() {
         />
       )}
 
-      {/* Top Grid: Ranked Needs Attention + Open Now posture panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7">
+      {/* Cardless Posture Block + Full-Width Stacked Severity Bar */}
+      <section aria-label="Security posture summary" className="space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <h2 className="text-[24px] sm:text-[28px] leading-[1.2] font-semibold tracking-[-0.02em] text-[var(--pg-text)] m-0">
+              {criticalCount > 0
+                ? `${criticalCount} critical finding${criticalCount === 1 ? "" : "s"} ${
+                    criticalCount === 1 ? "is" : "are"
+                  } open across ${Math.max(1, criticalPipelinesCount)} pipeline${
+                    criticalPipelinesCount === 1 ? "" : "s"
+                  }.`
+                : openEvents.length > 0
+                ? `${openEvents.length} open finding${openEvents.length === 1 ? "" : "s"} across ${Math.max(
+                    1,
+                    openPipelinesCount
+                  )} pipeline${openPipelinesCount === 1 ? "" : "s"}.`
+                : `All ${pipelines.length} connected pipelines pass workflow checks.`}
+            </h2>
+            <p className="text-[15px] leading-[1.5] text-[var(--pg-text-muted)] m-0">
+              {oldestSentence}
+            </p>
+          </div>
+
+          <dl className="flex flex-wrap items-start gap-7 sm:gap-9 shrink-0 m-0">
+            <div>
+              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
+                {openEvents.length}
+              </dd>
+              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
+                Open
+              </dt>
+            </div>
+            <div>
+              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
+                {pipelines.length}
+              </dd>
+              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
+                Pipelines
+              </dt>
+            </div>
+            <div>
+              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
+                {runs.length}
+              </dd>
+              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
+                Runs
+              </dt>
+            </div>
+            <div>
+              <dd
+                className="text-[30px] leading-none font-semibold pg-tnum m-0"
+                style={{
+                  color: criticalCount > 0 ? "var(--pg-critical)" : "var(--pg-pass)",
+                }}
+              >
+                {criticalCount}
+              </dd>
+              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
+                Critical
+              </dt>
+            </div>
+          </dl>
+        </div>
+
+        {/* Stacked severity bar + legend */}
+        <div className="space-y-2.5">
+          <div
+            className="w-full h-3 rounded-[6px] overflow-hidden flex gap-0.5 bg-[var(--pg-raised)]"
+            role="img"
+            aria-label={`Open severity distribution: ${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low`}
+          >
+            {nonZeroSegments.map((seg) => (
+              <div
+                key={seg.key}
+                style={{
+                  width: `${seg.pct}%`,
+                  backgroundColor: seg.color,
+                }}
+              />
+            ))}
+          </div>
+
+          {canAlignLegendToSegments ? (
+            <div className="hidden md:block relative h-5 text-[13px] font-medium">
+              {nonZeroSegments.map((seg) => (
+                <div
+                  key={seg.key}
+                  style={{ left: `${seg.startPct}%` }}
+                  className="absolute top-0 flex items-center gap-1.5"
+                >
+                  <span style={{ color: seg.color }}>
+                    <SeverityShapeIcon shape={seg.shape} />
+                  </span>
+                  <span className="text-[var(--pg-text)] pg-tnum whitespace-nowrap">
+                    {seg.label}
+                  </span>
+                </div>
+              ))}
+              {lowCount === 0 && (
+                <div className="absolute top-0 right-0 flex items-center gap-1.5 text-[var(--pg-text-muted)]">
+                  <span style={{ color: "var(--pg-low)" }}>
+                    <SeverityShapeIcon shape="circle" />
+                  </span>
+                  <span className="pg-tnum whitespace-nowrap">0 low</span>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div
+            className={`${
+              canAlignLegendToSegments ? "md:hidden" : ""
+            } flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] font-medium`}
+          >
+            {barSegments.map((seg) => (
+              <div key={seg.key} className="flex items-center gap-1.5">
+                <span style={{ color: seg.color }}>
+                  <SeverityShapeIcon shape={seg.shape} />
+                </span>
+                <span
+                  className={
+                    seg.count > 0
+                      ? "text-[var(--pg-text)] pg-tnum"
+                      : "text-[var(--pg-text-muted)] pg-tnum"
+                  }
+                >
+                  {seg.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Main 8/4 Desktop Split: Needs attention (8 cols) | Pipeline risk + Recent decisions (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-8 min-w-0">
           <NeedsAttentionQueue
             rankedEvents={ranked}
             loading={eventsQuery.isLoading}
+            focusedIndex={focusedIndex}
+            resolvingId={resolvingId}
             onSelectFinding={openDrawer}
+            onMarkResolved={handleMarkResolved}
+            onConnectRepository={() => openConnectDialog(null)}
           />
         </div>
 
-        <Panel className="lg:col-span-5 space-y-5">
-          <div className="flex items-start justify-between gap-4">
+        <div className="xl:col-span-4 space-y-6 min-w-0">
+          <Panel className="space-y-4">
             <div>
-              <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Open now</h2>
-              <p className="pg-body-sm text-[var(--pg-text)] mt-1.5 m-0">
-                {criticalCount > 0
-                  ? `${criticalCount} critical finding${criticalCount === 1 ? "" : "s"} open across ${Math.max(1, affectedPipelinesCount)} pipeline${affectedPipelinesCount === 1 ? "" : "s"}. Oldest open item is ${oldestAge}.`
-                  : openEvents.length > 0
-                  ? `${openEvents.length} open findings across ${pipelines.length} connected pipelines.`
-                  : `All ${pipelines.length} connected pipelines pass current workflow checks.`}
+              <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
+                Pipeline risk against the gate
+              </h2>
+              <p className="text-[13px] leading-[1.4] text-[var(--pg-text-muted)] m-0 mt-0.5">
+                Highest finding score per pipeline
               </p>
             </div>
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={(e) => openConnectDialog(e.currentTarget)}
-            >
-              Connect repository
-            </Button>
-          </div>
 
-          {/* Single stacked severity bar with shape + color labels */}
-          <div className="space-y-2.5">
-            <div
-              className="w-full h-2.5 rounded-[4px] overflow-hidden flex bg-[var(--pg-raised)]"
-              role="img"
-              aria-label={`Open severity distribution: ${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low`}
-            >
-              {criticalCount > 0 && (
-                <div
-                  style={{
-                    width: `${(criticalCount / totalOpenForBar) * 100}%`,
-                    backgroundColor: "var(--pg-critical)",
-                  }}
-                />
-              )}
-              {highCount > 0 && (
-                <div
-                  style={{
-                    width: `${(highCount / totalOpenForBar) * 100}%`,
-                    backgroundColor: "var(--pg-high)",
-                  }}
-                />
-              )}
-              {mediumCount > 0 && (
-                <div
-                  style={{
-                    width: `${(mediumCount / totalOpenForBar) * 100}%`,
-                    backgroundColor: "var(--pg-medium)",
-                  }}
-                />
-              )}
-              {lowCount > 0 && (
-                <div
-                  style={{
-                    width: `${(lowCount / totalOpenForBar) * 100}%`,
-                    backgroundColor: "var(--pg-low)",
-                  }}
-                />
-              )}
-            </div>
+            {pipelinesQuery.isLoading || eventsQuery.isLoading ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton width="55%" height="14px" />
+                    <Skeleton width="100%" height="8px" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <PipelineRiskList
+                rows={pipelineRiskRows.slice(0, 5)}
+                threshold={CI_GATE_THRESHOLD}
+              />
+            )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pg-body-sm">
-              <div className="flex items-center gap-1.5 text-[var(--pg-critical)]">
-                <SeverityShapeIcon shape="diamond" />
-                <span className="pg-tnum">{criticalCount} critical</span>
+            {pipelines.length > 5 && (
+              <div className="pt-1">
+                <NavLink
+                  to="/app/pipelines"
+                  className="text-[13px] font-medium text-[var(--pg-primary)] hover:underline no-underline"
+                >
+                  View all pipelines
+                </NavLink>
               </div>
-              <div className="flex items-center gap-1.5 text-[var(--pg-high)]">
-                <SeverityShapeIcon shape="triangle" />
-                <span className="pg-tnum">{highCount} high</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[var(--pg-medium)]">
-                <SeverityShapeIcon shape="square" />
-                <span className="pg-tnum">{mediumCount} medium</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[var(--pg-low)]">
-                <SeverityShapeIcon shape="circle" />
-                <span className="pg-tnum">{lowCount} low</span>
-              </div>
-            </div>
-          </div>
+            )}
+          </Panel>
 
-          {/* Four plain text stats, not decorative KPI cards */}
-          <dl className="grid grid-cols-4 gap-3 pt-4 border-t border-[var(--pg-line)] m-0">
-            <div>
-              <dt className="pg-label-sm text-[var(--pg-text-muted)]">Open</dt>
-              <dd className="pg-headline-sm text-[var(--pg-text)] pg-tnum m-0 mt-0.5">
-                {openEvents.length}
-              </dd>
+          <Panel className="space-y-2.5">
+            <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
+              Recent decisions
+            </h2>
+
+            {auditQuery.isLoading ? (
+              <div className="space-y-2.5 pt-1">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} width="100%" height="20px" />
+                ))}
+              </div>
+            ) : recentDecisions.length === 0 ? (
+              <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 pt-1">
+                No audit decisions recorded yet.
+              </p>
+            ) : (
+              <DecisionList
+                entries={recentDecisions}
+                onSelectEvent={(id) => {
+                  if (events.some((e) => e.event_id === id)) {
+                    openDrawer(id);
+                  } else {
+                    navigate("/app/audit");
+                  }
+                }}
+              />
+            )}
+
+            <div className="pt-1">
+              <NavLink
+                to="/app/audit"
+                className="text-[13px] font-medium text-[var(--pg-primary)] hover:underline no-underline"
+              >
+                Open audit log
+              </NavLink>
             </div>
-            <div>
-              <dt className="pg-label-sm text-[var(--pg-text-muted)]">Pipelines</dt>
-              <dd className="pg-headline-sm text-[var(--pg-text)] pg-tnum m-0 mt-0.5">
-                {pipelines.length}
-              </dd>
-            </div>
-            <div>
-              <dt className="pg-label-sm text-[var(--pg-text-muted)]">Runs</dt>
-              <dd className="pg-headline-sm text-[var(--pg-text)] pg-tnum m-0 mt-0.5">
-                {runs.length}
-              </dd>
-            </div>
-            <div>
-              <dt className="pg-label-sm text-[var(--pg-text-muted)]">Critical</dt>
-              <dd className="pg-headline-sm text-[var(--pg-text)] pg-tnum m-0 mt-0.5">
-                {criticalCount}
-              </dd>
-            </div>
-          </dl>
-        </Panel>
+          </Panel>
+        </div>
       </div>
 
-      {/* Run Risk Single-Line Chart (no gradient fill, one series, threshold line, real recorded dates) */}
-      <Panel className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">
-              Mean finding risk by date
-            </h2>
-            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-0.5">
-              Mean risk score across recorded findings against the {CI_GATE_THRESHOLD}-point CI gate threshold.
-            </p>
+      {/* Run Risk Single-Line Chart — rendered strictly when >= 5 real recorded date points exist */}
+      {chartData.length >= 5 && (
+        <Panel data-run-risk-chart="true" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">
+                Run risk by date
+              </h2>
+              <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-0.5">
+                Mean risk score across recorded findings against the {CI_GATE_THRESHOLD}-point CI gate threshold.
+              </p>
+            </div>
+            <div className="pg-data-md text-[var(--pg-text-muted)]">
+              Start {chartData[0].risk}/100 · Latest {chartData[chartData.length - 1].risk}/100
+            </div>
           </div>
-          <div className="pg-data-md text-[var(--pg-text-muted)]">
-            {chartData.length === 0
-              ? "No timestamped findings yet"
-              : chartData.length === 1
-              ? `${chartData[0].day}: ${chartData[0].risk}/100`
-              : `Start ${chartData[0].risk}/100 · Latest ${chartData[chartData.length - 1].risk}/100`}
-          </div>
-        </div>
 
-        {chartData.length === 0 ? (
-          <div className="h-[180px] flex items-center justify-center rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] pg-body-sm text-[var(--pg-text-muted)]">
-            Daily mean risk renders once timestamped findings are recorded.
+          <div className="h-[220px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 12, right: 20, left: -16, bottom: 0 }}>
+                <CartesianGrid stroke="var(--pg-line)" vertical={false} />
+                <XAxis
+                  dataKey="day"
+                  stroke="var(--pg-text-muted)"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={{ stroke: "var(--pg-line)" }}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  stroke="var(--pg-text-muted)"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--pg-panel)",
+                    borderColor: "var(--pg-line-strong)",
+                    borderRadius: "8px",
+                    color: "var(--pg-text)",
+                    fontSize: "13px",
+                  }}
+                />
+                <ReferenceLine
+                  y={CI_GATE_THRESHOLD}
+                  stroke="var(--pg-high)"
+                  strokeDasharray="4 4"
+                  label={{
+                    value: `Gate ${CI_GATE_THRESHOLD}`,
+                    position: "insideTopRight",
+                    fill: "var(--pg-high)",
+                    fontSize: 12,
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="risk"
+                  name="Mean risk"
+                  stroke="var(--pg-primary)"
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: "var(--pg-primary)" }}
+                  activeDot={{ r: 5 }}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
-        ) : (
-        <div className="h-[220px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 12, right: 20, left: -16, bottom: 0 }}>
-              <CartesianGrid stroke="var(--pg-line)" vertical={false} />
-              <XAxis
-                dataKey="day"
-                stroke="var(--pg-text-muted)"
-                fontSize={12}
-                tickLine={false}
-                axisLine={{ stroke: "var(--pg-line)" }}
-              />
-              <YAxis
-                domain={[0, 100]}
-                stroke="var(--pg-text-muted)"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "var(--pg-panel)",
-                  borderColor: "var(--pg-line-strong)",
-                  borderRadius: "8px",
-                  color: "var(--pg-text)",
-                  fontSize: "13px",
-                }}
-              />
-              <ReferenceLine
-                y={CI_GATE_THRESHOLD}
-                stroke="var(--pg-high)"
-                strokeDasharray="4 4"
-                label={{
-                  value: `Gate threshold ${CI_GATE_THRESHOLD}`,
-                  position: "insideTopRight",
-                  fill: "var(--pg-high)",
-                  fontSize: 11,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="risk"
-                name="Mean risk"
-                stroke="var(--pg-primary)"
-                strokeWidth={2}
-                dot={{ r: 3, fill: "var(--pg-primary)" }}
-                activeDot={{ r: 5 }}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
       <FindingDrawer
         finding={activeFinding}
-        auditLogs={auditQuery.data ?? []}
+        auditLogs={auditLogs}
         onClose={closeDrawer}
         pending={statusMutation.isPending}
         onStatusChange={async (eventId, nextStatus, prev) => {

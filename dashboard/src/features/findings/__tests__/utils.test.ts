@@ -5,6 +5,7 @@ import {
   formatAuditTransitionSummary,
   getAgeFillFraction,
   groupPipelineRiskSummaries,
+  splitFindingDescription,
 } from "../utils";
 
 const baseEvent: ApiSecurityEvent = {
@@ -34,6 +35,13 @@ describe("findings utils for Gatehouse D1 primitives", () => {
       description: "Repository lacks signed workflow provenance policy",
     };
     expect(extractOffendingLine(plainDesc)).toBeNull();
+    expect(splitFindingDescription(baseEvent).headline).toBe(
+      "AWS Access Key ID pattern detected"
+    );
+    expect(splitFindingDescription(plainDesc)).toEqual({
+      headline: "Repository lacks signed workflow provenance policy",
+      snippet: null,
+    });
   });
 
   it("groups pipeline risks highest-first and marks clean pipelines with openCount 0", () => {

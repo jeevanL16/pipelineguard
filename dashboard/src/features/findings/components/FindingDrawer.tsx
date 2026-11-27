@@ -5,6 +5,7 @@ import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiAuditLog, ApiSecurityEvent } from "../../../services/api";
 import {
   buildEvidenceYamlForEvent,
+  extractOffendingLine,
   formatIsoDateTime,
   inferRuleForEvent,
 } from "../utils";
@@ -41,7 +42,8 @@ export function FindingDrawer({
 
   const rule = inferRuleForEvent(finding);
   const severity = normalizeSeverity(finding.severity);
-  const evidence = buildEvidenceYamlForEvent(finding, rule);
+  const offendingLine = extractOffendingLine(finding);
+  const evidence = offendingLine ? buildEvidenceYamlForEvent(finding, rule) : null;
   const relatedLogs = auditLogs.filter((l) => l.event_id === finding.event_id);
 
   const handleChange = async (next: string) => {
@@ -119,17 +121,19 @@ export function FindingDrawer({
           </dl>
         </div>
 
-        {/* Offending lines */}
-        <div className="space-y-2">
-          <h3 className="pg-label-md text-[var(--pg-text)] m-0">Offending pattern</h3>
-          <CodePanel
-            title={rule ? `${rule.id} example` : finding.source}
-            code={evidence.code}
-            lineAnnotations={{
-              [evidence.flaggedLine]: { severity },
-            }}
-          />
-        </div>
+        {/* Offending lines — strictly omitted when finding has no real offending line */}
+        {evidence && (
+          <div className="space-y-2">
+            <h3 className="pg-label-md text-[var(--pg-text)] m-0">Offending line</h3>
+            <CodePanel
+              title={rule ? `${rule.id} · ${finding.source}` : finding.source}
+              code={evidence.code}
+              lineAnnotations={{
+                [evidence.flaggedLine]: { severity },
+              }}
+            />
+          </div>
+        )}
 
         {/* Suggested Fix */}
         <div className="space-y-2">
@@ -137,13 +141,15 @@ export function FindingDrawer({
           <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
             {rule ? rule.remediation : "Verify workflow configuration and rotate exposed credentials."}
           </p>
-          <CodePanel
-            code={`${evidence.fixDiffRemoved}\n${evidence.fixDiffAdded}`}
-            lineAnnotations={{
-              1: { diff: "removed" },
-              2: { diff: "added" },
-            }}
-          />
+          {evidence && (
+            <CodePanel
+              code={`${evidence.fixDiffRemoved}\n${evidence.fixDiffAdded}`}
+              lineAnnotations={{
+                1: { diff: "removed" },
+                2: { diff: "added" },
+              }}
+            />
+          )}
         </div>
 
         {/* Status History */}

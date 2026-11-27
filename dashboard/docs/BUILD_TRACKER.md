@@ -25,8 +25,8 @@
 | R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | 8da969f |
 | Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | 9df1cb1 |
 | D0 — Visual Audit of /app/* Pages | Done | 2026-11-27 | 2026-11-27 | 005e44d |
-| D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| D2 — Overview Rebuild to Reference | Not started | — | — | — |
+| D1 — Shared Primitives & DESIGN.md Amendments | Done | 2026-11-27 | 2026-11-27 | cf46e2d |
+| D2 — Overview Rebuild to Reference | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | D3 — Findings, Incidents, Pipelines | Not started | — | — | — |
 | D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Not started | — | — | — |
 | D5 — Full Dashboard Playwright Gates & Docs | Not started | — | — | — |
@@ -509,6 +509,30 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D2** (rebuild `/app` Overview to match `overview-reference-{light,dark}.png` and brief §§1–3).
 
+### Phase D2 — Rebuild `/app` Overview to Match Reference
+
+- **Goal:** Rebuild `/app` Overview (`OverviewPage.tsx`, `NeedsAttentionQueue.tsx`, `FindingDrawer.tsx`, `TopBar.tsx`, and `utils.ts`) to match `overview-reference-light.png` & `overview-reference-dark.png`: cardless posture headline + 4 right-aligned text metrics + 12px stacked severity bar & aligned labels, 8-col Needs attention with featured offending-line row (`Open evidence` sole primary button, `Mark resolved` secondary + undo toast, `J`/`K`/`Enter`/`Esc` keyboard navigation) + 2-line `SeverityEdgeRow` items, 4-col `"Pipeline risk against the gate"` (`CI_GATE_THRESHOLD = 70`) + `"Recent decisions"`, conditional run-risk chart hidden when `< 5` date points exist, and secondary `"Connect repository"` in TopBar.
+- **Files changed:**
+  - Modified: `dashboard/src/features/findings/utils.ts` (`splitFindingDescription`), `dashboard/src/features/findings/__tests__/utils.test.ts`, `dashboard/src/features/findings/components/FindingDrawer.tsx` (omits code panel when no real offending line exists), `dashboard/src/features/shell/DashboardShell.tsx`, `dashboard/src/features/shell/TopBar.tsx` (fixed `inline-grid` CSS override hiding Connect repository cleanly below `md`), `dashboard/src/features/findings/components/NeedsAttentionQueue.tsx`, `dashboard/src/features/overview/OverviewPage.tsx`, `dashboard/scripts/verifyDashboardGates.mjs`.
+  - Screenshots generated: `dashboard/docs/screenshots/d2/{1440,1024,768,360}-{dark,light}/01-overview.png` + `report.json`.
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files`, `13 passed`)
+  - `npm run build` -> **PASS** (`3277 modules`, `910ms`, `OverviewPage` `371.06 kB / 107.59 kB` gz)
+  - `node scripts/verifyDashboardGates.mjs d2` -> **PASS** (`DASHBOARD_GATES_OK`, strict mode across all 8 configs `1440/1024/768/360 x dark/light`):
+    - `overflow: false` (`scrollW === vw`, including `360 === 360`), `primaryButtonCount: 1` (`"Open evidence"`), `minFontPx: 12`, `clippedWithoutTitle: []`, `hasRunRiskChart: false`, `keyboardNavOk: true` (`j`, `k`, `Enter`, `Escape`).
+    - `openEvidenceBottomPx: 499` (`<= 900` fold on `1440x900`), `533` (`<= 768` on `1024x768`).
+    - Contrast (`dark` / `light`): `textVsCanvas` `15.44 / 15.61`, `mutedVsCanvas` `7.24 / 6.32`, `lineStrongVsCanvas` `4.26 / 3.57`.
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `git diff --stat -- backend security dashboard/src/services/api.ts` -> empty
+- **Visual Overview Comparison vs `overview-reference-{dark,light}.png` (3 Sentences):**
+  - *What it shows:* Both `d2/1440-dark/01-overview.png` and `d2/1440-light/01-overview.png` render the cardless 28px posture headline, 4 plain stats (`Open`, `Pipelines`, `Runs`, `Critical`), aligned severity bar + labels, 8-column `Needs attention` with the tinted featured secret finding (`EVT-PG-002` + line 14 dark code panel + `Open evidence` primary button + `Mark resolved` + `J and K move, Enter opens`) above three severity-edge secondary rows, and the 4-column `Pipeline risk against the gate` (`Gate 70`) + `Recent decisions` stack (`360px` mobile renders cleanly with unclipped `"Overview"` title and zero horizontal scroll).
+  - *What is weakest:* Secondary row 1 (`PG-WF-006`) description still ellipsizes past ~58 characters on narrow `768px`/`360px` screens (with full text preserved cleanly in `title` tooltip and drawer), and `"View all pipelines"` footer link on `Pipeline risk against the gate` only appears when more than 5 pipelines exist to preserve reference vertical parity.
+  - *What changed:* Replaced equal-weight side-by-side summary cards and the `< 5`-point line chart with the featured triage queue, moved `"Connect repository"` to TopBar secondary, rebuilt aligned stacked legend percentages, and fixed responsive `TopBar` visibility wrappers (`363px -> 360px`).
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase D3** (rebuild `/app/findings`, `/app/incidents`, and `/app/pipelines`).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -536,4 +560,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase D2** — rebuild `dashboard/src/features/overview/OverviewPage.tsx` (plus `NeedsAttentionQueue.tsx` if needed) to match `overview-reference-{light,dark}.png`: cardless posture headline + 4 right-aligned plain stats + stacked bar + aligned legend, 8-column `Needs attention` with featured offending-line row (`"Open evidence"` sole primary button, `"Mark resolved"` secondary with undo toast, `J`/`K`/`Enter`/`Esc` keyboard navigation) + 2-line `SeverityEdgeRow` items, 4-column `"Pipeline risk against the gate"` (`Gate 70` from `CI_GATE_THRESHOLD`) + `"Recent decisions"`, conditional run-risk chart only when `>= 5` date points exist, secondary `"Connect repository"` in TopBar; capture light/dark screenshots and verify gates before committing D2.
+- **Next action:** Execute **Phase D3** — rebuild `/app/findings` (featured critical finding if open + severity-edge table/rows with `AgeBar`, `MonoChip`, full tooltip + keyboard `j`/`k`/`Enter`/`Esc` + `FindingDrawer`), `/app/incidents` (featured top critical/high incident + severity-edge rows), and `/app/pipelines` (risk bullet bar vs `CI_GATE_THRESHOLD`, verdigris check only when clean, tooltipped repository URLs, 1 primary CTA); verify screenshots and strict Playwright D3 gates before committing.
