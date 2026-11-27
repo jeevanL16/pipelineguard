@@ -465,10 +465,33 @@ kbd,
   animation: pg-row-flash var(--pg-motion-row-flash);
 }
 
-/* How it works CSS view() scroll-driven gate line */
+/* How it works CSS view() scroll-driven packet + gate line */
 .pg-gate-line {
   transform-origin: left top;
   transform: scaleX(1);
+}
+
+.pg-iso-seq-packet {
+  transform: translate(504px, 252px);
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+    .pg-iso-seq-packet {
+      animation: pg-iso-seq-travel linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 65%;
+    }
+  }
+}
+
+@keyframes pg-iso-seq-travel {
+  from {
+    transform: translate(0px, 0px);
+  }
+  to {
+    transform: translate(504px, 252px);
+  }
 }
 
 @media (max-width: 767px) {

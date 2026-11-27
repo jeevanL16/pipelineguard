@@ -1,13 +1,7 @@
-import React, { Suspense, lazy, useState } from "react";
+import React, { useState } from "react";
 import { Badge, CodePanel, Panel, Tabs, type TabItem } from "../../../ui";
-import { useScene3DMode } from "../../../three/core/useScene3DMode";
+import { AttackPathIso } from "../../../iso/incident/AttackPathIso";
 import { INCIDENT_PATHS, type IncidentPathSpec } from "./incidentPaths";
-
-const AttackPath3D = lazy(() =>
-  import("../../../three/scenes/AttackPath3D").then((m) => ({
-    default: m.AttackPath3D,
-  }))
-);
 
 const INCIDENT_TABS: readonly TabItem[] = [
   {
@@ -104,13 +98,12 @@ const INCIDENT_TABS: readonly TabItem[] = [
 export function IncidentTabsSection() {
   const [activeTab, setActiveTab] = useState<string>(INCIDENT_PATHS[0].id);
   const [guardEnabled, setGuardEnabled] = useState<boolean>(false);
-  const sceneMode = useScene3DMode();
 
   const currentPath: IncidentPathSpec =
     INCIDENT_PATHS.find((p) => p.id === activeTab) ?? INCIDENT_PATHS[0];
 
   const pathFallbackBand = (
-    <div className="h-[190px] rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] p-4 flex flex-col justify-between">
+    <div className="rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <span className="pg-label-sm text-[var(--pg-text-muted)]">
           {currentPath.tabLabel} propagation path
@@ -122,7 +115,7 @@ export function IncidentTabsSection() {
         )}
       </div>
 
-      <div className="grid grid-cols-4 gap-3 items-center">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
         {currentPath.nodes.map((node, idx) => {
           const blockedAfter = guardEnabled && idx > 1;
           const haltedHere = guardEnabled && node.isGatePoint;
@@ -160,7 +153,10 @@ export function IncidentTabsSection() {
   );
 
   return (
-    <section id="incidents" className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
+    <section
+      id="incidents"
+      className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6 scroll-mt-20"
+    >
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="max-w-[40rem] space-y-2">
           <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">
@@ -204,19 +200,23 @@ export function IncidentTabsSection() {
       </div>
 
       <Panel className="space-y-5">
-        <div className="hidden md:block">
-          {sceneMode === "fallback" ? (
-            pathFallbackBand
-          ) : (
-            <Suspense fallback={pathFallbackBand}>
-              <AttackPath3D
-                pathSpec={currentPath}
-                guardEnabled={guardEnabled}
-                mode={sceneMode}
-                fallback={pathFallbackBand}
-              />
-            </Suspense>
-          )}
+        <div className="lg:hidden">{pathFallbackBand}</div>
+
+        <div className="hidden lg:block relative rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] overflow-hidden">
+          <AttackPathIso pathSpec={currentPath} guardEnabled={guardEnabled} />
+
+          <div className="absolute bottom-4 left-4 z-10 max-w-[340px] space-y-1.5">
+            {guardEnabled ? (
+              <Badge severity="PASS" label={currentPath.gateActionLabel} />
+            ) : (
+              <Badge severity={currentPath.severity} label="Unblocked compromise path" />
+            )}
+            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+              {guardEnabled
+                ? `Stopped at gate by ${currentPath.ruleId} (${currentPath.cwe}).`
+                : currentPath.compromisedOutcome}
+            </p>
+          </div>
         </div>
 
         <Tabs

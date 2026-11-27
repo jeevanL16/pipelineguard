@@ -19,8 +19,8 @@
 | Step 0 — Locate & Commit Redesign Docs | Done | 2026-11-27 | 2026-11-27 | a6ff876 |
 | R0 — Screenshot Audit & Scene Verdicts | Done | 2026-11-27 | 2026-11-27 | 72eaf02 |
 | R1 — Kill List, Hero, Flat Preview, Rules | Done | 2026-11-27 | 2026-11-27 | 89ce992 |
-| R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | pending commit |
-| R3 — How It Works & Attack Path SVG | Not started | — | — | — |
+| R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | 83c60f8 |
+| R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | pending commit |
 | R4 — Remove Three.js & Supersede 3D Spec | Not started | — | — | — |
 | R5 — Final Verification Gates | Not started | — | — | — |
 
@@ -366,6 +366,31 @@
 - **Deviations from spec:** Used crisp light steel-bone `--pg-iso-packet-*` tokens (`#D2E0DD / #9FB3B0 / #768D8A`) in dark mode so neutral workflow cubes stand out clearly against `#1F353D` plates while light mode keeps `#FFFFFF / #DCE6E3 / #C3D3CF` from the reference.
 - **Open questions:** None — proceed to **Phase R3** (`HowItWorks` and `AttackPath` isometric SVGs).
 
+### Phase R3 — Rebuild `HowItWorks` & `AttackPath` Isometric SVGs
+
+- **Goal:** Replace `GateSequence3D` and `AttackPath3D` WebGL scenes in `HowItWorksSection` and `IncidentTabsSection` with zero-dependency isometric SVGs built from `dashboard/src/iso/kit.tsx`, using the shared 4-plate diagonal rail geometry while showing distinct real telemetry states (scroll/replay 4-gate sequence with real rule/secret/threshold counts in `HowItWorks`; compromised orange packet stopped at gate vs terminal impact compromise across `Without guard` / `With guard` and 3 incident tabs in `AttackPath`), passing all Section 7 gates at `1440` and `1024` across both themes.
+- **Files changed:**
+  - Created: `dashboard/src/iso/sequence/sequenceData.ts`, `dashboard/src/iso/sequence/__tests__/sequenceData.test.ts`, `dashboard/src/iso/sequence/HowItWorksIso.tsx`, `dashboard/src/iso/incident/AttackPathIso.tsx`
+  - Modified: `dashboard/src/styles/tokens.css` (added CSS `view()` scroll-timeline `.pg-iso-seq-packet` animation and reduced-motion/fallback end pose), `dashboard/src/features/landing/components/HowItWorksSection.tsx`, `dashboard/src/features/landing/components/IncidentTabsSection.tsx`, `dashboard/scripts/verifyIsoGates.mjs`, `dashboard/src/three/scenes/GateSequence3D/sequenceData.ts`
+  - Deleted: `dashboard/src/three/scenes/AttackPath3D.tsx`, `dashboard/src/three/scenes/GateSequence3D/index.tsx`, `dashboard/src/three/scenes/GateSequence3D/__tests__/sequenceData.test.ts`
+  - Screenshots generated: `dashboard/docs/screenshots/r3/` (`1440-light`, `1440-dark`, `1024-light`, `1024-dark`, `768-dark`)
+- **Commands run (PASS / FAIL):**
+  - `npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `npm run lint` -> **PASS** (`exit 0`)
+  - `npm test` -> **PASS** (`5 test files, 15 passed`, `exit 0`)
+  - `npm run build` -> **PASS** (`3275 modules`, `1.90s`; `LandingPage` `70.77 kB / 18.06 kB gz`)
+  - `node scripts/checkManifest3D.mjs` -> **PASS** (`isolationPassed: true`, `landingStaticClosureGzKb: 249.11`, `lazy3dChunks: []`, `totalLazy3dRawKb: 0`, `totalLazy3dGzKb: 0`)
+  - `node scripts/verifyIsoGates.mjs r3` -> **PASS** (`ISO_GATES_OK`):
+    - Verified `#architecture`, `#how-it-works`, and `#incidents` across `1440-light`, `1440-dark`, `1024-light`, `1024-dark`, plus `768-dark` (`hasSvg: false` Flat fallback, zero overflow).
+    - Zero errors (`errors: []`), zero overlaps (`labelLabelOverlaps: []`, `labelGateOverlaps: []`, `overlayOverlaps: []`), `minEffFontPx`: `12.0` (`#architecture`), `15.35` (`#how-it-works`), `14.56` (`#incidents`), `widthFill: 0.908..0.97`, `heightFill: 0.948..0.966`, contrast `outline >= 3.04`, `text >= 6.49`.
+  - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+- **Visual Inspection Summary:**
+  - *`HowItWorks` (3 sentences):* Shows four isometric gates along the shared diagonal rail displaying real counts from `sequenceData.ts` (`23 rules`, `5 detectors`, `70+ fails CI`, `SHA-256`) with a packet traversing the rail under scroll progress (`view()` timeline) or WAAPI replay; weakest point is that only the two endpoint posts (`File` and `Digest`) carry full structural portals while intermediate steps stay flat plates to preserve `1024px` label headroom; what changed is replacing `GateSequence3D` WebGL canvas with crisp light/dark theme-aware SVG geometry, readable card typography (`minEffFontPx >= 15.35`), and an accessible Flat fallback below `1024px`.
+  - *`AttackPath` (3 sentences):* Shows the same four-stage attack rail paired with the three incident tabs and `"Without guard | With guard"` toggle, where `"With guard"` activates a verdigris checkpoint portal at stage 2 that halts the orange compromised packet and stamps the real Rule ID and CWE (`PG-WF-019 / CWE-829`, etc.), while `"Without guard"` lets the compromised packet reach the coral terminal plate (`Impact reached`); weakest point is the bottom-left floating status badge sits close to plate 1 in tight dark/light frames though without geometric overlap (`overlayOverlaps: []`); what changed is eliminating the faint wireframe WebGL tunnel in favor of deterministic high-contrast SVG state transitions, crisp card callouts (`minEffFontPx >= 14.56`), and mobile Flat cards under `1024px`.
+- **Deviations from spec:** None.
+- **Open questions:** None — proceed to **Phase R4** (remove Three.js, `@react-three/*`, `@types/three`, `src/three/`, manifest checks, and mark `GATEHOUSE_3D_LAYER_SPEC.md` superseded).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -392,4 +417,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Execute **Phase R3** — rebuild `HowItWorksSection` (`4` gates along diagonal rail driven by `sequenceData.ts` counts and scroll progress / WAAPI replay) and `IncidentTabsSection` (`AttackPath`, same diagonal rail + `"Without guard / With guard"` toggle stopping compromised packets at the active rule gate) using `dashboard/src/iso/kit.tsx`, verify Playwright Section 7 gates, inspect screenshots, update tracker, and commit.
+- **Next action:** Execute **Phase R4** — relocate `phase4Data.test.ts` to `dashboard/src/iso/incident/__tests__/`, uninstall `three`, `@react-three/fiber`, `@react-three/drei`, and `@types/three`, delete `dashboard/src/three/` and obsolete 3D manifest/smoke scripts, simplify `vite.config.js`, mark `GATEHOUSE_3D_LAYER_SPEC.md` superseded, verify bundle size drop & tests, update tracker, and commit.

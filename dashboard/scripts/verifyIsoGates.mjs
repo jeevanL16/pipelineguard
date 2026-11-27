@@ -279,39 +279,53 @@ async function run() {
       await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
       await page.waitForTimeout(250);
 
-      const archSec = page.locator("#architecture");
-      await archSec.evaluate((el) => {
-        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" });
-      });
-      await page.waitForTimeout(250);
-      await archSec.screenshot({ path: path.join(dir, "05-architecture.png") });
+      const scenesToCheck = [
+        { selector: "#architecture", file: "05-architecture.png" },
+        { selector: "#how-it-works", file: "04-how-it-works.png" },
+        { selector: "#incidents", file: "02-incidents.png" },
+      ];
 
-      const archMetrics = await measureIsoSvgSection(page, "#architecture");
-      report[cfg.name] = { archMetrics, errors };
+      const secMetrics = {};
+      for (const sc of scenesToCheck) {
+        const loc = page.locator(sc.selector);
+        await loc.evaluate((el) => {
+          window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" });
+        });
+        await page.waitForTimeout(250);
+        await loc.screenshot({ path: path.join(dir, sc.file) });
+        const m = await measureIsoSvgSection(page, sc.selector);
+        secMetrics[sc.selector] = m;
+
+        if (cfg.expectSvg) {
+          if (
+            !m.hasSvg ||
+            m.labelLabelOverlaps.length > 0 ||
+            m.labelGateOverlaps.length > 0 ||
+            m.overlayOverlaps.length > 0 ||
+            m.minEffFontPx < 12 ||
+            m.widthFill < 0.7 ||
+            m.heightFill < 0.55 ||
+            m.gapTopPx > 120 ||
+            m.gapBottomPx > 120 ||
+            m.contrastMetrics.outlineVsCanvas < 3 ||
+            m.contrastMetrics.outlineVsIsoTop < 3 ||
+            m.contrastMetrics.titleVsPanel < 4.5 ||
+            m.contrastMetrics.mutedVsPanel < 4.5
+          ) {
+            throw new Error(`Section 7 gate failed (${sc.selector}) on ${cfg.name}: ${JSON.stringify(m)}`);
+          }
+        } else if (m.hasSvg) {
+          throw new Error(`Expected flat fallback below 1024px (${sc.selector}) on ${cfg.name}`);
+        }
+      }
+
+      report[cfg.name] = { ...secMetrics, errors };
 
       if (errors.length > 0) {
         throw new Error(`Console errors on ${cfg.name}: ${errors.join("; ")}`);
       }
       if (cfg.expectSvg) {
-        if (
-          !archMetrics.hasSvg ||
-          archMetrics.labelLabelOverlaps.length > 0 ||
-          archMetrics.labelGateOverlaps.length > 0 ||
-          archMetrics.overlayOverlaps.length > 0 ||
-          archMetrics.minEffFontPx < 12 ||
-          archMetrics.widthFill < 0.7 ||
-          archMetrics.heightFill < 0.55 ||
-          archMetrics.gapTopPx > 120 ||
-          archMetrics.gapBottomPx > 120 ||
-          archMetrics.contrastMetrics.outlineVsCanvas < 3 ||
-          archMetrics.contrastMetrics.outlineVsIsoTop < 3 ||
-          archMetrics.contrastMetrics.titleVsPanel < 4.5 ||
-          archMetrics.contrastMetrics.mutedVsPanel < 4.5
-        ) {
-          throw new Error(`Section 7 gate failed on ${cfg.name}: ${JSON.stringify(archMetrics)}`);
-        }
-
-        // Test interactive gate click, Trace a finding, and Isometric/Flat toggle
+        // Test Architecture interactive popover, trace, and Flat toggle
         await page.locator('#architecture svg[data-iso-scene] [data-label="detect"]').click();
         await page.waitForTimeout(100);
         const popoverVisible = await page.locator('#architecture [role="region"]').isVisible();
@@ -321,12 +335,27 @@ async function run() {
         if (cfg.name === "1440-light" || cfg.name === "1440-dark") {
           await page.getByRole("button", { name: "Trace a finding" }).click();
           await page.waitForTimeout(150);
-          await archSec.screenshot({ path: path.join(dir, "05-architecture-trace.png") });
+          await page.locator("#architecture").screenshot({ path: path.join(dir, "05-architecture-trace.png") });
         }
         await page.getByRole("button", { name: /^flat$/i }).click();
         await page.waitForTimeout(100);
         const flatHasSvg = await page.locator("#architecture svg[data-iso-scene]").count();
         if (flatHasSvg !== 0) throw new Error(`Flat toggle still rendered SVG on ${cfg.name}`);
+
+        // Test Incident "With guard" toggle blocks at PG-WF-019
+        const incLoc = page.locator("#incidents");
+        await incLoc.evaluate((el) => {
+          window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" });
+        });
+        await page.getByRole("button", { name: "With guard" }).click();
+        await page.waitForTimeout(150);
+        const guardText = await incLoc.innerText();
+        if (!guardText.includes("PG-WF-019")) {
+          throw new Error(`Incident With guard mode missing PG-WF-019 on ${cfg.name}`);
+        }
+        if (cfg.name === "1440-light" || cfg.name === "1440-dark" || cfg.name === "1024-dark") {
+          await incLoc.screenshot({ path: path.join(dir, "02-incidents-guard.png") });
+        }
       } else {
         // Below 1024px must show Flat list cleanly with zero horizontal scroll
         const flatVisible = await page.locator("#architecture button").count();
