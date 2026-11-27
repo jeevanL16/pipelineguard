@@ -22,7 +22,14 @@
 | R2 — Iso Kit & Architecture Scene SVG | Done | 2026-11-27 | 2026-11-27 | 83c60f8 |
 | R3 — How It Works & Attack Path SVG | Done | 2026-11-27 | 2026-11-27 | 2c9e57f |
 | R4 — Remove Three.js & Supersede 3D Spec | Done | 2026-11-27 | 2026-11-27 | 72b395c |
-| R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | pending commit |
+| R5 — Final Verification Gates | Done | 2026-11-27 | 2026-11-27 | 8da969f |
+| Dashboard Step 0 — Locate & Commit Brief | Done | 2026-11-27 | 2026-11-27 | pending commit |
+| D0 — Visual Audit of /app/* Pages | In progress | 2026-11-27 | — | — |
+| D1 — Shared Primitives & DESIGN.md Amendments | Not started | — | — | — |
+| D2 — Overview Rebuild to Reference | Not started | — | — | — |
+| D3 — Findings, Incidents, Pipelines | Not started | — | — | — |
+| D4 — Runs, Audit, Workflows, Secrets, Artifacts, Settings & States | Not started | — | — | — |
+| D5 — Full Dashboard Playwright Gates & Docs | Not started | — | — | — |
 
 ## 2. Per-Phase Log
 
@@ -439,6 +446,17 @@
 - **Deviations from spec:** None.
 - **Open questions:** None — all phases (`Step 0`, `R0`–`R5`) complete cleanly.
 
+### Dashboard Step 0 — Locate & Commit Dashboard Redesign Brief and Overview References
+
+- **Goal:** Locate the new dashboard redesign brief and overview reference files, preserve originals in place, copy them to `dashboard/design/` and `dashboard/design/reference/`, record source paths and the intentional SVG omission under Assumptions, and commit.
+- **Files changed:**
+  - Copied: `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md` (from `d:\pipelineguard\GATEHOUSE_DASHBOARD_REDESIGN.md`), `dashboard/design/reference/overview-reference-light.png` (from `d:\pipelineguard\overview-reference-light.png`), `dashboard/design/reference/overview-reference-dark.png` (from `d:\pipelineguard\overview-reference-dark.png`), `dashboard/design/reference/overview-reference.py` (from `d:\pipelineguard\overview-reference.py`).
+  - Updated: `dashboard/docs/BUILD_TRACKER.md` (`R5` commit hash `8da969f`, added `Dashboard Step 0` and `D0`–`D5` rows + Assumptions).
+- **Commands run (PASS / FAIL):**
+  - Recursive search across `d:\pipelineguard`, `Downloads`, and `Desktop` + SHA-256 verification -> **PASS** (found newest copies at repo root; identical copies inside `C:\Users\Jeevan\Downloads\files (1).zip`).
+- **Deviations from spec:** `overview-reference-light.svg` and `overview-reference-dark.svg` were not present on disk and were intentionally omitted per user instruction (Option 2); `overview-reference.py` regenerates them if ever needed.
+- **Open questions:** None — proceed to **Phase D0** (capture all `/app/*` pages across `1440`, `1024`, `768`, `360` in light & dark themes and record Section 4 verdicts).
+
 ## 3. Assumptions
 
 | Assumption / Spec Mismatch | Verification Method | Result |
@@ -450,6 +468,7 @@
 | React & Three.js peer dependency compatibility | Ran `npm ls react` and `npm view` for 3D packages | Installed `react@19.3.0`; `three@0.187.0`, `@react-three/fiber@9.8.2` (`react >=19 <19.4`), `@react-three/drei@10.7.9` (`react ^19`) are mutually compatible. |
 | `@google/design.md` CLI lint invocation | Inspected npm cache `package.json` (`bin`) and ran `npx` variants | Package `@google/design.md@0.4.0` defines bin names `design.md` and `designmd`. Bare `npx @google/design.md lint ...` exits `1` on Windows/npx; `npx --yes --package=@google/design.md designmd lint DESIGN.md` runs clean (`exit 0`, `0 errors`). |
 | Test / headless browser runners (`vitest`, Playwright) | Checked `npm ls` and browser paths | `vitest` and `playwright` are not yet in `dashboard/package.json`; local Chrome, Edge, and `%LOCALAPPDATA%\ms-playwright` are present on host. |
+| Dashboard Step 0 reference search (`GATEHOUSE_DASHBOARD_REDESIGN.md`, `overview-reference-{light,dark}.png`, `overview-reference.py`, `.svg` variants) | Recursive case-insensitive scan across `d:\pipelineguard`, `Downloads`, `Desktop`, plus `Downloads\files (1).zip` inspection | Found newest copies at repo root (`2026-11-27 15:15:54`): (1) `d:\pipelineguard\GATEHOUSE_DASHBOARD_REDESIGN.md` (`7,394` B, `BFAE3AAA1B44`) -> `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md`; (2) `d:\pipelineguard\overview-reference-light.png` (`140,437` B, `9061E5AB62D2`) -> `dashboard/design/reference/overview-reference-light.png`; (3) `d:\pipelineguard\overview-reference-dark.png` (`143,726` B, `F1A93651E47B`) -> `dashboard/design/reference/overview-reference-dark.png`; (4) `d:\pipelineguard\overview-reference.py` (`8,700` B, `AFCFC5C02072`) -> `dashboard/design/reference/overview-reference.py`. The `.svg` variants (`overview-reference-light.svg`, `overview-reference-dark.svg`) were intentionally omitted per user instruction (Option 2); running `overview-reference.py` regenerates them if ever needed. |
 
 ## 4. Decisions
 
@@ -465,4 +484,4 @@
 ## 5. Blockers and Next Action
 
 - **Blockers:** None.
-- **Next action:** Complete — Gatehouse v3 redesign (`Step 0`, `R0`–`R5`) finished and verified against all Section 7 & R5 acceptance gates.
+- **Next action:** Execute **Phase D0** — capture all 10 `/app/*` pages across widths `1440`, `1024`, `768`, and `360` in both light and dark themes (`dashboard/docs/screenshots/d0/`), visually inspect them, and record a per-page Section 4 verdict in `BUILD_TRACKER.md`.
