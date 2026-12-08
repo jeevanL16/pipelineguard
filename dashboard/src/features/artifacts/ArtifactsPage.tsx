@@ -153,11 +153,7 @@ export function ArtifactsPage() {
   };
 
   return (
-    <div className="max-w-[1160px] space-y-6">
-      <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[40rem]">
-        SHA-256 artifact integrity verifier computed locally via Web Crypto API using the fail-closed model from{" "}
-        <span className="pg-code-sm text-[var(--pg-text)]">security/artifacts/artifact_verifier.py</span>.
-      </p>
+    <div className="space-y-6">
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Panel className="lg:col-span-7">
@@ -333,7 +329,7 @@ export function ArtifactsPage() {
             <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Session verification log</h2>
             <span className="pg-data-md text-[var(--pg-text-muted)] pg-tnum">{history.length} checked</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="pg-table-wrap overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className="border-b border-[var(--pg-line)] bg-[var(--pg-panel)]">
                 <tr>

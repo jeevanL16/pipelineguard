@@ -1,356 +1,166 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileCode2, RotateCcw, ShieldCheck } from "lucide-react";
 import { analyzeWorkflowText } from "../../../rules/analyzer";
 import { HERO_BROKEN_WORKFLOW, HERO_FIXED_WORKFLOW } from "../../../rules/sampleWorkflows";
-import { prefersReducedMotion, MOTION } from "../../../motion/motion";
-import { Badge, Button, CodePanel, Panel, Seal } from "../../../ui";
-import type { CodeLineAnnotation } from "../../../ui/Panel";
+import { SEVERITY_META } from "../../../rules/severity";
+import { MOTION, prefersReducedMotion } from "../../../motion/motion";
+import { useMotionInView } from "../../../motion/useMotionInView";
+import { Badge } from "../../../ui/Badge";
+import { Button } from "../../../ui/Button";
+import { CodePanel, Panel, type CodeLineAnnotation } from "../../../ui/Panel";
+import { Seal } from "../../../ui/Seal";
 
-async function sha256Hex(text: string): Promise<string | null> {
-  if (typeof crypto !== "undefined" && crypto.subtle) {
-    const bytes = new TextEncoder().encode(text);
-    const buf = await crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return null;
-}
-
-type DemoPhase = "scanning" | "found" | "diffing" | "rescanning" | "fixed";
+const PAGE_SIZE = 3;
 
 export function HeroScanDemo() {
-  const brokenAnalysis = useMemo(
-    () => analyzeWorkflowText(HERO_BROKEN_WORKFLOW, "ci.yml"),
-    []
-  );
-  const brokenFindings = brokenAnalysis.findings;
-  const totalLines = useMemo(() => HERO_BROKEN_WORKFLOW.split(/\r?\n/).length, []);
-
-  const [phase, setPhase] = useState<DemoPhase>(() =>
-    prefersReducedMotion() ? "found" : "scanning"
-  );
-  const [scanLine, setScanLine] = useState<number | null>(() =>
-    prefersReducedMotion() ? null : 1
-  );
-  const [revealedCount, setRevealedCount] = useState<number>(() =>
-    prefersReducedMotion() ? brokenFindings.length : 0
-  );
-  const [hoveredFindingId, setHoveredFindingId] = useState<string | null>(null);
-  const [hoveredLine, setHoveredLine] = useState<number | null>(null);
+  const baseline = useMemo(() => analyzeWorkflowText(HERO_BROKEN_WORKFLOW, "ci.yml"), []);
+  const fixed = useMemo(() => analyzeWorkflowText(HERO_FIXED_WORKFLOW, "ci.yml"), []);
+  const [patched, setPatched] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [scanLine, setScanLine] = useState(0);
+  const [view, setView] = useState<"findings" | "yaml">("findings");
+  const [page, setPage] = useState(0);
   const [focusedLine, setFocusedLine] = useState<number | null>(null);
-  const [announcement, setAnnouncement] = useState<string>("");
-  const [verifiedSha, setVerifiedSha] = useState<string | null>(null);
-  const [fixedCount, setFixedCount] = useState<number>(0);
-  const [replayNonce, setReplayNonce] = useState<number>(0);
-
-  const codeContainerRef = useRef<HTMLDivElement | null>(null);
-
-  const buildSummaryAnnouncement = () => {
-    const counts = brokenFindings.reduce(
-      (acc, f) => {
-        const k = f.severity.toLowerCase();
-        acc[k] = (acc[k] || 0) + 1;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-    const parts: string[] = [];
-    if (counts.critical) parts.push(`${counts.critical} critical`);
-    if (counts.high) parts.push(`${counts.high} high`);
-    if (counts.medium) parts.push(`${counts.medium} medium`);
-    if (counts.low) parts.push(`${counts.low} low`);
-    return `Scan complete: ${brokenFindings.length} findings, ${parts.join(", ")}.`;
-  };
-
-  // Run cursor scan once on load (or replay)
-  useEffect(() => {
-    if (phase !== "scanning") return;
-
-    if (prefersReducedMotion()) {
-      setScanLine(null);
-      setRevealedCount(brokenFindings.length);
-      setPhase("found");
-      setAnnouncement(buildSummaryAnnouncement());
-      return;
+  const [digest, setDigest] = useState<string | null>(null);
+  const region = useRef<HTMLElement>(null);
+  const codeRegion = useRef<HTMLDivElement>(null);
+  const canAnimate = useMotionInView(region);
+  const initialScanPlayed = useRef(false);
+  const code = patched ? HERO_FIXED_WORKFLOW : HERO_BROKEN_WORKFLOW;
+  const analysis = patched ? fixed : baseline;
+  const lineCount = analysis.lineCount;
+  const findings = useMemo(() => [...analysis.findings].sort(
+    (a, b) => SEVERITY_META[a.severity].order - SEVERITY_META[b.severity].order
+  ), [analysis.findings]);
+  const annotations = useMemo(() => {
+    const entries: Record<number, CodeLineAnnotation> = {};
+    for (const result of findings) {
+      for (const line of result.relatedLines) entries[line] ??= { severity: result.severity };
     }
+    return entries;
+  }, [findings]);
 
-    let cancelled = false;
-    let current = 1;
-    setScanLine(1);
-    setRevealedCount(0);
+  useEffect(() => {
+    if (canAnimate && !initialScanPlayed.current) {
+      initialScanPlayed.current = true;
+      setRunning(true);
+    }
+  }, [canAnimate]);
 
-    const interval = window.setInterval(() => {
-      if (cancelled) return;
-      const reachedFindings = brokenFindings.filter((f) => (f.line ?? 0) <= current).length;
-      setRevealedCount(reachedFindings);
-
-      if (current >= totalLines) {
-        window.clearInterval(interval);
-        setScanLine(null);
-        setRevealedCount(brokenFindings.length);
-        setPhase("found");
-        setAnnouncement(buildSummaryAnnouncement());
+  useEffect(() => {
+    if (!running || !canAnimate) return;
+    const timer = window.setTimeout(() => {
+      if (scanLine >= lineCount) {
+        setRunning(false);
+        setScanLine(0);
       } else {
-        current += 1;
-        setScanLine(current);
+        setScanLine(scanLine + 1);
       }
     }, MOTION.scanLineMs);
+    return () => window.clearTimeout(timer);
+  }, [running, canAnimate, lineCount, scanLine]);
 
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [phase, replayNonce, brokenFindings, totalLines]);
+  useEffect(() => {
+    if (!patched || fixed.findings.length || !crypto.subtle) return;
+    let active = true;
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(HERO_FIXED_WORKFLOW)).then((value) => {
+      if (active) setDigest(Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, "0")).join(""));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [patched, fixed.findings.length]);
 
-  const handleShowFix = async () => {
-    const digest = await sha256Hex(HERO_FIXED_WORKFLOW);
-    const fixedCheck = analyzeWorkflowText(HERO_FIXED_WORKFLOW, "ci.yml");
+  useEffect(() => {
+    if (view !== "yaml" || focusedLine === null) return;
+    const line = codeRegion.current?.querySelector<HTMLElement>(`[data-line="${focusedLine}"]`);
+    line?.focus({ preventScroll: true });
+    line?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [view, focusedLine]);
 
-    if (prefersReducedMotion()) {
-      setVerifiedSha(fixedCheck.findings.length === 0 ? digest : null);
-      setFixedCount(brokenFindings.length);
-      setPhase("fixed");
-      setAnnouncement("Fix applied. Re-scan complete: 0 findings.");
-      return;
-    }
-
-    setFixedCount(0);
-    setPhase("diffing");
-    window.setTimeout(() => {
-      setPhase("rescanning");
-      let line = 1;
-      const fixedLen = HERO_FIXED_WORKFLOW.split(/\r?\n/).length;
-      setScanLine(1);
-
-      let checked = 0;
-      let scanDone = false;
-      let staggerDone = brokenFindings.length === 0;
-
-      const maybeFinish = () => {
-        if (!scanDone || !staggerDone) return;
-        setScanLine(null);
-        setVerifiedSha(fixedCheck.findings.length === 0 ? digest : null);
-        setPhase("fixed");
-        setAnnouncement("Fix applied. Re-scan complete: 0 findings.");
-      };
-
-      const lineTimer = window.setInterval(() => {
-        line += 2;
-        if (line > fixedLen) {
-          window.clearInterval(lineTimer);
-          setScanLine(null);
-          scanDone = true;
-          maybeFinish();
-        } else {
-          setScanLine(line);
-        }
-      }, MOTION.scanLineMs);
-
-      const stepTimer = window.setInterval(() => {
-        checked += 1;
-        setFixedCount(checked);
-        if (checked >= brokenFindings.length) {
-          window.clearInterval(stepTimer);
-          staggerDone = true;
-          maybeFinish();
-        }
-      }, 50);
-    }, MOTION.diffSwapMs);
-  };
-
-  const handleRunAgain = () => {
-    setVerifiedSha(null);
-    setFixedCount(0);
+  const runSample = (withFix: boolean) => {
+    setPatched(withFix);
+    setPage(0);
     setFocusedLine(null);
-    setHoveredFindingId(null);
-    setAnnouncement("");
-    setReplayNonce((n) => n + 1);
-    setPhase(prefersReducedMotion() ? "found" : "scanning");
+    setScanLine(0);
+    setRunning(!prefersReducedMotion() && canAnimate);
+    setView(withFix ? view : "findings");
+    if (!withFix) setDigest(null);
   };
 
-  const shownCode =
-    phase === "rescanning" || phase === "fixed"
-      ? HERO_FIXED_WORKFLOW
-      : HERO_BROKEN_WORKFLOW;
-
-  // Compute line annotations matching cursor / diff / fixed state
-  const lineAnnotations = useMemo<Record<number, CodeLineAnnotation>>(() => {
-    const map: Record<number, CodeLineAnnotation> = {};
-    if (phase === "diffing") {
-      [3, 5, 10, 12, 13, 14, 15].forEach((ln) => {
-        map[ln] = { diff: "removed" };
-      });
-      return map;
-    }
-    if (phase === "rescanning" || phase === "fixed") {
-      [3, 6, 10, 12, 13, 14, 15, 16].forEach((ln) => {
-        map[ln] = { diff: "added" };
-      });
-      return map;
-    }
-    // Scanning or found
-    brokenFindings.slice(0, revealedCount).forEach((f) => {
-      for (const ln of f.relatedLines) {
-        if (!map[ln]) {
-          map[ln] = { severity: f.severity };
-        }
-      }
-    });
-    return map;
-  }, [phase, brokenFindings, revealedCount]);
-
-  // Bi-directional hover/focus line highlighting
-  const highlightedLines = useMemo(() => {
-    const set = new Set<number>();
-    if (hoveredFindingId) {
-      const f = brokenFindings.find((x) => x.id === hoveredFindingId);
-      f?.relatedLines.forEach((l) => set.add(l));
-    }
-    return set;
-  }, [hoveredFindingId, brokenFindings]);
-
-  const visibleFindings = brokenFindings.slice(0, revealedCount);
+  const busy = running && canAnimate;
+  const pageCount = Math.max(1, Math.ceil(findings.length / PAGE_SIZE));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div aria-live="polite" className="sr-only">
-        {announcement}
-      </div>
-
-      {/* Always-dark Code Panel (7 columns from lg up) */}
-      <div ref={codeContainerRef} className="lg:col-span-7 min-w-0">
-        <CodePanel
-          forceDark
-          title="Sample workflow: ci.yml"
-          headerRight={
-            <span className="pg-code-sm text-right text-[var(--pg-text-muted)]">
-              {phase === "fixed"
-                ? "0 findings"
-                : `${brokenFindings.length} findings · Risk ${brokenAnalysis.risk.score}/100`}
-            </span>
-          }
-          code={shownCode}
-          activeScanLine={scanLine}
-          lineAnnotations={lineAnnotations}
-          highlightedLines={highlightedLines}
-          focusedLine={focusedLine}
-          onLineHover={(ln) => setHoveredLine(ln)}
-          onLineSelect={(ln) => setFocusedLine(ln)}
-        />
-      </div>
-
-      {/* Findings / Verification Panel (5 columns from lg up) */}
-      <Panel className="lg:col-span-5 space-y-4">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--pg-line)]">
-          <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Findings</h2>
-          <span className="pg-data-md text-[var(--pg-text-muted)]">
-            {phase === "scanning" && scanLine
-              ? `Scanning line ${scanLine} / ${totalLines}`
-              : phase === "rescanning"
-              ? "Re-scanning…"
-              : phase === "fixed"
-              ? "0 remaining"
-              : `${visibleFindings.length} of ${brokenFindings.length}`}
-          </span>
+    <section ref={region} className="pg-hero-visual" aria-label="Sample workflow scan">
+      <Panel padding="none" tone="raised">
+        <header className="pg-hero-visual-header">
+          <span className="pg-visual-icon"><FileCode2 size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <p className="pg-label-sm pg-muted">Sample workflow scan</p>
+            <p className="pg-code-sm truncate">.github/workflows/ci.yml</p>
+          </div>
+          <Badge severity={patched ? "PASS" : baseline.risk.score >= 70 ? "HIGH" : "LOW"}
+            label={patched ? "Rechecked" : "Review required"} />
+        </header>
+        <div className="pg-hero-score">
+          <div><span className="pg-label-sm pg-muted">Risk score</span><div data-risk-score>
+            <strong>{analysis.risk.score}</strong><span> / 100</span>
+          </div></div>
+          <div className="pg-hero-result" aria-live="polite">
+            {busy ? "Scanning YAML" : `${findings.length} ${findings.length === 1 ? "finding" : "findings"}`}
+          </div>
         </div>
+        <progress className="pg-scan-progress" aria-label="Workflow scan progress" max={lineCount} value={busy ? scanLine : lineCount} />
 
-        <progress className="pg-scan-progress" aria-label="Sample workflow scan"
-          max={phase === "rescanning" ? brokenFindings.length : totalLines}
-          value={phase === "scanning" ? scanLine ?? 0 : phase === "rescanning" ? fixedCount : totalLines} />
-
-        <ul className="pg-hero-findings m-0 py-1 px-1 list-none space-y-2">
-          {(phase === "scanning" ? visibleFindings : brokenFindings).map((f, idx) => {
-            const isFixed =
-              phase === "fixed" || (phase === "rescanning" && idx < fixedCount);
-            const isRelatedToHoveredLine =
-              !isFixed && hoveredLine !== null && f.relatedLines.includes(hoveredLine);
-            const descId = `hero-line-ref-${f.id}`;
-
-            return (
-              <li key={f.id} data-finding-fixed={isFixed ? "true" : "false"}>
-                <button
-                  type="button"
-                  aria-describedby={descId}
-                  onMouseEnter={() => setHoveredFindingId(f.id)}
-                  onMouseLeave={() => setHoveredFindingId(null)}
-                  onFocus={() => setHoveredFindingId(f.id)}
-                  onBlur={() => setHoveredFindingId(null)}
-                  onClick={() => {
-                    if (f.line) {
-                      setFocusedLine(f.line);
-                      const target = codeContainerRef.current?.querySelector(
-                        `[data-line="${f.line}"]`
-                      ) as HTMLElement | null;
-                      target?.focus();
-                    }
-                  }}
-                  className={`w-full text-left p-2.5 rounded-[8px] border transition-colors duration-120 cursor-pointer ${
-                    isRelatedToHoveredLine
-                      ? "bg-[var(--pg-raised)] border-[var(--pg-primary)]"
-                      : "bg-[var(--pg-canvas)] border-[var(--pg-line)] hover:bg-[var(--pg-raised)]"
-                  } pg-surface-enter`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isFixed ? (
-                        <Badge severity="PASS" label="Fixed" />
-                      ) : (
-                        <Badge severity={f.severity} />
-                      )}
-                      <span className="pg-code-sm text-[var(--pg-text)] font-medium">
-                        {f.ruleId}
-                      </span>
-                    </div>
-                    <span id={descId} className="pg-code-sm text-[var(--pg-text-muted)] shrink-0">
-                      L{f.relatedLines.join(", L")}
-                    </span>
-                  </div>
-                  <div className="pg-body-sm text-[var(--pg-text-muted)] mt-1">
-                    {isFixed ? f.fixSummary : f.title}
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="pt-3 border-t border-[var(--pg-line)] flex flex-wrap items-center justify-between gap-3">
-          {phase === "fixed" ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-              {verifiedSha ? (
-                <Seal digest={verifiedSha} label="Verified" animate />
-              ) : (
-                <Badge severity="PASS" label="0 findings · Pass" />
-              )}
-              <Button variant="secondary" size="compact" onClick={handleRunAgain}>
-                <RotateCcw size={14} strokeWidth={1.5} />
-                Run scan again
-              </Button>
+        <div className="pg-hero-detail">
+          <div className="pg-segmented" role="group" aria-label="Sample view">
+            <button type="button" aria-pressed={view === "findings"} onClick={() => setView("findings")}>Findings</button>
+            <button type="button" aria-pressed={view === "yaml"} onClick={() => setView("yaml")}>Workflow</button>
+          </div>
+          {view === "yaml" ? (
+            <div ref={codeRegion} className="min-w-0">
+              <CodePanel title="ci.yml" code={code} forceDark lineAnnotations={annotations}
+                focusedLine={focusedLine} activeScanLine={busy ? scanLine : null} onLineSelect={setFocusedLine} />
             </div>
+          ) : findings.length > 0 ? (
+            <ul className="pg-hero-findings">
+              {findings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((finding) => (
+                <li key={finding.id}>
+                  <button type="button" onClick={() => {
+                    setFocusedLine(finding.line ?? null);
+                    setView("yaml");
+                  }}>
+                    <span><Badge severity={finding.severity} /><span className="pg-code-sm pg-muted">{finding.ruleId}</span></span>
+                    <span>{finding.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button
-                variant="primary"
-                size="compact"
-                onClick={handleShowFix}
-                disabled={phase === "diffing" || phase === "rescanning"}
-              >
-                Show fix
-              </Button>
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={handleRunAgain}
-                disabled={phase === "scanning"}
-              >
-                <RotateCcw size={14} strokeWidth={1.5} />
-                Run scan again
-              </Button>
+            <div className="pg-hero-verified">
+              <ShieldCheck size={20} strokeWidth={1.5} aria-hidden="true" />
+              <div><strong>Sample workflow passed</strong><p className="pg-body-sm pg-muted">The updated YAML cleared the workflow checks.</p></div>
+              {digest && <Seal digest={digest} />}
             </div>
           )}
         </div>
+        <footer className="pg-hero-visual-footer">
+          <div>
+            {patched ? (
+              <Button variant="secondary" size="compact" onClick={() => runSample(false)}>
+                <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" /> Run scan again
+              </Button>
+            ) : <Button variant="secondary" size="compact" onClick={() => runSample(true)}>Show fix</Button>}
+            {busy && <Button variant="ghost" size="compact" onClick={() => setRunning(false)}>Pause scan</Button>}
+          </div>
+          {view === "findings" && pageCount > 1 && (
+            <div className="pg-pager">
+              <Button variant="ghost" size="compact" disabled={page === 0} aria-label="Previous sample findings" onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></Button>
+              <span className="pg-code-sm" aria-label="Findings page">{page + 1}/{pageCount}</span>
+              <Button variant="ghost" size="compact" disabled={page >= pageCount - 1} aria-label="Next sample findings" onClick={() => setPage(page + 1)}><ChevronRight size={16} /></Button>
+            </div>
+          )}
+        </footer>
       </Panel>
-    </div>
+    </section>
   );
 }

@@ -141,11 +141,8 @@ export function RunsPage() {
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="max-w-[1160px] space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-          Recorded CI pipeline executions and outcome verification results.
-        </p>
         {!runsQuery.isLoading && (
           <span className="text-[13px] font-medium text-[var(--pg-text-muted)] pg-tnum">
             {rows.length} runs

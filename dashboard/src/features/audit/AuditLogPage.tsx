@@ -27,11 +27,8 @@ export function AuditLogPage() {
   }, [auditQuery.data, newestFirst]);
 
   return (
-    <div className="max-w-[1160px] space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-          Append-only decision record of finding status transitions and analyst sign-offs.
-        </p>
 
         {records.length > 0 && (
           <Button

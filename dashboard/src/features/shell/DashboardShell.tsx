@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { BrandWordmark, Panel, Skeleton, Tooltip } from "../../ui";
+import { BrandWordmark, Button, Panel, Skeleton, Tooltip } from "../../ui";
 import { buttonClasses } from "../../ui/Button";
 import {
   ALL_DASHBOARD_PAGES,
@@ -24,6 +24,18 @@ import { syncCriticalFavicon } from "../../app/theme";
 import { runViewTransition } from "../../motion/motion";
 
 const COLLAPSED_KEY = "pg-sidebar-collapsed";
+const PAGE_DESCRIPTIONS: Record<string, string> = {
+  overview: "Pipeline activity, open risk, and recent decisions.",
+  findings: "Investigate workflow, secret, and artifact findings.",
+  incidents: "Prioritize and resolve active high-severity findings.",
+  workflows: "Browse rules that check permissions, triggers, and third-party actions.",
+  secrets: "Review masked findings and the rules used to scan credentials.",
+  artifacts: "Compare a local artifact against a trusted SHA-256 digest.",
+  pipelines: "Review monitored repositories and their highest open finding.",
+  runs: "Track the status and duration of pipeline runs.",
+  audit: "Review recorded changes to finding status.",
+  settings: "Manage your session, appearance, and API connection.",
+};
 
 export interface DashboardOutletContext {
   openConnectDialog: (openerEl?: HTMLElement | null) => void;
@@ -346,11 +358,7 @@ export function DashboardShell({
           pageTitle={activeConfig.label}
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
-          onOpenConnect={
-            activeConfig.id === "overview" && hasAccess
-              ? (el) => onOpenConnect(el)
-              : undefined
-          }
+          signedIn={Boolean(session.data?.authenticated)}
           commandButtonRef={cmdTriggerRef}
           onRefresh={handleManualRefresh}
           isFetching={isFetching}
@@ -358,7 +366,16 @@ export function DashboardShell({
           lastUpdatedAt={lastUpdatedAt}
         />
 
-        <main id="dashboard-content" tabIndex={-1} className="flex-1 w-full p-4 sm:p-6 space-y-6">
+        <main id="dashboard-content" tabIndex={-1} className="pg-console-content">
+          <header className="pg-page-header">
+            <div>
+              <h1 className="pg-headline-lg">{activeConfig.label}</h1>
+              <p className="pg-body-md pg-muted">{PAGE_DESCRIPTIONS[activeConfig.id]}</p>
+            </div>
+            {hasAccess && ["overview", "pipelines"].includes(activeConfig.id) && (
+              <Button onClick={(event) => onOpenConnect(event.currentTarget)}>Connect repository</Button>
+            )}
+          </header>
           <div key={location.pathname} className="pg-surface-enter">
             {session.isPending && !isSettings ? (
               <Panel><Skeleton width="65%" /></Panel>

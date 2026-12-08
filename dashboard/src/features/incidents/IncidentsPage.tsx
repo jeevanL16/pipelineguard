@@ -85,7 +85,7 @@ export function IncidentsPage() {
   };
 
   return (
-    <div className="max-w-[1160px] space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-[22px] sm:text-[24px] leading-[1.2] font-semibold text-[var(--pg-text)] m-0">

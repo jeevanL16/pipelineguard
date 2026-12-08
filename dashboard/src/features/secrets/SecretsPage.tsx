@@ -52,12 +52,7 @@ export function SecretsPage() {
   };
 
   return (
-    <div className="max-w-[1160px] space-y-6">
-      <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[42rem]">
-        Secret scanning policy defined in{" "}
-        <span className="pg-code-sm text-[var(--pg-text)]">security/secrets/severity.py</span>.
-        Matched secrets are masked before leaving the runner.
-      </p>
+    <div className="space-y-6">
 
       {eventsQuery.isError && (
         <ErrorPanel

@@ -92,7 +92,7 @@ export function HowItWorksSection() {
   return (
     <section
       id="how-it-works"
-      className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-8 scroll-mt-20"
+      className="pg-container space-y-8 scroll-mt-20"
     >
       {/* Below 1024px: clean Flat summary cards */}
       <div className="lg:hidden space-y-5">

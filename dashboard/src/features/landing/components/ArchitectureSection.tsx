@@ -215,7 +215,7 @@ export function ArchitectureSection() {
   return (
     <section
       id="architecture"
-      className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-5 scroll-mt-20"
+      className="pg-container space-y-5 scroll-mt-20"
     >
       <span id="architecture-flat" className="sr-only" aria-hidden="true" />
 

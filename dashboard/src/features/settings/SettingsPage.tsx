@@ -140,7 +140,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="max-w-[920px] space-y-6">
+    <div className="space-y-6">
       {/* Backend Connection Diagnostics (plain rows per DESIGN.md) */}
       <Panel className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -164,7 +164,7 @@ export function SettingsPage() {
         </div>
 
         {rows.length > 0 && (
-          <div className="overflow-x-auto border-t border-[var(--pg-line)] pt-2">
+          <div className="pg-table-wrap overflow-x-auto border-t border-[var(--pg-line)] pt-2">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-[var(--pg-line)]">

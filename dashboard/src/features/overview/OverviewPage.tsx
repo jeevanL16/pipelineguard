@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CountUp } from "../../ui/CountUp";
+import { OverviewMetric } from "./OverviewMetric";
 import { NavLink, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import {
   CartesianGrid,
@@ -50,6 +50,7 @@ export function OverviewPage() {
   const auditQuery = useAuditLogsQuery();
   const statusMutation = useUpdateFindingStatusMutation();
 
+  const [metricsDate] = useState(Date.now);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -281,7 +282,7 @@ export function OverviewPage() {
     : null;
 
   // First-run onboarding state when zero pipelines are registered
-  if (!pipelinesQuery.isLoading && pipelines.length === 0) {
+  if (pipelinesQuery.isSuccess && pipelines.length === 0) {
     return (
       <div className="max-w-[720px] space-y-6">
         <Panel>
@@ -323,7 +324,7 @@ export function OverviewPage() {
   }
 
   return (
-    <div className="max-w-[1160px] space-y-6">
+    <div className="space-y-6">
       {(eventsQuery.isError || pipelinesQuery.isError) && (
         <ErrorPanel
           message={
@@ -362,46 +363,13 @@ export function OverviewPage() {
             </p>
           </div>
 
-          <dl className="flex flex-wrap items-start gap-7 sm:gap-9 shrink-0 m-0">
-            <div>
-              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                <CountUp value={openEvents.length} />
-              </dd>
-              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
-                Open
-              </dt>
-            </div>
-            <div>
-              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                <CountUp value={pipelines.length} />
-              </dd>
-              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
-                Pipelines
-              </dt>
-            </div>
-            <div>
-              <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                <CountUp value={runs.length} />
-              </dd>
-              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
-                Runs
-              </dt>
-            </div>
-            <div>
-              <dd
-                className="text-[30px] leading-none font-semibold pg-tnum m-0"
-                style={{
-                  color: criticalCount > 0 ? "var(--pg-critical)" : "var(--pg-pass)",
-                }}
-              >
-                <CountUp value={criticalCount} />
-              </dd>
-              <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
-                Critical
-              </dt>
-            </div>
-          </dl>
         </div>
+        <dl className="pg-kpis" aria-label="Pipeline metrics">
+          <OverviewMetric label="Open findings" dates={openEvents.map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
+          <OverviewMetric label="Connected pipelines" dates={pipelines.map((item) => item.created_at)} now={metricsDate} />
+          <OverviewMetric label="Recorded runs" dates={runs.map((item) => item.started_at ?? item.created_at)} now={metricsDate} />
+          <OverviewMetric label="Open critical" dates={openEvents.filter((item) => item.severity.toUpperCase() === "CRITICAL").map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
+        </dl>
 
         {/* Stacked severity bar + legend */}
         <div className="space-y-2.5">
@@ -566,8 +534,7 @@ export function OverviewPage() {
         </div>
       </div>
 
-      {/* Run Risk Single-Line Chart — rendered strictly when >= 5 real recorded date points exist */}
-      {chartData.length >= 5 && (
+      {chartData.length >= 2 ? (
         <Panel data-run-risk-chart="true" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -635,7 +602,39 @@ export function OverviewPage() {
             </ResponsiveContainer>
           </div>
         </Panel>
+      ) : (
+        <Panel className="space-y-2">
+          <h2 className="pg-headline-sm">Run risk by date</h2>
+          {eventsQuery.isLoading ? <Skeleton height="120px" /> :
+            <p className="pg-body-sm pg-muted">The trend appears after findings are recorded on two different dates.</p>}
+        </Panel>
       )}
+
+      <Panel className="space-y-4">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <h2 className="pg-headline-sm">Recent runs</h2>
+          <NavLink to="/app/runs" className="pg-label-md text-[var(--pg-primary)]">View runs</NavLink>
+        </div>
+        {runsQuery.isLoading ? <Skeleton height="72px" /> : runsQuery.isError ? (
+          <ErrorPanel message="Recent runs could not be loaded." onRetry={() => runsQuery.refetch()} />
+        ) : runs.length === 0 ? (
+          <p className="pg-body-sm pg-muted">Runs appear after CI sends execution records.</p>
+        ) : (
+          <div className="pg-table-wrap">
+            <table className="w-full text-left pg-body-sm">
+              <thead className="pg-muted"><tr><th scope="col" className="py-2">Run</th>
+                <th scope="col">Pipeline</th><th scope="col">Status</th></tr></thead>
+              <tbody>{runs.slice(0, 5).map((run) => (
+                <tr key={run.id} className="border-t border-[var(--pg-line)]">
+                  <td className="py-2 pr-2 pg-code-sm break-all">{run.run_id}</td>
+                  <td className="pr-2 break-all">{pipelines.find((pipeline) => pipeline.id === run.pipeline_id)?.pipeline_id ?? run.pipeline_id}</td>
+                  <td>{run.status}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
 
       <FindingDrawer
         finding={activeFinding}

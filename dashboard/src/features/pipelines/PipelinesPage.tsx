@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { NavLink, useOutletContext } from "react-router-dom";
 import { m } from "motion/react";
 import { GitBranch, GitFork, Globe } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
+import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
 import { getSeverityMeta } from "../../rules/severity";
@@ -25,7 +25,6 @@ export function PipelinesPage() {
   const { openConnectDialog } = useOutletContext<DashboardOutletContext>();
   const pipelinesQuery = usePipelinesQuery();
   const eventsQuery = useFindingsQuery();
-  const connectBtnRef = useRef<HTMLButtonElement | null>(null);
   const [recentConnectedId] = useState<string | null>(() => {
     try {
       return sessionStorage.getItem(RECENT_CONNECTED_KEY);
@@ -48,23 +47,7 @@ export function PipelinesPage() {
   );
 
   return (
-    <div className="max-w-[1160px] space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-            Connected repositories ranked by worst open finding risk against the {CI_GATE_THRESHOLD}-point CI gate.
-          </p>
-        </div>
-
-        <Button
-          ref={connectBtnRef}
-          variant="primary"
-          onClick={() => openConnectDialog(connectBtnRef.current)}
-        >
-          Connect repository
-        </Button>
-      </div>
-
+    <div className="space-y-6">
       {pipelinesQuery.isError && (
         <ErrorPanel
           message={
@@ -96,7 +79,7 @@ export function PipelinesPage() {
           title="No pipelines yet"
           description="No pipelines yet. Connect a repository to start scanning its workflows."
           actionLabel="Connect repository"
-          onAction={() => openConnectDialog(connectBtnRef.current)}
+          onAction={() => openConnectDialog(document.activeElement instanceof HTMLElement ? document.activeElement : null)}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">

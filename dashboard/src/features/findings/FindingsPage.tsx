@@ -123,12 +123,7 @@ export function FindingsPage() {
   };
 
   return (
-    <div className="max-w-[1160px] space-y-5">
-      <div>
-        <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-          Security findings detected across workflow definitions, secrets scans, and build artifacts.
-        </p>
-      </div>
+    <div className="space-y-5">
 
       {/* URL-synced filter chips */}
       <div className="flex flex-wrap items-center gap-4">

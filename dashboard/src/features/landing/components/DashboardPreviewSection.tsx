@@ -51,7 +51,7 @@ export function DashboardPreviewSection() {
   const current = HOTSPOTS.find((h) => h.id === activeId) ?? null;
 
   return (
-    <section id="preview" className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6 scroll-mt-20">
+    <section id="preview" className="pg-container space-y-6 scroll-mt-20">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="max-w-[40rem] space-y-2">
           <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">

@@ -48,7 +48,7 @@ export function WorkflowsPage() {
   const hasFilters = selectedSevs.length > 0 || selectedCats.length > 0;
 
   return (
-    <div className="max-w-[1160px] space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 max-w-[42rem]">
           Deterministic AST and pattern inspection rules ({rules.length} active) from{" "}

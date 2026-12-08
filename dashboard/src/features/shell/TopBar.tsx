@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Menu, RefreshCw, Search } from "lucide-react";
-import { Button, Kbd } from "../../ui";
+import { ChevronRight, CircleUserRound, Menu, RefreshCw, Search } from "lucide-react";
+import { NavLink } from "react-router-dom";
+import { Kbd } from "../../ui/Button";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 function formatRelativeAge(updatedAtMs: number | null, nowMs: number): string {
@@ -16,7 +17,7 @@ export interface TopBarProps {
   pageTitle: string;
   onOpenMobileNav: () => void;
   onOpenCommandPalette: () => void;
-  onOpenConnect?: (openerEl?: HTMLElement | null) => void;
+  signedIn: boolean;
   commandButtonRef?: React.RefObject<HTMLButtonElement | null>;
   onRefresh: () => void;
   isFetching: boolean;
@@ -28,7 +29,7 @@ export function TopBar({
   pageTitle,
   onOpenMobileNav,
   onOpenCommandPalette,
-  onOpenConnect,
+  signedIn,
   commandButtonRef,
   onRefresh,
   isFetching,
@@ -37,7 +38,6 @@ export function TopBar({
 }: TopBarProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const refreshBtnRef = useRef<HTMLButtonElement | null>(null);
-  const connectBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 5000);
@@ -45,35 +45,24 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="pg-sticky-bar h-14 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0">
+    <header className="pg-sticky-bar pg-console-topbar flex items-center justify-between gap-2 sm:gap-3 sticky top-0">
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
           aria-label="Open navigation menu"
-          className="sm:hidden p-2 -ml-2 rounded-[8px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] cursor-pointer shrink-0"
+          className="pg-console-menu pg-toolbar-icon"
         >
           <Menu size={18} strokeWidth={1.5} />
         </button>
-        <h1 className="pg-headline-sm text-[var(--pg-text)] m-0 whitespace-nowrap truncate" title={pageTitle}>
-          {pageTitle}
-        </h1>
+        <nav aria-label="Breadcrumbs" className="flex items-center gap-2 min-w-0 pg-body-sm">
+          <NavLink to="/app" end className="pg-muted hidden sm:inline">Console</NavLink>
+          <ChevronRight size={14} strokeWidth={1.5} className="hidden sm:block pg-muted" aria-hidden="true" />
+          <span aria-current="page" className="truncate">{pageTitle}</span>
+        </nav>
       </div>
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        {onOpenConnect && (
-          <div className="hidden md:block">
-            <Button
-              ref={connectBtnRef}
-              variant="secondary"
-              size="compact"
-              onClick={() => onOpenConnect(connectBtnRef.current)}
-            >
-              Connect repository
-            </Button>
-          </div>
-        )}
-
         <div className="relative inline-flex">
           <button
             ref={commandButtonRef}
@@ -81,7 +70,7 @@ export function TopBar({
             onClick={onOpenCommandPalette}
             aria-label="Search"
             aria-keyshortcuts="Control+K Meta+K"
-            className="inline-flex items-center gap-2 h-8 px-2.5 sm:pr-16 rounded-[8px] bg-[var(--pg-panel)] border border-[var(--pg-line)] hover:border-[var(--pg-line-strong)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] pg-body-sm transition-colors cursor-pointer"
+            className="pg-toolbar-icon gap-2 px-2.5 sm:pr-16 pg-body-sm"
           >
             <Search size={14} strokeWidth={1.5} />
             <span className="hidden md:inline">Search</span>
@@ -97,7 +86,7 @@ export function TopBar({
 
         {/* Static status indicator + accessible text + relative time (no pulsing dot per DESIGN.md) */}
         <div
-          className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 h-8 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] pg-body-sm"
+          className="hidden sm:inline-flex items-center gap-2 px-2.5 h-8 rounded-[var(--pg-radius-sm)] border border-[var(--pg-line)] bg-[var(--pg-panel)] pg-body-sm"
           title={
             isDegraded
               ? `Degraded — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
@@ -124,7 +113,7 @@ export function TopBar({
           type="button"
           onClick={onRefresh}
           aria-label={isFetching ? "Refreshing telemetry" : "Refresh telemetry"}
-          className="inline-flex items-center justify-center w-8 h-8 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] hover:border-[var(--pg-line-strong)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] transition-colors cursor-pointer"
+          className="pg-toolbar-icon"
         >
           <RefreshCw
             size={15}
@@ -132,6 +121,17 @@ export function TopBar({
             className={isFetching ? "motion-safe:animate-spin text-[var(--pg-primary)]" : ""}
           />
         </button>
+        <details className="pg-account-menu">
+          <summary aria-label="Account menu" className="pg-toolbar-icon">
+            <CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" />
+          </summary>
+          <div className="pg-panel" data-tone="raised">
+            <p className="pg-body-sm pg-muted">{signedIn ? "Operator signed in" : "Operator account"}</p>
+            <NavLink to="/app/settings" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>
+              Account settings
+            </NavLink>
+          </div>
+        </details>
       </div>
     </header>
   );

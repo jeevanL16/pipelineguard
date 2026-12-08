@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { analyzeWorkflowText } from "../../../rules/analyzer";
 import { PLAYGROUND_SAMPLES } from "../../../rules/sampleWorkflows";
 import { getSeverityMeta, SEVERITY_META } from "../../../rules/severity";
@@ -9,6 +10,8 @@ import { useToast } from "../../../ui";
 
 const ConnectRepositoryForm = lazy(() => import("../../pipelines/components/ConnectRepositoryForm")
   .then((module) => ({ default: module.ConnectRepositoryForm })));
+const PAGE_SIZE = 3;
+const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] as const;
 
 export function PlaygroundSection() {
   const { pushToast } = useToast();
@@ -19,6 +22,7 @@ export function PlaygroundSection() {
   const [showConnect, setShowConnect] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [focusedLine, setFocusedLine] = useState<number | null>(null);
+  const [findingPage, setFindingPage] = useState(0);
 
   const workerRef = useRef<Worker | null>(null);
   const jobIdRef = useRef(0);
@@ -103,19 +107,30 @@ export function PlaygroundSection() {
     }
     const endIdx = startIdx + (allLines[lineNum - 1]?.length ?? 0);
     setFocusedLine(lineNum);
-    el.focus();
+    el.focus({ preventScroll: true });
     el.setSelectionRange(startIdx, endIdx);
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+    el.scrollTop = Math.max(0, (lineNum - 1) * lineHeight - el.clientHeight / 2);
+    if (gutterRef.current) gutterRef.current.scrollTop = el.scrollTop;
+    el.scrollIntoView({ block: "nearest" });
   };
 
   const clearWorkflow = () => {
     setYamlText("");
     setFocusedLine(null);
+    setFindingPage(0);
     setConfirmClear(false);
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
+  const pageCount = Math.max(1, Math.ceil(result.findings.length / PAGE_SIZE));
+  const page = Math.min(findingPage, pageCount - 1);
+  const counts = SEVERITIES.map((severity) => ({
+    severity, count: result.findings.filter((item) => item.severity === severity).length,
+  })).filter(({ count }) => count > 0);
+
   return (
-    <section id="playground" className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
+    <section id="playground" className="pg-container space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="max-w-[40rem] space-y-2">
           <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">
@@ -132,7 +147,11 @@ export function PlaygroundSection() {
               key={s.id}
               variant="secondary"
               size="compact"
-              onClick={() => setYamlText(s.yaml)}
+              onClick={() => {
+                setFindingPage(0);
+                setFocusedLine(null);
+                setYamlText(s.yaml);
+              }}
             >
               {s.label}
             </Button>
@@ -148,26 +167,26 @@ export function PlaygroundSection() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Line-numbered YAML Editor */}
-        <div className="lg:col-span-7 rounded-[14px] border border-[var(--pg-line-strong)] bg-[var(--pg-canvas)] overflow-hidden">
-          <div className="px-4 py-2 border-b border-[var(--pg-line)] bg-[var(--pg-panel)] flex items-center justify-between">
+        <div className="lg:col-span-7 pg-panel flex min-w-0 flex-col overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--pg-line)] bg-[var(--pg-panel)] flex items-center justify-between gap-2">
             <label
               htmlFor="playground-yaml-input"
-              className="pg-code-sm text-[var(--pg-text-muted)]"
+              className="pg-code-sm text-[var(--pg-text-muted)] min-w-0 break-all"
             >
               .github/workflows/playground.yml
             </label>
-            <span className="pg-code-sm text-[var(--pg-text-muted)] pg-tnum">
+            <span className="pg-code-sm text-[var(--pg-text-muted)] pg-tnum shrink-0">
               {lineCount} lines
             </span>
           </div>
 
-          <div className="flex h-[320px] relative">
+          <div className="pg-workflow-editor">
             <div
               ref={gutterRef}
               aria-hidden="true"
-              className="w-12 py-3 px-0 text-right select-none overflow-hidden pg-code-md text-[var(--pg-text-muted)] border-r border-[var(--pg-line)] bg-[var(--pg-panel)] shrink-0"
+              className="w-11 py-3 text-right select-none overflow-hidden pg-code-md text-[var(--pg-text-muted)] border-r border-[var(--pg-line)] bg-[var(--pg-panel)]"
             >
               {Array.from({ length: lineCount }, (_, idx) => {
                 const ln = idx + 1;
@@ -177,19 +196,12 @@ export function PlaygroundSection() {
                 return (
                   <div
                     key={ln}
+                    data-active-line={isFocused || undefined}
                     className="pr-2.5 pl-1.5"
                     style={{
-                      backgroundColor: meta
-                        ? meta.tintVar
-                        : isFocused
-                        ? "var(--pg-raised)"
-                        : undefined,
+                      backgroundColor: isFocused ? "var(--pg-raised)" : meta?.tintVar,
                       color: meta ? meta.fgVar : undefined,
-                      borderLeft: meta
-                        ? `3px solid ${meta.fgVar}`
-                        : isFocused
-                        ? "3px solid var(--pg-primary)"
-                        : "3px solid transparent",
+                      borderLeft: `3px solid ${isFocused ? "var(--pg-primary)" : meta?.fgVar ?? "transparent"}`,
                     }}
                   >
                     {ln}
@@ -203,11 +215,13 @@ export function PlaygroundSection() {
               id="playground-yaml-input"
               maxLength={MAX_WORKFLOW_BYTES}
               spellCheck={false}
+              wrap="off"
               autoCapitalize="off"
               autoCorrect="off"
               value={yamlText}
               onChange={(e) => {
                 setFocusedLine(null);
+                setFindingPage(0);
                 setYamlText(e.target.value);
               }}
               onScroll={(e) => {
@@ -216,13 +230,13 @@ export function PlaygroundSection() {
                 }
               }}
               placeholder="Paste a GitHub Actions workflow to see what PipelineGuard flags."
-              className="min-w-0 flex-1 h-full p-3 bg-transparent text-[var(--pg-text)] pg-code-md resize-none border-none overflow-auto"
+              className="min-w-0 p-3 bg-transparent text-[var(--pg-text)] pg-code-md resize-none border-none overflow-auto"
             />
           </div>
         </div>
 
         {/* Results Panel */}
-        <Panel className="lg:col-span-5 space-y-4">
+        <Panel className="lg:col-span-5 flex flex-col gap-4 min-w-0">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--pg-line)]">
             <h3 className="pg-headline-sm text-[var(--pg-text)] m-0">Findings</h3>
             <span className="pg-data-md text-[var(--pg-text-muted)]">
@@ -253,14 +267,24 @@ export function PlaygroundSection() {
                 All checks passed on {lineCount} lines of YAML.
               </p>
             </div>
-          ) : (
-            <ul className="m-0 p-0 list-none space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
-              {result.findings.map((f) => (
+          ) : (<>
+            <div className="pg-severity-summary">
+              <div className="pg-severity-bar" aria-hidden="true">
+                {counts.map(({ severity, count }) => (
+                  <span key={severity} style={{ flexGrow: count, backgroundColor: SEVERITY_META[severity].fgVar }} />
+                ))}
+              </div>
+              <ul aria-label="Findings by severity">
+                {counts.map(({ severity, count }) => <li key={severity}><Badge severity={severity} label={`${count} ${SEVERITY_META[severity].label}`} /></li>)}
+              </ul>
+            </div>
+            <ul className="m-0 p-0 list-none space-y-2.5">
+              {result.findings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((f) => (
                 <li key={f.id}>
                   <button
                     type="button"
                     onClick={() => f.line && jumpToLine(f.line)}
-                    className="w-full text-left p-3 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] hover:bg-[var(--pg-raised)] hover:border-[var(--pg-line-strong)] transition-colors space-y-1 pg-surface-enter cursor-pointer"
+                    className="pg-playground-finding cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -281,11 +305,16 @@ export function PlaygroundSection() {
                 </li>
               ))}
             </ul>
-          )}
+            {pageCount > 1 && <div className="pg-pager">
+              <Button size="compact" variant="ghost" disabled={page === 0} aria-label="Previous playground findings" onClick={() => setFindingPage(page - 1)}><ChevronLeft size={16} /></Button>
+              <span className="pg-code-sm">{page + 1}/{pageCount}</span>
+              <Button size="compact" variant="ghost" disabled={page >= pageCount - 1} aria-label="Next playground findings" onClick={() => setFindingPage(page + 1)}><ChevronRight size={16} /></Button>
+            </div>}
+          </>)}
 
-          <div className="pt-3 border-t border-[var(--pg-line)] space-y-3">
+          <div className="mt-auto pt-3 border-t border-[var(--pg-line)] space-y-3">
             {!showConnect ? (
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="pg-body-sm text-[var(--pg-text-muted)]">
                   Want automatic checks on push?
                 </span>
