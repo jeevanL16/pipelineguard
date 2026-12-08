@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { BrandWordmark, Tooltip } from "../../ui";
+import { BrandWordmark, Panel, Skeleton, Tooltip } from "../../ui";
+import { buttonClasses } from "../../ui/Button";
 import {
   ALL_DASHBOARD_PAGES,
   DASHBOARD_NAV_GROUPS,
@@ -14,8 +15,10 @@ import { CommandPalette } from "./CommandPalette";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getBackendHealth,
+  getOperatorSession,
   getPipelines,
   getSecurityEvents,
+  SESSION_QUERY_KEY,
 } from "../../services/api";
 import { syncCriticalFavicon } from "../../app/theme";
 import { runViewTransition } from "../../motion/motion";
@@ -45,6 +48,16 @@ export function DashboardShell({
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const cmdTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
+  const hasAccess = Boolean(session.data?.authenticated || session.data?.development_access);
+  const isSettings = /^\/app\/settings\/?$/.test(location.pathname);
+  const needsSignIn = session.isSuccess && !hasAccess && !isSettings;
+
+  useEffect(() => {
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+    window.addEventListener("pipelineguard:unauthorized", refresh);
+    return () => window.removeEventListener("pipelineguard:unauthorized", refresh);
+  }, [queryClient]);
 
   // Health polling every 15s, paused when tab hidden, 2 failures -> Degraded
   const healthQuery = useQuery({
@@ -74,6 +87,7 @@ export function DashboardShell({
     },
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
+    enabled: hasAccess,
   });
 
   const pipelinesQuery = useQuery({
@@ -81,6 +95,7 @@ export function DashboardShell({
     queryFn: getPipelines,
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
+    enabled: hasAccess,
   });
 
   const events = eventsQuery.data ?? [];
@@ -325,13 +340,14 @@ export function DashboardShell({
       </DialogPrimitive.Root>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="pg-console flex-1 flex flex-col min-w-0">
+        <a className="pg-skip-link" href="#dashboard-content">Skip to content</a>
         <TopBar
           pageTitle={activeConfig.label}
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
           onOpenConnect={
-            activeConfig.id === "overview"
+            activeConfig.id === "overview" && hasAccess
               ? (el) => onOpenConnect(el)
               : undefined
           }
@@ -342,8 +358,22 @@ export function DashboardShell({
           lastUpdatedAt={lastUpdatedAt}
         />
 
-        <main className="flex-1 w-full p-4 sm:p-6 space-y-6">
-          <Outlet context={{ openConnectDialog: onOpenConnect } satisfies DashboardOutletContext} />
+        <main id="dashboard-content" tabIndex={-1} className="flex-1 w-full p-4 sm:p-6 space-y-6">
+          <div key={location.pathname} className="pg-surface-enter">
+            {session.isPending && !isSettings ? (
+              <Panel><Skeleton width="65%" /></Panel>
+            ) : needsSignIn ? (
+              <Panel className="space-y-3">
+                <h2 className="pg-headline-md m-0">Sign in to the console</h2>
+                <p className="pg-body-md text-[var(--pg-text-muted)] m-0">
+                  Use the operator account to view pipeline telemetry and findings.
+                </p>
+                <NavLink className={buttonClasses("primary")} to="/app/settings">Go to sign in</NavLink>
+              </Panel>
+            ) : (
+              <Outlet context={{ openConnectDialog: onOpenConnect } satisfies DashboardOutletContext} />
+            )}
+          </div>
         </main>
       </div>
 

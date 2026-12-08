@@ -1,22 +1,25 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+import logging
 
-from app.database import get_db
-from app.auth import DashboardUser, LocalDashboardRead
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy.exc import IntegrityError
+
+from app.auth import DashboardUser, Database
 from app.models.pipeline import Pipeline
 from app.models.pipeline_run import PipelineRun
 from app.schemas.pipeline_run import (
     PipelineRunCreate,
     PipelineRunResponse,
 )
+from app.schemas.validation import IdentifierPath
 
 router = APIRouter(prefix="/api/runs", tags=["Pipeline Runs"])
+logger = logging.getLogger("pipelineguard.audit")
 
 
 @router.get("", response_model=list[PipelineRunResponse])
 def list_runs(
-    _local_read: LocalDashboardRead,
-    db: Session = Depends(get_db),
+    _user: DashboardUser,
+    db: Database,
 ):
     return (
         db.query(PipelineRun)
@@ -32,8 +35,8 @@ def list_runs(
 )
 def create_run(
     run_data: PipelineRunCreate,
-    user: DashboardUser,
-    db: Session = Depends(get_db),
+    _user: DashboardUser,
+    db: Database,
 ):
     pipeline = (
         db.query(Pipeline)
@@ -65,18 +68,22 @@ def create_run(
     try:
         db.commit()
         db.refresh(run)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Run could not be recorded") from None
     except Exception:
         db.rollback()
         raise
 
+    logger.info("pipeline_run_recorded")
     return run
 
 
 @router.get("/{run_id}", response_model=PipelineRunResponse)
 def get_run(
-    run_id: str,
-    _local_read: LocalDashboardRead,
-    db: Session = Depends(get_db),
+    run_id: IdentifierPath,
+    _user: DashboardUser,
+    db: Database,
 ):
     run = (
         db.query(PipelineRun)

@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-export const API_BASE_URL = "http://127.0.0.1:8000";
-const TOKEN_KEY = "pipelineguard_access_token";
+export const SESSION_QUERY_KEY = ["operator-session"] as const;
 
 export const ApiPipelineSchema = z.object({
   id: z.number(),
@@ -62,18 +61,6 @@ export class ApiError extends Error {
   }
 }
 
-export function getAccessToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY);
-}
-
-export function setAccessToken(token: string): void {
-  sessionStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearAccessToken(): void {
-  sessionStorage.removeItem(TOKEN_KEY);
-}
-
 export interface TimedResponse<T> {
   data: T;
   status: number;
@@ -85,30 +72,26 @@ export async function apiRequestWithMeta<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<TimedResponse<T>> {
-  const token = getAccessToken();
   const headers = new Headers(options.headers || {});
-  const requestId = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  headers.set("X-Request-Id", requestId);
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (options.method && !["GET", "HEAD", "OPTIONS"].includes(options.method)) {
+    headers.set("X-PipelineGuard-CSRF", "1");
   }
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
   const started = performance.now();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(path, {
     ...options,
     headers,
+    credentials: "same-origin",
   });
   const durationMs = Math.round(performance.now() - started);
-  const resolvedRequestId = response.headers.get("x-request-id") || requestId;
+  const resolvedRequestId = response.headers.get("x-request-id") || "";
 
-  if (response.status === 401) {
-    clearAccessToken();
+  if (response.status === 401 && !path.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event("pipelineguard:unauthorized"));
-    throw new ApiError("Your session has expired. Sign in again.", 401, resolvedRequestId);
+    throw new ApiError("Sign in to continue.", 401, resolvedRequestId);
   }
 
   if (!response.ok) {
@@ -129,16 +112,19 @@ export async function apiRequestWithMeta<T>(
 }
 
 export async function login(username: string, password: string) {
-  const { data } = await apiRequestWithMeta<{
-    access_token: string;
-    token_type: string;
-    expires_in: number;
-  }>("/api/auth/login", {
+  await apiRequestWithMeta("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, browser_session: true }),
   });
-  setAccessToken(data.access_token);
+}
+
+export async function getOperatorSession() {
+  const { data } = await apiRequestWithMeta<{ authenticated: boolean; development_access: boolean }>("/api/auth/session");
   return data;
+}
+
+export async function logout() {
+  await apiRequestWithMeta("/api/auth/logout", { method: "POST" });
 }
 
 export async function getBackendHealth() {
@@ -216,16 +202,16 @@ export interface RepositoryResolution {
   defaultBranch: string;
   branches: string[];
   workflows: string[];
-  source: "backend" | "github-public" | "fallback";
+  source: "github-public" | "fallback";
   notFoundOrEmpty?: boolean;
 }
 
 export function parseGitHubOwnerRepo(rawUrl: string): { owner: string; repo: string } | null {
   try {
     const u = new URL(rawUrl.trim());
-    if (!/github\.com$/i.test(u.hostname)) return null;
+    if (u.protocol !== "https:" || u.hostname !== "github.com" || u.port || u.username || u.password || u.search || u.hash) return null;
     const parts = u.pathname.replace(/\.git$/i, "").split("/").filter(Boolean);
-    if (parts.length < 2) return null;
+    if (parts.length !== 2 || !/^[a-z\d-]+$/i.test(parts[0]) || !/^[a-z\d_.-]+$/i.test(parts[1])) return null;
     return { owner: parts[0], repo: parts[1] };
   } catch {
     return null;
@@ -242,39 +228,13 @@ export function suggestPipelineId(repoName: string): string {
   return candidate.slice(0, 48);
 }
 
-/**
- * Resolves a repository URL by trying the backend /api/repositories/resolve endpoint first.
- * Since the backend endpoint is optional per DESIGN.md, falls back cleanly to URL parsing
- * (+ optional GitHub public metadata lookup when reachable).
- */
+/** Resolve public GitHub metadata in the browser and fall back to manual fields. */
 export async function resolveRepositoryUrl(rawUrl: string): Promise<RepositoryResolution> {
   const parsed = parseGitHubOwnerRepo(rawUrl);
   const fallbackName = parsed?.repo || "repository";
   const suggestedId = suggestPipelineId(fallbackName);
 
-  // 1. Try optional backend endpoint
-  try {
-    const res = await fetch(
-      `${API_BASE_URL}/api/repositories/resolve?url=${encodeURIComponent(rawUrl.trim())}`
-    );
-    if (res.ok) {
-      const json = await res.json();
-      return {
-        owner: json.owner || parsed?.owner || "org",
-        repo: json.repo || fallbackName,
-        suggestedId: json.suggested_id || suggestedId,
-        defaultBranch: json.default_branch || "main",
-        branches: Array.isArray(json.branches) ? json.branches : ["main"],
-        workflows: Array.isArray(json.workflows) ? json.workflows : [],
-        source: "backend",
-        notFoundOrEmpty: Array.isArray(json.workflows) && json.workflows.length === 0,
-      };
-    }
-  } catch {
-    // Proceed to client-side fallback
-  }
-
-  // 2. If GitHub HTTPS URL, inspect public GitHub repo metadata & .github/workflows without credentials
+  // Inspect public GitHub repository metadata without credentials.
   if (parsed) {
     try {
       const repoRes = await fetch(

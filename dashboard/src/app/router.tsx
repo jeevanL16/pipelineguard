@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./queryClient";
 import { ThemeProvider } from "./theme";
@@ -61,6 +61,22 @@ function RouteSkeleton() {
   );
 }
 
+function RouteMetadata() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const existing = document.head.querySelector('meta[name="robots"]');
+    if (pathname === "/app" || pathname.startsWith("/app/")) {
+      const robots = existing ?? document.createElement("meta");
+      robots.setAttribute("name", "robots");
+      robots.setAttribute("content", "noindex, nofollow");
+      if (!existing) document.head.append(robots);
+    } else {
+      existing?.remove();
+    }
+  }, [pathname]);
+  return null;
+}
+
 function DashboardRoutesWrapper() {
   const navigate = useNavigate();
   const [connectOpen, setConnectOpen] = useState(false);
@@ -75,7 +91,7 @@ function DashboardRoutesWrapper() {
         }}
       />
       <Suspense fallback={null}>
-        {connectOpen && (
+        {(connectOpen || openerEl) && (
           <ConnectRepositoryDialog
             open={connectOpen}
             onOpenChange={setConnectOpen}
@@ -98,6 +114,7 @@ export function AppRouter() {
         <TooltipProvider>
           <ToastProvider>
             <BrowserRouter>
+              <RouteMetadata />
               <Suspense fallback={<RouteSkeleton />}>
                 <Routes>
                   <Route path="/" element={<LandingPage />} />

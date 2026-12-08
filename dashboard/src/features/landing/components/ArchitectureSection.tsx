@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Route, X } from "lucide-react";
 import { Button, Panel } from "../../../ui";
 import {
@@ -15,8 +15,6 @@ import { ArchitectureIso } from "../../../iso/architecture/ArchitectureIso";
 type ViewMode = "isometric" | "flat";
 
 export function ArchitectureSection() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const [inView, setInView] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window !== "undefined" && window.location.hash === "#architecture-flat") {
       return "flat";
@@ -35,19 +33,6 @@ export function ArchitectureSection() {
     };
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
-  }, []);
-
-  useEffect(() => {
-    const el = sectionRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) setInView(true);
-      },
-      { threshold: 0.2 }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
   }, []);
 
   const switchView = (next: ViewMode) => {
@@ -229,7 +214,6 @@ export function ArchitectureSection() {
 
   return (
     <section
-      ref={sectionRef}
       id="architecture"
       className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-5 scroll-mt-20"
     >
@@ -276,7 +260,6 @@ export function ArchitectureSection() {
             onSelectGate={handleSelectGate}
             tracingFinding={tracingFinding}
             replayNonce={replayNonce}
-            inView={inView}
           />
 
           {/* Top-right empty triangle: packet legend */}

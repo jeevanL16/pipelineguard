@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeWorkflowText } from "../../../rules/analyzer";
 import { PLAYGROUND_SAMPLES } from "../../../rules/sampleWorkflows";
 import { getSeverityMeta, SEVERITY_META } from "../../../rules/severity";
+import { MAX_WORKFLOW_BYTES } from "../../../rules/parser";
 import type { AnalysisResult, Severity } from "../../../rules/schemas";
-import { Badge, Button, Panel } from "../../../ui";
-import { ConnectRepositoryForm } from "../../pipelines/components/ConnectRepositoryForm";
+import { Badge, Button, Dialog, Panel, Skeleton } from "../../../ui";
 import { useToast } from "../../../ui";
+
+const ConnectRepositoryForm = lazy(() => import("../../pipelines/components/ConnectRepositoryForm")
+  .then((module) => ({ default: module.ConnectRepositoryForm })));
 
 export function PlaygroundSection() {
   const { pushToast } = useToast();
@@ -14,6 +17,7 @@ export function PlaygroundSection() {
     analyzeWorkflowText(PLAYGROUND_SAMPLES[0].yaml, "playground.yml")
   );
   const [showConnect, setShowConnect] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [focusedLine, setFocusedLine] = useState<number | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
@@ -29,6 +33,7 @@ export function PlaygroundSection() {
 
   // 300ms debounce; offloads workflows >200 lines to Web Worker so typing stays responsive
   useEffect(() => {
+    const id = ++jobIdRef.current;
     const timer = window.setTimeout(() => {
       if (!yamlText.trim()) {
         setResult({
@@ -43,14 +48,13 @@ export function PlaygroundSection() {
       }
 
       const lines = yamlText.split(/\r?\n/).length;
-      if (lines > 200 && typeof Worker !== "undefined") {
+      if ((lines > 200 || yamlText.length > 32_768) && typeof Worker !== "undefined") {
         if (!workerRef.current) {
           workerRef.current = new Worker(
             new URL("../../../rules/scanner.worker.ts", import.meta.url),
             { type: "module" }
           );
         }
-        const id = ++jobIdRef.current;
         const worker = workerRef.current;
         worker.onmessage = (e: MessageEvent<{ id: number; result: AnalysisResult }>) => {
           if (e.data.id === jobIdRef.current) {
@@ -63,7 +67,10 @@ export function PlaygroundSection() {
       }
     }, 300);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      jobIdRef.current += 1;
+    };
   }, [yamlText]);
 
   const lineCount = Math.max(1, yamlText.split(/\r?\n/).length);
@@ -100,6 +107,13 @@ export function PlaygroundSection() {
     el.setSelectionRange(startIdx, endIdx);
   };
 
+  const clearWorkflow = () => {
+    setYamlText("");
+    setFocusedLine(null);
+    setConfirmClear(false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   return (
     <section id="playground" className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -124,7 +138,10 @@ export function PlaygroundSection() {
             </Button>
           ))}
           {yamlText.length > 0 && (
-            <Button variant="ghost" size="compact" onClick={() => setYamlText("")}>
+            <Button variant="ghost" size="compact" onClick={() => {
+              if (PLAYGROUND_SAMPLES.some((sample) => sample.yaml === yamlText)) clearWorkflow();
+              else setConfirmClear(true);
+            }}>
               Clear
             </Button>
           )}
@@ -184,6 +201,7 @@ export function PlaygroundSection() {
             <textarea
               ref={textareaRef}
               id="playground-yaml-input"
+              maxLength={MAX_WORKFLOW_BYTES}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -198,7 +216,7 @@ export function PlaygroundSection() {
                 }
               }}
               placeholder="Paste a GitHub Actions workflow to see what PipelineGuard flags."
-              className="flex-1 h-full p-3 bg-transparent text-[var(--pg-text)] pg-code-md resize-none outline-none border-none overflow-auto"
+              className="min-w-0 flex-1 h-full p-3 bg-transparent text-[var(--pg-text)] pg-code-md resize-none border-none overflow-auto"
             />
           </div>
         </div>
@@ -276,21 +294,27 @@ export function PlaygroundSection() {
                 </Button>
               </div>
             ) : (
-              <ConnectRepositoryForm
-                compactIntro
-                onCancel={() => setShowConnect(false)}
-                onSuccess={() => {
-                  setShowConnect(false);
-                  pushToast({
-                    message: "Repository connected. First scan queued.",
-                    tone: "pass",
-                  });
-                }}
-              />
+              <Suspense fallback={<Skeleton height="6rem" />}>
+                <ConnectRepositoryForm
+                  compactIntro
+                  onCancel={() => setShowConnect(false)}
+                  onSuccess={() => {
+                    setShowConnect(false);
+                    pushToast({ message: "Repository connected. First scan queued.", tone: "pass" });
+                  }}
+                />
+              </Suspense>
             )}
           </div>
         </Panel>
       </div>
+      <Dialog open={confirmClear} onOpenChange={setConfirmClear} title="Clear workflow?"
+        description="This will discard the YAML in the editor.">
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setConfirmClear(false)}>Cancel</Button>
+          <Button variant="danger" onClick={clearWorkflow}>Clear workflow</Button>
+        </div>
+      </Dialog>
     </section>
   );
 }

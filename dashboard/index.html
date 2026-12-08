@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="PipelineGuard inspects GitHub Actions workflows, checks for exposed secrets, and verifies build artifacts." />
     <title>PipelineGuard — Workflow, Secret & Artifact Inspection</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link
@@ -20,26 +21,7 @@
       href="/fonts/instrument-sans-latin-600-normal.woff2"
       crossorigin
     />
-    <script>
-      (function () {
-        try {
-          var key = "pg-theme";
-          var stored = localStorage.getItem(key);
-          var pref = stored === "light" || stored === "dark" ? stored : "system";
-          var resolved =
-            pref === "system"
-              ? window.matchMedia("(prefers-color-scheme: light)").matches
-                ? "light"
-                : "dark"
-              : pref;
-          document.documentElement.setAttribute("data-theme", resolved);
-          document.documentElement.setAttribute("data-theme-mode", pref);
-          document.documentElement.style.colorScheme = resolved;
-        } catch (e) {
-          document.documentElement.setAttribute("data-theme", "dark");
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

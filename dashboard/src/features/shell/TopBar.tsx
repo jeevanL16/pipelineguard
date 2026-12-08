@@ -45,7 +45,7 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="h-14 px-4 sm:px-6 bg-[var(--pg-canvas)] border-b border-[var(--pg-line)] flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+    <header className="pg-sticky-bar h-14 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0">
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
@@ -74,19 +74,22 @@ export function TopBar({
           </div>
         )}
 
-        <button
-          ref={commandButtonRef}
-          type="button"
-          onClick={onOpenCommandPalette}
-          aria-label="Search commands and findings"
-          className="inline-flex items-center gap-2 h-8 px-2.5 rounded-[8px] bg-[var(--pg-panel)] border border-[var(--pg-line)] hover:border-[var(--pg-line-strong)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] pg-body-sm transition-colors cursor-pointer"
-        >
-          <Search size={14} strokeWidth={1.5} />
-          <span className="hidden md:inline">Search</span>
-          <span className="hidden sm:inline-flex">
+        <div className="relative inline-flex">
+          <button
+            ref={commandButtonRef}
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Search"
+            aria-keyshortcuts="Control+K Meta+K"
+            className="inline-flex items-center gap-2 h-8 px-2.5 sm:pr-16 rounded-[8px] bg-[var(--pg-panel)] border border-[var(--pg-line)] hover:border-[var(--pg-line-strong)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] pg-body-sm transition-colors cursor-pointer"
+          >
+            <Search size={14} strokeWidth={1.5} />
+            <span className="hidden md:inline">Search</span>
+          </button>
+          <span className="pointer-events-none absolute right-2.5 inset-y-0 hidden sm:inline-flex items-center" aria-hidden="true">
             <Kbd>Ctrl K</Kbd>
           </span>
-        </button>
+        </div>
 
         <div className="hidden lg:block">
           <ThemeSwitch compact />
@@ -98,18 +101,18 @@ export function TopBar({
           title={
             isDegraded
               ? `Degraded — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
-              : `Connected to local FastAPI backend — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
+              : `API status — ${formatRelativeAge(lastUpdatedAt, nowMs)}`
           }
         >
           <span
             aria-hidden="true"
             className="w-2 h-2 rounded-full shrink-0"
             style={{
-              backgroundColor: isDegraded ? "var(--pg-high)" : "var(--pg-pass)",
+              backgroundColor: isDegraded ? "var(--pg-high)" : lastUpdatedAt ? "var(--pg-pass)" : "var(--pg-info)",
             }}
           />
-          <span className="text-[var(--pg-text)] pg-label-sm hidden sm:inline">
-            {isDegraded ? "Degraded" : "Connected"}
+          <span className="text-[var(--pg-text)] pg-label-sm sr-only sm:not-sr-only">
+            {isDegraded ? "Degraded" : lastUpdatedAt ? "Connected" : "Checking"}
           </span>
           <span className="text-[var(--pg-text-muted)] pg-label-sm pg-tnum hidden xl:inline">
             {formatRelativeAge(lastUpdatedAt, nowMs)}

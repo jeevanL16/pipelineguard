@@ -19,13 +19,14 @@ function resolveChromiumExecutable() {
 }
 
 function startPreviewServer() {
+  const cwd = path.resolve(import.meta.dirname, "..");
   const child = spawn(
-    process.platform === "win32" ? "npx.cmd" : "npx",
-    ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
+    process.execPath,
+    [path.join(cwd, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
     {
-      cwd: path.resolve(import.meta.dirname, ".."),
+      cwd,
       stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
+      windowsHide: true,
     }
   );
   return new Promise((resolve, reject) => {
@@ -46,7 +47,7 @@ function startPreviewServer() {
   });
 }
 
-// Seed deterministic API records derived directly from real analyzer rule IDs across 4 dates
+// Seed deterministic API records derived from analyzer rule IDs across five dates.
 const SEED_PIPELINES = [
   { id: 1, pipeline_id: "pipe-release-ci", name: "pipe-release-ci", repository: "https://github.com/org/release-ci", branch: "main", status: "ACTIVE", created_at: "2026-11-22T09:00:00Z" },
   { id: 2, pipeline_id: "pipe-deploy-prod", name: "pipe-deploy-prod", repository: "https://github.com/org/deploy-prod", branch: "main", status: "ACTIVE", created_at: "2026-11-24T10:00:00Z" },
@@ -57,6 +58,7 @@ const SEED_EVENTS = [
   { id: 2, event_id: "PG-WF-001", pipeline_id: "pipe-release-ci", source: "workflow", event_type: "PG-WF-001", severity: "CRITICAL", risk_score: 92, status: "OPEN", description: "Untrusted pull_request.title interpolated inside run shell step.", timestamp: "2026-11-24T12:00:00Z", created_at: "2026-11-24T12:00:00Z" },
   { id: 3, event_id: "PG-WF-005", pipeline_id: "pipe-deploy-prod", source: "workflow", event_type: "PG-WF-005", severity: "HIGH", risk_score: 74, status: "OPEN", description: "Broad write-all workflow token permissions.", timestamp: "2026-11-25T14:00:00Z", created_at: "2026-11-25T14:00:00Z" },
   { id: 4, event_id: "PG-WF-019", pipeline_id: "pipe-deploy-prod", source: "workflow", event_type: "PG-WF-019", severity: "HIGH", risk_score: 52, status: "OPEN", description: "Mutable @v3 action reference requires 40-char commit SHA.", timestamp: "2026-11-26T08:00:00Z", created_at: "2026-11-26T08:00:00Z" },
+  { id: 5, event_id: "PG-WF-020", pipeline_id: "pipe-deploy-prod", source: "workflow", event_type: "PG-WF-020", severity: "MEDIUM", risk_score: 40, status: "RESOLVED", description: "Checkout retained runner credentials.", timestamp: "2026-11-27T08:00:00Z", created_at: "2026-11-27T08:00:00Z" },
 ];
 
 const SEED_RUNS = [
@@ -117,8 +119,11 @@ async function run() {
       }, theme);
       const page = await context.newPage();
 
-      await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+      await page.route(`${BASE_URL}/api/**`, async (route) => {
         const url = route.request().url();
+        if (url.endsWith("/auth/session")) {
+          return route.fulfill({ json: { authenticated: false, development_access: true } });
+        }
         if (url.endsWith("/health")) {
           return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy" }) });
         }
@@ -136,7 +141,7 @@ async function run() {
 
       await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
       await page.waitForSelector("text=Needs attention", { timeout: 10000 });
-      await page.waitForSelector("text=Mean finding risk by date", { timeout: 10000 });
+      await page.getByRole("heading", { name: "Run risk by date" }).waitFor({ timeout: 10000 });
       await page.waitForTimeout(450);
 
       // Compute exact element box of Audit log nav item & Needs attention panels for documentation
@@ -168,11 +173,7 @@ async function run() {
     console.log("CAPTURED_OVERVIEW_WEBP:", JSON.stringify(saved, null, 2));
   } finally {
     await browser.close();
-    if (process.platform === "win32") {
-      spawn("taskkill", ["/pid", String(server.pid), "/t", "/f"], { stdio: "ignore" });
-    } else {
-      server.kill("SIGTERM");
-    }
+    server.kill();
   }
 }
 

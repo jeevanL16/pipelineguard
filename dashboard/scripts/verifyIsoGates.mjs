@@ -270,8 +270,11 @@ const SEED_RUNS = [
 ];
 
 async function routeMockApi(page) {
-  await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+  await page.route(`${BASE_URL}/api/**`, async (route) => {
     const url = route.request().url();
+    if (url.endsWith("/auth/session")) {
+      return route.fulfill({ json: { authenticated: false, development_access: true } });
+    }
     if (url.endsWith("/health")) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy" }) });
     }
@@ -474,7 +477,7 @@ async function run() {
       });
       await ctx.addInitScript((t) => localStorage.setItem("pg-theme", t), cfg.theme);
       const page = await ctx.newPage();
-      await page.route("http://127.0.0.1:8000/api/**", (route) =>
+      await page.route(`${BASE_URL}/api/**`, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: "[]" })
       );
       const errors = [];

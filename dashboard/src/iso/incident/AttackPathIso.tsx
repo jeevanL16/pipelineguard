@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import type { IncidentPathSpec } from "../../features/landing/components/incidentPaths";
-import { MOTION, prefersReducedMotion } from "../../motion/motion";
+import { MOTION } from "../../motion/motion";
+import { useMotionInView } from "../../motion/useMotionInView";
 import {
   ISO_TONES,
   ISO_UNIT,
@@ -14,7 +15,6 @@ import {
 const gateAxis = (k: number) => 2.0 + 3.0 * k;
 const STEP_DX = 3.0 * ISO_UNIT; // 168
 const STEP_DY = (3.0 * ISO_UNIT) / 2; // 84
-const ENTER_MS = MOTION.surfaceEnter.duration * 1000;
 
 export interface AttackPathIsoProps {
   pathSpec: IncidentPathSpec;
@@ -23,14 +23,16 @@ export interface AttackPathIsoProps {
 
 export function AttackPathIso({ pathSpec, guardEnabled }: AttackPathIsoProps) {
   const packetRef = useRef<SVGGElement | null>(null);
+  const sceneRef = useRef<SVGSVGElement>(null);
+  const active = useMotionInView(sceneRef);
 
   // WAAPI single-shot hop transition when switching mode or incident tab
   useEffect(() => {
-    if (prefersReducedMotion()) return;
+    if (!active) return;
     const el = packetRef.current;
     if (!el || typeof el.animate !== "function") return;
     const targetHop = guardEnabled ? 1 : 3;
-    el.animate(
+    const animation = el.animate(
       [
         {
           transform: `translate(${(-targetHop * STEP_DX * 0.4).toFixed(1)}px, ${(
@@ -41,9 +43,10 @@ export function AttackPathIso({ pathSpec, guardEnabled }: AttackPathIsoProps) {
         },
         { transform: "translate(0px, 0px)" },
       ],
-      { duration: ENTER_MS, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "none" }
+      { duration: MOTION.packetTravelMs, easing: "ease-in-out" }
     );
-  }, [guardEnabled, pathSpec.id]);
+    return () => animation.cancel();
+  }, [active, guardEnabled, pathSpec.id]);
 
   const railPts = [
     projectIso(0.6, -0.2, 0),
@@ -59,6 +62,7 @@ export function AttackPathIso({ pathSpec, guardEnabled }: AttackPathIsoProps) {
 
   return (
     <svg
+      ref={sceneRef}
       data-iso-scene="attack-path"
       viewBox="-100 -162 920 568"
       className="block w-full h-auto select-none"

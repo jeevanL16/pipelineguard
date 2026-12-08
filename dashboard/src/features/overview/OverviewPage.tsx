@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CountUp } from "../../ui/CountUp";
 import { NavLink, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import {
   CartesianGrid,
@@ -364,7 +365,7 @@ export function OverviewPage() {
           <dl className="flex flex-wrap items-start gap-7 sm:gap-9 shrink-0 m-0">
             <div>
               <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                {openEvents.length}
+                <CountUp value={openEvents.length} />
               </dd>
               <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
                 Open
@@ -372,7 +373,7 @@ export function OverviewPage() {
             </div>
             <div>
               <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                {pipelines.length}
+                <CountUp value={pipelines.length} />
               </dd>
               <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
                 Pipelines
@@ -380,7 +381,7 @@ export function OverviewPage() {
             </div>
             <div>
               <dd className="text-[30px] leading-none font-semibold text-[var(--pg-text)] pg-tnum m-0">
-                {runs.length}
+                <CountUp value={runs.length} />
               </dd>
               <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
                 Runs
@@ -393,7 +394,7 @@ export function OverviewPage() {
                   color: criticalCount > 0 ? "var(--pg-critical)" : "var(--pg-pass)",
                 }}
               >
-                {criticalCount}
+                <CountUp value={criticalCount} />
               </dd>
               <dt className="text-[12px] font-medium text-[var(--pg-text-muted)] mt-1.5">
                 Critical

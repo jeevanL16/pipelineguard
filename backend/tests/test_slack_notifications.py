@@ -34,7 +34,7 @@ class SlackNotificationTests(unittest.TestCase):
         with patch.dict(
             os.environ,
             {
-                "PIPELINEGUARD_SLACK_WEBHOOK_URL": "http://example.com/hook",
+                "PIPELINEGUARD_SLACK_WEBHOOK_URL": "http://127.0.0.1/hook",
                 "PIPELINEGUARD_ALERT_ALLOW_INSECURE_HTTP": "true",
             },
             clear=True,
@@ -70,7 +70,7 @@ class SlackNotificationTests(unittest.TestCase):
         self.assertNotIn("ghp_AbCdEfGhIjKlMnOpQrStUvWxYz", text)
         self.assertNotIn("<!channel>", text)
         self.assertIn("[REDACTED]", text)
-        self.assertIn("<\\!channel>", text)
+        self.assertIn("&lt;!channel&gt;", text)
         self.assertIn("EVT-SEC-99", text)
         self.assertIn("Risk 95/100", text)
 

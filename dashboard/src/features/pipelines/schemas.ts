@@ -5,14 +5,16 @@ export const ConnectRepositorySchema = z.object({
     .string()
     .trim()
     .min(1, "Enter a repository URL to connect.")
+    .max(500, "Repository URLs can be up to 500 characters.")
     .refine((val) => {
       try {
         const u = new URL(val);
-        return u.protocol === "https:" || u.protocol === "http:";
+        return (u.protocol === "https:" || u.protocol === "http:") &&
+          !u.username && !u.password && !u.search && !u.hash;
       } catch {
         return false;
       }
-    }, "Enter a valid URL starting with https:// (for example https://github.com/org/repo)."),
+    }, "Enter an HTTP(S) repository URL without credentials, a query, or a fragment."),
   pipelineId: z
     .string()
     .trim()
@@ -26,6 +28,7 @@ export const ConnectRepositorySchema = z.object({
     .string()
     .trim()
     .min(1, "Enter a branch name such as main.")
+    .max(255, "Branch names can be up to 255 characters.")
     .refine((v) => !/\s/.test(v), "Branch names cannot contain spaces.")
     .refine((v) => !v.includes(".."), "Branch names cannot contain '..'."),
 });

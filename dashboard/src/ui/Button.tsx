@@ -27,6 +27,10 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   compact: "h-8 px-3 pg-label-md",
 };
 
+export function buttonClasses(variant: ButtonVariant, size: ButtonSize = "default") {
+  return `pg-button inline-grid place-items-center rounded-[var(--pg-radius-md)] font-medium whitespace-nowrap no-underline disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]}`;
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     variant = "primary",
@@ -48,7 +52,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       data-variant={variant}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
-      className={`inline-grid place-items-center rounded-[8px] font-medium whitespace-nowrap transition-[background-color,border-color,transform] duration-120 ease-out active:translate-y-px disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`${buttonClasses(variant, size)} ${className}`}
       {...props}
     >
       <span

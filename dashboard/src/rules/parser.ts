@@ -1,5 +1,7 @@
 import * as yaml from "js-yaml";
 
+export const MAX_WORKFLOW_BYTES = 1_048_576;
+
 export interface ParsedStep {
   name: string | null;
   uses: string | null;
@@ -96,6 +98,9 @@ export function parseWorkflowYaml(
   rawText: string,
   file = ".github/workflows/ci.yml"
 ): ParseWorkflowOutput {
+  if (new TextEncoder().encode(rawText).length > MAX_WORKFLOW_BYTES) {
+    return { ok: false, workflow: null, error: "Workflows can be up to 1 MiB.", errorLine: null };
+  }
   const lines = rawText.split(/\r?\n/);
 
   if (!rawText.trim()) {
@@ -192,6 +197,7 @@ export function parseWorkflowYaml(
   }
 
   const jobs: ParsedJob[] = [];
+  let stepCount = 0;
   if (jobsRaw && typeof jobsRaw === "object") {
     let searchCursor = (findLineFrom(lines, 0, /^\s*jobs\s*:/) || 1) - 1;
     for (const [jobId, rawJob] of Object.entries(jobsRaw as Record<string, unknown>)) {
@@ -213,6 +219,10 @@ export function parseWorkflowYaml(
         };
       }
       const rawSteps = Array.isArray(jobObj.steps) ? jobObj.steps : [];
+      stepCount += rawSteps.length;
+      if (stepCount > 10_000 || jobs.length >= 1000) {
+        return { ok: false, workflow: null, error: "Workflow exceeds the browser inspection limit.", errorLine: jobLine };
+      }
       const steps: ParsedStep[] = [];
       let stepCursor = jobLine - 1;
 

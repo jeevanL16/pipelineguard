@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MOTION, prefersReducedMotion } from "../../motion/motion";
+import { MOTION } from "../../motion/motion";
+import { useMotionInView } from "../../motion/useMotionInView";
 import {
   ISO_TONES,
   ISO_UNIT,
@@ -14,14 +15,12 @@ import { ARCH_GATES, type GateStageSpec } from "./graph";
 const gateAxis = (k: number) => 2.0 + 2.7 * k;
 const STEP_DX = 2.7 * ISO_UNIT;
 const STEP_DY = (2.7 * ISO_UNIT) / 2;
-const ENTER_MS = MOTION.surfaceEnter.duration * 1000;
 
 export interface ArchitectureIsoProps {
   selectedGateId: GateStageSpec["id"] | null;
   onSelectGate: (id: GateStageSpec["id"] | null) => void;
   tracingFinding: boolean;
   replayNonce: number;
-  inView: boolean;
 }
 
 export function ArchitectureIso({
@@ -29,105 +28,31 @@ export function ArchitectureIso({
   onSelectGate,
   tracingFinding,
   replayNonce,
-  inView,
 }: ArchitectureIsoProps) {
-  const [settledCount, setSettledCount] = useState<number>(() =>
-    prefersReducedMotion() ? 6 : 0
-  );
-  const [traceHop, setTraceHop] = useState<number>(5);
-  const [activeHop, setActiveHop] = useState<number | null>(null);
-  const packetRef = useRef<SVGGElement | null>(null);
-  const tracePacketRef = useRef<SVGGElement | null>(null);
+  const sceneRef = useRef<SVGSVGElement>(null);
+  const active = useMotionInView(sceneRef);
+  const [step, setStep] = useState({ key: "", index: ARCH_GATES.length });
+  const key = `${replayNonce}:${tracingFinding}`;
+  const hop = step.key === key ? step.index : 0;
+  const settledCount = active ? hop : ARCH_GATES.length;
+  const traceHop = Math.min(settledCount, ARCH_GATES.length - 1);
+  const activeGateIndex = active && hop < ARCH_GATES.length ? hop : null;
 
-  // Entry & replay animation: one packet steps across gates (240ms surface-enter per hop), no loop
   useEffect(() => {
-    if (!inView && replayNonce === 0) return;
-    if (prefersReducedMotion()) {
-      setSettledCount(6);
-      setActiveHop(null);
-      return;
-    }
+    if (!active || hop >= ARCH_GATES.length) return;
+    const timer = window.setTimeout(() => setStep({ key, index: hop + 1 }), MOTION.packetTravelMs);
+    return () => window.clearTimeout(timer);
+  }, [active, hop, key]);
 
-    let cancelled = false;
-    let hop = 0;
-    setSettledCount(0);
-    setActiveHop(0);
-
-    const runHop = () => {
-      if (cancelled) return;
-      setActiveHop(hop);
-      const el = packetRef.current;
-      if (el && hop > 0 && typeof el.animate === "function") {
-        el.animate(
-          [
-            { transform: `translate(${(-STEP_DX).toFixed(1)}px, ${(-STEP_DY).toFixed(1)}px)` },
-            { transform: "translate(0px, 0px)" },
-          ],
-          { duration: ENTER_MS, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "none" }
-        );
-      }
-
-      const timer = window.setTimeout(() => {
-        if (cancelled) return;
-        hop += 1;
-        setSettledCount(hop);
-        if (hop < ARCH_GATES.length) {
-          runHop();
-        } else {
-          setActiveHop(null);
-        }
-      }, ENTER_MS);
-
-      return timer;
-    };
-
-    const firstTimer = runHop();
-    return () => {
-      cancelled = true;
-      if (firstTimer !== undefined) window.clearTimeout(firstTimer);
-    };
-  }, [inView, replayNonce]);
-
-  // "Trace a finding": a single severity-colored finding packet hops across gates once
   useEffect(() => {
-    if (!tracingFinding) {
-      setTraceHop(5);
-      return;
-    }
-    if (prefersReducedMotion()) {
-      setTraceHop(5);
-      return;
-    }
-
-    let cancelled = false;
-    let step = 0;
-    const timers: number[] = [];
-
-    const advance = () => {
-      if (cancelled) return;
-      setTraceHop(step);
-      const el = tracePacketRef.current;
-      if (el && step > 0 && typeof el.animate === "function") {
-        el.animate(
-          [
-            { transform: `translate(${(-STEP_DX).toFixed(1)}px, ${(-STEP_DY).toFixed(1)}px)` },
-            { transform: "translate(0px, 0px)" },
-          ],
-          { duration: ENTER_MS, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "none" }
-        );
-      }
-      if (step < ARCH_GATES.length - 1) {
-        step += 1;
-        timers.push(window.setTimeout(advance, ENTER_MS));
-      }
-    };
-
-    advance();
-    return () => {
-      cancelled = true;
-      timers.forEach((t) => window.clearTimeout(t));
-    };
-  }, [tracingFinding]);
+    const packet = sceneRef.current?.querySelector("[data-moving-packet]");
+    if (!active || !packet || activeGateIndex === 0 || typeof packet.animate !== "function") return;
+    const animation = packet.animate(
+      [{ transform: `translate(${-STEP_DX}px, ${-STEP_DY}px)` }, { transform: "none" }],
+      { duration: MOTION.packetTravelMs, easing: "ease-in-out" }
+    );
+    return () => animation.cancel();
+  }, [active, activeGateIndex, key]);
 
   const railPts = [
     projectIso(0.6, -0.2, 0),
@@ -136,14 +61,13 @@ export function ArchitectureIso({
     projectIso(0.6, 0.2, 0),
   ];
 
-  const activeGateIndex = tracingFinding ? traceHop : activeHop;
-
   return (
     <svg
+      ref={sceneRef}
       data-iso-scene="architecture"
       viewBox="-96 -159 1177 710"
       className="block w-full h-auto select-none"
-      role="img"
+      role="group"
       aria-label="Six isometric PipelineGuard stages from Sources through Parse, Detect, Score, Record, to Act"
     >
       {/* Shared isometric rail connecting all 6 plates */}
@@ -190,7 +114,7 @@ export function ArchitectureIso({
       {/* Gates & Packets in strict painter's order (far post, packet, near post, lintel + notch) */}
       {ARCH_GATES.map((gate, k) => {
         const a = gateAxis(k);
-        const passed = k < settledCount || prefersReducedMotion();
+        const passed = k < settledCount;
         const isLit = gate.notchPassed && passed;
         const isSelected = selectedGateId === gate.id;
         const isHopTarget = activeGateIndex === k;
@@ -236,15 +160,7 @@ export function ArchitectureIso({
               tones={plateTones}
             />
             {/* Packet resting inside gate opening */}
-            <g
-              ref={
-                tracingFinding && isHopTarget
-                  ? tracePacketRef
-                  : !tracingFinding && isHopTarget
-                  ? packetRef
-                  : undefined
-              }
-            >
+            <g data-moving-packet={isHopTarget || undefined}>
               {(passed || isHopTarget || tracingFinding) && (
                 <IsoBox
                   a0={a - 0.22}

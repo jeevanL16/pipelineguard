@@ -9,6 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,6 +30,11 @@ RISK_SCORES = {
     "LOW": 30,
     "INFO": 10,
 }
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def finding_to_event(finding, pipeline_id: str) -> dict:
@@ -72,6 +78,18 @@ def submit_event(event: dict, api_url: str) -> tuple[str, str]:
     if len(token) < 32:
         return "failed", "Scanner API token is missing or invalid; configure it in the environment"
 
+    try:
+        url = urlsplit(api_url)
+        secure = url.scheme == "https" or (
+            url.scheme == "http" and url.hostname in {"127.0.0.1", "::1", "localhost"}
+        )
+        if not secure or not url.hostname or url.username is not None or url.query or url.fragment:
+            return "failed", "Use an HTTPS backend URL or a local development address"
+        if any(char.isspace() for char in api_url) or "\\" in api_url:
+            return "failed", "Invalid backend URL"
+    except ValueError:
+        return "failed", "Invalid backend URL"
+
     body = json.dumps(event).encode("utf-8")
     request = urllib.request.Request(
         f"{api_url.rstrip('/')}/api/events",
@@ -84,7 +102,8 @@ def submit_event(event: dict, api_url: str) -> tuple[str, str]:
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(request, timeout=10):
             return "created", "Event submitted successfully"
     except urllib.error.HTTPError as exc:
         if exc.code == 409:

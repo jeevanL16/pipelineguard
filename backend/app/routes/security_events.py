@@ -1,23 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from pydantic import BaseModel
+import logging
 
-from app.database import get_db
-from app.auth import DashboardUser, ScannerClient, LocalDashboardRead
-from app.models.security_event import SecurityEvent
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+
+from app.auth import DashboardUser, Database, ScannerClient
 from app.models.audit_log import AuditLog
+from app.models.security_event import SecurityEvent
 from app.schemas.security_event import (
     SecurityEventCreate,
     SecurityEventResponse,
+    SecurityEventStatusUpdate,
 )
+from app.schemas.validation import IdentifierPath
 
 router = APIRouter(prefix="/api/events", tags=["Security Events"])
+logger = logging.getLogger("pipelineguard.audit")
 
 
 @router.get("", response_model=list[SecurityEventResponse])
 def list_events(
-    _local_read: LocalDashboardRead,
-    db: Session = Depends(get_db),
+    _user: DashboardUser,
+    db: Database,
 ):
     return (
         db.query(SecurityEvent)
@@ -34,7 +38,7 @@ def list_events(
 def create_event(
     event_data: SecurityEventCreate,
     client: ScannerClient,
-    db: Session = Depends(get_db),
+    db: Database,
 ):
     existing = (
         db.query(SecurityEvent)
@@ -54,41 +58,25 @@ def create_event(
     try:
         db.commit()
         db.refresh(event)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Event could not be recorded") from None
     except Exception:
         db.rollback()
         raise
 
+    logger.info("security_event_ingested")
     return event
-
-
-
-class SecurityEventStatusUpdate(BaseModel):
-    status: str
 
 
 @router.patch("/{event_id}/status", response_model=SecurityEventResponse)
 def update_event_status(
-    event_id: str,
+    event_id: IdentifierPath,
     status_data: SecurityEventStatusUpdate,
     user: DashboardUser,
-    db: Session = Depends(get_db),
+    db: Database,
 ):
-    allowed_statuses = {
-        "OPEN",
-        "INVESTIGATING",
-        "RESOLVED",
-        "FALSE_POSITIVE",
-    }
-
     new_status = status_data.status
-    if new_status not in allowed_statuses:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "message": "Invalid status",
-                "allowed_statuses": sorted(allowed_statuses),
-            },
-        )
 
     event = (
         db.query(SecurityEvent)
@@ -107,21 +95,26 @@ def update_event_status(
     if previous_status == new_status:
         return event
 
-    event.status = new_status
-
     audit_log = AuditLog(
         event_id=event.event_id,
         previous_status=previous_status,
         new_status=new_status,
         actor=user["username"],
     )
-    db.add(audit_log)
-
     try:
+        changed = db.execute(
+            update(SecurityEvent)
+            .where(SecurityEvent.event_id == event_id, SecurityEvent.status == previous_status)
+            .values(status=new_status)
+        )
+        if changed.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Finding changed. Refresh and try again")
+        db.add(audit_log)
         db.commit()
         db.refresh(event)
     except Exception:
         db.rollback()
         raise
 
+    logger.info("security_event_status_changed")
     return event

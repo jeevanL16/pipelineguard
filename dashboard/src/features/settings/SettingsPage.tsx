@@ -1,13 +1,14 @@
 import React, { useActionState, useRef, useState } from "react";
 import { z } from "zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Field, Panel, useToast } from "../../ui";
 import {
-  API_BASE_URL,
   ApiError,
-  clearAccessToken,
-  getAccessToken,
   getBackendHealth,
+  getOperatorSession,
   login,
+  logout,
+  SESSION_QUERY_KEY,
   testBackendConnection,
 } from "../../services/api";
 import { ThemeSwitch } from "../shell/ThemeSwitch";
@@ -21,15 +22,18 @@ interface ConnectionCheckRow {
 }
 
 const LoginSchema = z.object({
-  username: z.string().trim().min(1, "Enter your dashboard username."),
-  password: z.string().min(1, "Enter your dashboard password."),
+  username: z.string().trim().min(1, "Enter your dashboard username.").max(100),
+  password: z.string().min(1, "Enter your dashboard password.").max(1024),
 });
 
 export function SettingsPage() {
   const { pushToast } = useToast();
   const [testing, setTesting] = useState(false);
   const [rows, setRows] = useState<ConnectionCheckRow[]>([]);
-  const [hasToken, setHasToken] = useState(() => Boolean(getAccessToken()));
+  const [signingOut, setSigningOut] = useState(false);
+  const queryClient = useQueryClient();
+  const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
+  const signedIn = session.data?.authenticated ?? false;
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +49,7 @@ export function SettingsPage() {
     try {
       const h = await getBackendHealth();
       checks.push({
-        request: `GET ${API_BASE_URL}/api/health`,
+        request: "GET /api/health",
         status: `${h.status} OK (${h.data.status})`,
         responseMs: `${h.durationMs} ms`,
         requestId: h.requestId,
@@ -53,7 +57,7 @@ export function SettingsPage() {
       });
     } catch (err) {
       checks.push({
-        request: `GET ${API_BASE_URL}/api/health`,
+        request: "GET /api/health",
         status: err instanceof ApiError ? `${err.status} Error` : "Network error",
         responseMs: "—",
         requestId: err instanceof ApiError ? err.requestId : "—",
@@ -64,7 +68,7 @@ export function SettingsPage() {
     try {
       const t = await testBackendConnection();
       checks.push({
-        request: `GET ${API_BASE_URL}/api/test`,
+        request: "GET /api/test",
         status: `${t.status} OK`,
         responseMs: `${t.durationMs} ms`,
         requestId: t.requestId,
@@ -72,7 +76,7 @@ export function SettingsPage() {
       });
     } catch (err) {
       checks.push({
-        request: `GET ${API_BASE_URL}/api/test`,
+        request: "GET /api/test",
         status: err instanceof ApiError ? `${err.status} Error` : "Network error",
         responseMs: "—",
         requestId: err instanceof ApiError ? err.requestId : "—",
@@ -105,15 +109,35 @@ export function SettingsPage() {
     setAuthError(null);
     try {
       await login(check.data.username, check.data.password);
-      setHasToken(true);
+      await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
       setPassword("");
-      pushToast({ message: "Signed in with JWT token.", tone: "pass" });
+      pushToast({ message: "Signed in.", tone: "pass" });
       return null;
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed.");
       return null;
     }
   }, null);
+
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      await queryClient.cancelQueries();
+      queryClient.setQueryData(SESSION_QUERY_KEY, {
+        authenticated: false,
+        development_access: session.data?.development_access ?? false,
+      });
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) => queryKey[0] !== SESSION_QUERY_KEY[0] && queryKey[0] !== "health",
+      });
+      pushToast({ message: "Signed out.", tone: "neutral" });
+    } catch (error) {
+      pushToast({ message: error instanceof Error ? error.message : "Sign-out failed.", tone: "critical" });
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <div className="max-w-[920px] space-y-6">
@@ -125,7 +149,7 @@ export function SettingsPage() {
               Backend connection diagnostics
             </h2>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
-              Target endpoint <span className="pg-code-sm text-[var(--pg-text)]">{API_BASE_URL}</span> (SQLite WAL store).
+              Check the health and response time of the PipelineGuard API.
             </p>
           </div>
           <Button
@@ -197,25 +221,24 @@ export function SettingsPage() {
           <div>
             <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Dashboard authentication</h2>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
-              Localhost loopback auto-authenticates reads and writes; sign in below to store an explicit Bearer JWT token.
+              {session.data?.development_access
+                ? "Loopback access is enabled for this development instance."
+                : "Sign in with the operator account to access console data."}
             </p>
           </div>
           <Badge
-            severity={hasToken ? "PASS" : "INFO"}
-            label={hasToken ? "JWT active" : "Loopback session"}
+            severity={signedIn ? "PASS" : "INFO"}
+            label={signedIn ? "Signed in" : session.data?.development_access ? "Development access" : "Signed out"}
           />
         </div>
 
-        {hasToken ? (
+        {signedIn ? (
           <div>
             <Button
               variant="secondary"
               size="compact"
-              onClick={() => {
-                clearAccessToken();
-                setHasToken(false);
-                pushToast({ message: "Cleared stored JWT session.", tone: "neutral" });
-              }}
+              pending={signingOut}
+              onClick={signOut}
             >
               Sign out
             </Button>

@@ -11,6 +11,8 @@ export const MOTION = {
   diffSwapMs: 200,
   sealStamp: { duration: 0.24, ease: [0.2, 0, 0, 1] as const },
   viewChange: { duration: 0.2, ease: [0.42, 0, 0.58, 1] as const },
+  packetTravelMs: 1050,
+  counterMs: 540,
 } as const;
 
 export function prefersReducedMotion(): boolean {

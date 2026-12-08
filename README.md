@@ -53,19 +53,19 @@ flowchart LR
 
 ## Gatehouse (v2) Frontend
 
-Designed around [DESIGN.md](./DESIGN.md): dark petrol-slate (`#0E181D`) and cool-paper light (`#F4F7F6`) canvases, **Instrument Sans** + **JetBrains Mono** typography, **one brand color** (Verdigris `#5CC9B0` / `#0B6F5F`), **triple-encoded severities** (distinct 12px SVG shapes + tint + text label), and zero idle animation.
+Gatehouse uses a dark navy canvas with cyan accents, a light theme, and Instrument Sans and JetBrains Mono. Findings use severity shapes, text labels, and color. Shared tokens and surfaces live in [the dashboard styles](dashboard/src/styles/).
 
 | Surface | Route | Highlights |
 |---|---|---|
-| **Hero Scan Demo & Playground** | `/` | Always-dark YAML panel synced with an orthographic matte WebGL `HeroGateScene` via `heroScanStore`, `50ms` staggered `"Show fix"` reveal, real `crypto.subtle.digest` **`Verified`** Seal, and a Web Worker YAML Playground (`>200` lines). |
-| **3D Architecture, Incidents & Rules** | `/#architecture`, `/#incidents`, `/#rules` | Demand-rendered (`frameloop="demand"`) isometric views built from `graph.ts`, `incidentPaths.ts`, and `rules/*` (0 idle GPU frames over 5s), with accessible hidden stage lists, `"Isometric"` / `"Flat"` toggle, and identical 2D fallbacks. |
+| **Hero Scan Demo & Playground** | `/` | YAML inspection with scan progress, a browser-computed verification digest, and a Web Worker for larger workflows. |
+| **Architecture, Incidents & Rules** | `/#architecture`, `/#incidents`, `/#rules` | Isometric SVG diagrams, flat views, replay controls, and a filterable rules catalog. |
 | **Dashboard Preview (CSS 3D)** | `/#preview` | Three Playwright-captured light/dark `/app` screenshots arranged in `perspective: 1200px` CSS 3D depth layers (`animation-timeline: view()`) with keyboard-focusable hotspots. |
 | **Overview** | `/app` | Ranked **"Needs attention"** queue (severity first, then oldest open finding), stacked severity posture bar, plain-text stats, single-series Recharts risk chart with gate threshold, and first-run onboarding when 0 pipelines exist. |
 | **Findings & Evidence Drawer** | `/app/findings` | URL-synced severity/status filter chips, `@tanstack/react-table` sticky headers, `28/36/44px` density persistence, `j`/`k`/`Enter`/`Escape` keyboard nav, slide-out YAML evidence + diff drawer, `useOptimistic` updates inside `startTransition`, and 6-second **Undo** toasts. |
 | **Incidents, Workflows & Secrets** | `/app/incidents`, `/workflows`, `/secrets` | High/critical active triage workspace, full filterable 23-rule catalog, and masked secret findings + Gitleaks severity table. |
-| **Artifacts Verifier** | `/app/artifacts` | Browser-side `crypto.subtle.digest` SHA-256 verifier matching `artifact_verifier.py` (`MATCH · PASS` / `MISMATCH · BLOCK`) with `Verified` Seal, session log, and route-scoped lazy `LedgerArtifactScene3D`. |
-| **Pipelines & Progressive Connect** | `/app/pipelines` | React 19 `useActionState` + Zod Connect Repository form: resolves `/api/repositories/resolve` or GitHub public `.github/workflows`, suggests `pipe-<repo>` + branches, validates blur-first with multi-error focus summaries. |
-| **Runs, Audit log & Settings** | `/app/runs`, `/audit`, `/settings` | Execution telemetry, append-only status transition trail, live `/api/health` + `/api/test` latency table, theme switcher (`System`/`Light`/`Dark`), and optional JWT sign-in. |
+| **Artifacts Verifier** | `/app/artifacts` | Browser-side SHA-256 verification with a result seal and session history. |
+| **Pipelines & Progressive Connect** | `/app/pipelines` | The Connect Repository form reads public GitHub metadata in the browser, suggests a pipeline ID and branches, and supports manual entry. |
+| **Runs, Audit log & Settings** | `/app/runs`, `/app/audit`, `/app/settings` | Execution telemetry, a status-transition audit trail, API diagnostics, theme preferences, and operator sign-in and sign-out. |
 | **Command Palette** | `Ctrl+K` / `⌘K` | `cmdk` dialog searching Recent items, Findings, Pipelines, Pages, and Quick Actions. |
 
 ---
@@ -101,7 +101,7 @@ pipelineguard/
 │   │   ├── models/              # Pipeline, PipelineRun, SecurityEvent, AuditLog
 │   │   ├── routes/              # auth, pipelines, pipeline_runs, security_events, audit_logs
 │   │   ├── schemas/             # Pydantic validation schemas
-│   │   ├── auth.py              # JWT + Scanner token + localhost loopback read/dashboard auth
+│   │   ├── auth.py              # Operator cookies, API bearer credentials, and scanner role
 │   │   ├── config.py            # Environment & settings loader
 │   │   ├── database.py          # SQLAlchemy session (SQLite / PostgreSQL)
 │   │   └── main.py              # FastAPI app & CORS configuration
@@ -120,7 +120,7 @@ pipelineguard/
 │       ├── rules/               # TypeScript rule engine mirroring security/workflow (24 rules + Worker)
 │       ├── services/api.ts      # Typed API client with latency metrics & repo metadata fallback
 │       ├── styles/tokens.css    # Semantic --pg-* dark & light variables, CSS 3D preview & view() animations
-│       ├── three/               # Isolated R3F/Three core primitives, heroScanStore & 6 lazy scenes
+│       ├── iso/                 # Isometric SVG primitives and scenes
 │       └── ui/                  # Button, Chip, Kbd, Badge, Seal, Field, Select, Panel, CodePanel,
 │                                # Dialog, Drawer, Tabs, Tooltip, ToastProvider, BrandMark
 │
@@ -160,7 +160,7 @@ Copy `.env.example` to `.env` (for quick local testing, SQLite works with zero e
 Copy-Item .env.example .env
 pip install -r requirements.txt
 python seed.py
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header --no-access-log
 ```
 
 ```bash
@@ -169,7 +169,7 @@ cp .env.example .env
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python seed.py
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header --no-access-log --reload
 ```
 
 Backend endpoints are served at `http://127.0.0.1:8000` (OpenAPI Swagger UI at `http://127.0.0.1:8000/docs`).
@@ -180,7 +180,7 @@ In a second terminal from the repository root:
 
 ```bash
 cd dashboard
-npm install
+npm ci
 npm run dev
 ```
 
@@ -206,7 +206,9 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 |---|---|---|
 | `/api/health` | `GET` | Service health check |
 | `/api/test` | `GET` | Frontend-to-backend connectivity verification |
-| `/api/auth/login` | `POST` | Exchange dashboard username/password for JWT Bearer token |
+| `/api/auth/login` | `POST` | Sign in as operator. Browser callers request a session cookie and API callers receive an expiring bearer token. |
+| `/api/auth/session` | `GET` | Check browser session and local development access |
+| `/api/auth/logout` | `POST` | Revoke the browser session |
 | `/api/pipelines` | `GET` / `POST` | List monitored repositories or register a new pipeline |
 | `/api/pipelines/{pipeline_id}` | `GET` | Fetch single pipeline metadata |
 | `/api/runs` | `GET` / `POST` | List or record pipeline execution telemetry |
@@ -214,33 +216,40 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 | `/api/events/{event_id}/status` | `PATCH` | Transition status (`OPEN`, `INVESTIGATING`, `RESOLVED`, `FALSE_POSITIVE`) + write `AuditLog` |
 | `/api/audit-logs` | `GET` | Retrieve append-only status audit trail |
 
-> **Note:** Localhost loopback access simplifies local development evaluation. Before public deployment, disable loopback auto-auth, provision PostgreSQL + strong Argon2/JWT secrets, and enforce HTTPS.
+### Production configuration
+
+- Set `PIPELINEGUARD_ENV=production`, `DATABASE_URL`, `PIPELINEGUARD_ALLOWED_HOSTS`, and `PIPELINEGUARD_ALLOWED_ORIGINS`. List exact public hostnames and HTTPS origins. Use a TLS reverse proxy, bind Uvicorn privately, and trust forwarding headers only from your proxy. Use the startup flags shown above to omit the server banner and raw access logs.
+- Configure the operator username and an Argon2id password hash in the environment or a secret manager. From `backend/`, run `python -c "from getpass import getpass; from app.auth import hash_password; print(hash_password(getpass()))"` to generate the hash for a password of at least 15 characters. Provision independent random values of at least 32 bytes for the JWT key and scanner token. Rotate any credential copied from an older environment example.
+- Run `npm run build` in `dashboard/` and set `PIPELINEGUARD_SERVE_DASHBOARD=true` to serve the build and API on the same origin. The built-in host serves only the build output and disclosure contact. Browser writes verify the origin and CSRF header. The database has one operator and one scanner role per deployment.
+- Configure shared rate limits and TLS at the proxy for multi-worker deployments. Ship the `pipelineguard.audit` logger to your log destination and enable private vulnerability reporting in the GitHub repository for the published security contact.
+
+### Rotate credentials copied from an older example
+
+1. Generate a new operator password and Argon2id hash. Generate independent random JWT and scanner secrets.
+2. Replace `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH`, `PIPELINEGUARD_JWT_SECRET`, and `PIPELINEGUARD_SCANNER_API_TOKEN` in the local environment and in every deployment that used the example. Update the scanner token in CI jobs and scanner hosts.
+3. Restart the API and sign in with the new password. Verify a scanner submission with the new token and confirm the old sessions and scanner token have stopped working. Keep the new values in a secret manager or a private environment file.
 
 ---
 
 ## Verification & Test Suites
 
-Observed local verification results across backend security modules and frontend builds:
+| Check | Command |
+|---|---|
+| API authorization, request handling, and scanner suites from the repository root | `python -m pytest -q backend/tests security/workflow/tests security/secrets/tests security/artifacts/tests --no-cov -o "pythonpath=backend ."` |
+| Frontend lint, typecheck, tests, and build from `dashboard/` | `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build` |
+| Production dependency audits | `pip-audit -r backend/requirements.txt -r security/workflow/requirements.txt` and `npm --prefix dashboard audit` |
+| Preview image generation after building, from `dashboard/` | `node scripts/capturePreviewScreenshots.mjs` |
 
-| Suite / Check | Result | Command |
-|---|---|---|
-| **Workflow Security Engine** | `383 passed` | `python -m pytest -q security/workflow/tests --no-cov` |
-| **Secrets Security Policy** | `21 passed, 12 skipped` *(Gitleaks CLI integration skipped when binary absent)* | `python -m pytest -q security/secrets/tests --no-cov` |
-| **Artifact Integrity Verifier** | `69 passed, 1 skipped` | `python -m pytest -q security/artifacts/tests --no-cov` |
-| **FastAPI Backend Smoke** | `2 passed` | `cd backend && python -m pytest -q --no-cov` |
-| **Frontend Typecheck, Lint, Unit & Build** | `0 errors` (`15/15` Vitest passed; `248.92 KiB` lazy 3D gz, isolated from `/app`) | `cd dashboard && npx tsc --noEmit && npm run lint && npm test -- --run && npm run build && node scripts/checkManifest3D.mjs` |
-| **Browser Rule Engine Fixtures** | `ALL RULE ENGINE FIXTURE TESTS PASSED` | `npx esbuild scripts/verifyRules.ts --bundle --platform=node --format=esm \| node --input-type=module -` |
-| **Gatehouse 3D & Live Chrome E2E** | Verified 0 idle GPU frames (5s), 0 console errors across `/` & `/app/*` (`dark`/`light`), fallbacks, keyboard parity, `jeevanL16/eventgenie`, `360px` | `node scripts/verifyPhase7Full.mjs prod` & [LIVE_E2E_REPORT.md](./LIVE_E2E_REPORT.md) |
+The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 
 ---
 
 ## Documentation Index
 
-- **[DESIGN.md](./DESIGN.md)** — Gatehouse (v2) token, typography, motion, component, and architecture spec.
-- **[FRONTEND_ARCHITECTURE_REPORT.md](./FRONTEND_ARCHITECTURE_REPORT.md)** — Frontend architecture, component catalog, animation breakdown, and improvement backlog.
-- **[LIVE_E2E_REPORT.md](./LIVE_E2E_REPORT.md)** — End-to-end Chrome + API test execution report (`jeevanL16/eventgenie`).
-- **[GATEHOUSE_CHECKLIST.md](./GATEHOUSE_CHECKLIST.md)** — Implementation progress checklist and handoff state.
-- **[REQUIREMENTS_COMPLIANCE.md](./REQUIREMENTS_COMPLIANCE.md)** — Problem-statement traceability matrix across security components.
+- [Dashboard setup and design tokens](./dashboard/README.md)
+- [Gatehouse design reference](./DESIGN.md)
+- [Dashboard build tracker](./dashboard/docs/BUILD_TRACKER.md)
+- [Workflow security](./docs/workflow-security.md)
 
 ---
 

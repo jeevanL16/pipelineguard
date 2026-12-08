@@ -1,48 +1,86 @@
-"""Environment-backed configuration for PipelineGuard authentication."""
+"""Settings shared by the API, database, and notification service."""
 
 import os
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
 from dotenv import load_dotenv
 
-env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
-if os.path.exists(env_path):
-    load_dotenv(env_path)
-load_dotenv()
-from functools import lru_cache
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_DIR / ".env")
+load_dotenv(BACKEND_DIR.parent / ".env")
+
+DEV_ORIGINS = (
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:4173",
+    "http://localhost:4173",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+)
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def _list_setting(name: str, default: tuple[str, ...] = ()) -> tuple[str, ...]:
+    return tuple(item.strip() for item in os.getenv(name, ",".join(default)).split(",") if item.strip())
 
 
 class Settings:
     def __init__(self) -> None:
+        mode = os.getenv("PIPELINEGUARD_ENV", "development")
+        if mode not in {"development", "production"}:
+            raise RuntimeError("PIPELINEGUARD_ENV must be development or production")
+        self.production = mode == "production"
+        self.loopback_access = (
+            not self.production and os.getenv("PIPELINEGUARD_LOOPBACK_ACCESS", "false").lower() == "true"
+        )
+        self.serve_dashboard = os.getenv("PIPELINEGUARD_SERVE_DASHBOARD", "false").lower() == "true"
+        self.allowed_hosts = _list_setting("PIPELINEGUARD_ALLOWED_HOSTS", () if self.production else LOCAL_HOSTS)
+        self.origins = _list_setting("PIPELINEGUARD_ALLOWED_ORIGINS", () if self.production else DEV_ORIGINS)
+        self.database_url = os.getenv("DATABASE_URL") or ("" if self.production else "sqlite:///./pipelineguard.db")
         self.jwt_secret = os.getenv("PIPELINEGUARD_JWT_SECRET", "")
         self.dashboard_username = os.getenv("PIPELINEGUARD_DASHBOARD_USERNAME", "")
-        self.dashboard_password_hash = os.getenv(
-            "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", ""
-        )
+        self.dashboard_password_hash = os.getenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", "")
         self.scanner_api_token = os.getenv("PIPELINEGUARD_SCANNER_API_TOKEN", "")
-        self.jwt_expiry_minutes = int(
-            os.getenv("PIPELINEGUARD_JWT_EXPIRY_MINUTES", "30")
-        )
+        self.jwt_expiry_minutes = int(os.getenv("PIPELINEGUARD_JWT_EXPIRY_MINUTES", "30"))
+
+    def validate(self) -> None:
+        if not 1 <= self.jwt_expiry_minutes <= 1440:
+            raise RuntimeError("PIPELINEGUARD_JWT_EXPIRY_MINUTES must be between 1 and 1440")
+        if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):
+            raise RuntimeError("PIPELINEGUARD_ALLOWED_HOSTS must list trusted hostnames")
+        for origin in self.origins:
+            parsed = urlsplit(origin)
+            schemes = {"https"} if self.production else {"http", "https"}
+            if (
+                parsed.scheme not in schemes or not parsed.hostname or parsed.username is not None
+                or parsed.path or parsed.query or parsed.fragment or "*" in parsed.netloc
+            ):
+                raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS must list exact origins")
+        if not self.production:
+            return
+        if not self.database_url:
+            raise RuntimeError("DATABASE_URL is required in production")
+        if self.serve_dashboard and not self.origins:
+            raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS is required for the dashboard")
+        self.validate_auth()
 
     def validate_auth(self) -> None:
-        missing = []
-        if len(self.jwt_secret) < 32:
-            missing.append("PIPELINEGUARD_JWT_SECRET (at least 32 characters)")
-        if not self.dashboard_username:
-            missing.append("PIPELINEGUARD_DASHBOARD_USERNAME")
-        if not self.dashboard_password_hash:
-            missing.append("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH")
-        if len(self.scanner_api_token) < 32:
-            missing.append("PIPELINEGUARD_SCANNER_API_TOKEN (at least 32 characters)")
-        if missing:
-            raise RuntimeError(
-                "Missing or insecure PipelineGuard authentication settings: "
-                + ", ".join(missing)
-            )
-        if self.jwt_expiry_minutes < 1 or self.jwt_expiry_minutes > 1440:
-            raise RuntimeError(
-                "PIPELINEGUARD_JWT_EXPIRY_MINUTES must be between 1 and 1440"
-            )
+        if (
+            not 1 <= len(self.dashboard_username) <= 100
+            or not self.dashboard_password_hash.startswith("$argon2id$")
+            or len(self.jwt_secret.encode()) < 32
+            or len(self.scanner_api_token.encode()) < 32
+            or self.jwt_secret == self.scanner_api_token
+            or self.jwt_secret.startswith("pipelineguard_secret_")
+            or self.scanner_api_token.startswith("pipelineguard_scanner_")
+        ):
+            raise RuntimeError("Configure independent JWT and scanner secrets, an operator name, and an Argon2id hash")
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    settings.validate()
+    return settings

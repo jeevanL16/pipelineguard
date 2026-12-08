@@ -1,18 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+import logging
 
-from app.database import get_db
-from app.auth import DashboardUser, LocalDashboardRead
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy.exc import IntegrityError
+
+from app.auth import DashboardUser, Database
 from app.models.pipeline import Pipeline
 from app.schemas.pipeline import PipelineCreate, PipelineResponse
+from app.schemas.validation import IdentifierPath
 
 router = APIRouter(prefix="/api/pipelines", tags=["Pipelines"])
+logger = logging.getLogger("pipelineguard.audit")
 
 
 @router.get("", response_model=list[PipelineResponse])
 def list_pipelines(
-    _local_read: LocalDashboardRead,
-    db: Session = Depends(get_db),
+    _user: DashboardUser,
+    db: Database,
 ):
     return db.query(Pipeline).order_by(Pipeline.id.desc()).all()
 
@@ -24,8 +27,8 @@ def list_pipelines(
 )
 def create_pipeline(
     pipeline_data: PipelineCreate,
-    user: DashboardUser,
-    db: Session = Depends(get_db),
+    _user: DashboardUser,
+    db: Database,
 ):
     existing = (
         db.query(Pipeline)
@@ -45,18 +48,22 @@ def create_pipeline(
     try:
         db.commit()
         db.refresh(pipeline)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Pipeline could not be registered") from None
     except Exception:
         db.rollback()
         raise
 
+    logger.info("pipeline_registered")
     return pipeline
 
 
 @router.get("/{pipeline_id}", response_model=PipelineResponse)
 def get_pipeline(
-    pipeline_id: str,
-    _local_read: LocalDashboardRead,
-    db: Session = Depends(get_db),
+    pipeline_id: IdentifierPath,
+    _user: DashboardUser,
+    db: Database,
 ):
     pipeline = (
         db.query(Pipeline)

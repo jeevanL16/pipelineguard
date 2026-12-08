@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useTheme } from "../../../app/theme";
-import { Button, Panel } from "../../../ui";
+import { Panel } from "../../../ui";
+import { buttonClasses } from "../../../ui/Button";
 
 interface HotspotSpec {
   id: "queue" | "drawer" | "audit";
@@ -61,10 +62,8 @@ export function DashboardPreviewSection() {
           </p>
         </div>
 
-        <NavLink to="/app" className="no-underline">
-          <Button variant="secondary" size="compact">
-            Open live dashboard
-          </Button>
+        <NavLink to="/app" className={buttonClasses("secondary", "compact")}>
+          Open live dashboard
         </NavLink>
       </div>
 

@@ -20,7 +20,7 @@ export function Panel({
     padding === "none" ? "p-0" : padding === "md" ? "p-4" : "p-6";
   return (
     <div
-      className={`bg-[var(--pg-panel)] text-[var(--pg-text)] border border-[var(--pg-line)] rounded-[14px] ${padClass} ${className}`}
+      className={`pg-panel text-[var(--pg-text)] ${padClass} ${className}`}
       {...props}
     >
       {children}

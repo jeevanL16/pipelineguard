@@ -1,18 +1,31 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.validation import Identifier
+
+FindingStatus = Literal["OPEN", "INVESTIGATING", "RESOLVED", "FALSE_POSITIVE"]
+Severity = Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+
 
 class SecurityEventCreate(BaseModel):
-    event_id: str = Field(min_length=1, max_length=100)
-    pipeline_id: str | None = None
-    source: str = Field(min_length=1, max_length=100)
-    event_type: str = Field(min_length=1, max_length=100)
-    severity: str = Field(min_length=1, max_length=20)
-    risk_score: int = Field(default=0, ge=0, le=100)
-    status: str = Field(default="OPEN", max_length=30)
-    description: str = Field(min_length=1)
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: Identifier
+    pipeline_id: Identifier | None = None
+    source: Identifier
+    event_type: Identifier
+    severity: Severity
+    risk_score: int = Field(default=0, strict=True, ge=0, le=100)
+    status: FindingStatus = "OPEN"
+    description: str = Field(min_length=1, max_length=4000, pattern=r"^[^\x00]+$")
     timestamp: datetime | None = None
+
+
+class SecurityEventStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: FindingStatus
 
 
 class SecurityEventResponse(BaseModel):

@@ -224,7 +224,7 @@ export function HeroScanDemo() {
           forceDark
           title="Sample workflow: ci.yml"
           headerRight={
-            <span className="pg-code-sm text-[var(--pg-text-muted)]">
+            <span className="pg-code-sm text-right text-[var(--pg-text-muted)]">
               {phase === "fixed"
                 ? "0 findings"
                 : `${brokenFindings.length} findings · Risk ${brokenAnalysis.risk.score}/100`}
@@ -255,7 +255,11 @@ export function HeroScanDemo() {
           </span>
         </div>
 
-        <ul className="m-0 p-0 list-none space-y-2">
+        <progress className="pg-scan-progress" aria-label="Sample workflow scan"
+          max={phase === "rescanning" ? brokenFindings.length : totalLines}
+          value={phase === "scanning" ? scanLine ?? 0 : phase === "rescanning" ? fixedCount : totalLines} />
+
+        <ul className="pg-hero-findings m-0 py-1 px-1 list-none space-y-2">
           {(phase === "scanning" ? visibleFindings : brokenFindings).map((f, idx) => {
             const isFixed =
               phase === "fixed" || (phase === "rescanning" && idx < fixedCount);

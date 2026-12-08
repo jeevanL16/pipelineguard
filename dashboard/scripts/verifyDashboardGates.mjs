@@ -179,8 +179,11 @@ const ROUTES_FOR_PHASE =
     : ROUTES;
 
 async function routeMockApi(page) {
-  await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+  await page.route(`${BASE_URL}/api/**`, async (route) => {
     const url = route.request().url();
+    if (url.endsWith("/auth/session")) {
+      return route.fulfill({ json: { authenticated: false, development_access: true } });
+    }
     if (url.endsWith("/health")) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", service: "pipelineguard" }) });
     }
@@ -389,8 +392,11 @@ async function runD5ExtendedGates(browser) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
     const page = await ctx.newPage();
-    await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+    await page.route(`${BASE_URL}/api/**`, async (route) => {
       const url = route.request().url();
+      if (url.endsWith("/auth/session")) {
+        return route.fulfill({ json: { authenticated: false, development_access: true } });
+      }
       if (url.endsWith("/health")) {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", service: "pipelineguard" }) });
       }
@@ -409,8 +415,11 @@ async function runD5ExtendedGates(browser) {
     const errCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await errCtx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
     const errPage = await errCtx.newPage();
-    await errPage.route("http://127.0.0.1:8000/api/**", async (route) => {
+    await errPage.route(`${BASE_URL}/api/**`, async (route) => {
       const url = route.request().url();
+      if (url.endsWith("/auth/session")) {
+        return route.fulfill({ json: { authenticated: false, development_access: true } });
+      }
       if (url.endsWith("/events")) {
         return route.fulfill({
           status: 500,
@@ -449,8 +458,11 @@ async function runD5ExtendedGates(browser) {
       }).observe({ type: "layout-shift", buffered: true });
     });
     const page = await ctx.newPage();
-    await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+    await page.route(`${BASE_URL}/api/**`, async (route) => {
       const url = route.request().url();
+      if (url.endsWith("/auth/session")) {
+        return route.fulfill({ json: { authenticated: false, development_access: true } });
+      }
       await new Promise((r) => setTimeout(r, 150));
       if (url.endsWith("/health")) {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "healthy", service: "pipelineguard" }) });

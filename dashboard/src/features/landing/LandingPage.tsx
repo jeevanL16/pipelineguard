@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { BrandWordmark, Button, Panel, useToast } from "../../ui";
+import { BrandWordmark, Button, Panel, Skeleton, useToast } from "../../ui";
+import { buttonClasses } from "../../ui/Button";
+import { GateRadar } from "../../iso/GateRadar";
 import { prefersReducedMotion } from "../../motion/motion";
-import { ConnectRepositoryForm } from "../pipelines/components/ConnectRepositoryForm";
-import { ConnectRepositoryDialog } from "../pipelines/components/ConnectRepositoryDialog";
 import { LandingNav } from "./components/LandingNav";
 import { HeroScanDemo } from "./components/HeroScanDemo";
 import { IncidentTabsSection } from "./components/IncidentTabsSection";
@@ -14,12 +14,35 @@ import { RulesCatalogSection } from "./components/RulesCatalogSection";
 import { DashboardPreviewSection } from "./components/DashboardPreviewSection";
 import { FaqSection } from "./components/FaqSection";
 
+const ConnectRepositoryForm = lazy(() => import("../pipelines/components/ConnectRepositoryForm")
+  .then((module) => ({ default: module.ConnectRepositoryForm })));
+const ConnectRepositoryDialog = lazy(() => import("../pipelines/components/ConnectRepositoryDialog")
+  .then((module) => ({ default: module.ConnectRepositoryDialog })));
+
 export function LandingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { pushToast } = useToast();
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectOpener, setConnectOpener] = useState<HTMLElement | null>(null);
+  const [loadFooterForm, setLoadFooterForm] = useState(false);
+  const footerFormRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const target = footerFormRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") {
+      setLoadFooterForm(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setLoadFooterForm(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "240px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -41,15 +64,17 @@ export function LandingPage() {
   };
 
   return (
-    <div id="top" className="min-h-screen bg-[var(--pg-canvas)] text-[var(--pg-text)]">
+    <div id="top" className="pg-landing min-h-screen text-[var(--pg-text)]">
+      <a className="pg-skip-link" href="#landing-content">Skip to content</a>
       <LandingNav onOpenConnect={openDialog} />
 
-      <main className="space-y-16 sm:space-y-24 pb-20">
+      <main id="landing-content" tabIndex={-1} className="space-y-16 sm:space-y-24 pb-20">
         {/* Hero */}
-        <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-6">
-          <div className="max-w-[760px] space-y-4">
+        <section className="pg-hero">
+          <div className="pg-hero-intro space-y-4">
+            <p className="pg-kicker pg-terminal-label">CI/CD security</p>
             <h1 className="pg-display-xl text-[var(--pg-text)] m-0">
-              Catch risky workflow changes before they run.
+              Catch risky workflow changes <span>before they run.</span>
             </h1>
             <p className="pg-body-lg text-[var(--pg-text-muted)] max-w-[40rem] m-0">
               PipelineGuard reads your GitHub Actions workflows, flags unpinned actions, exposed secrets and unverified artifacts, and records every decision in an audit log.
@@ -61,12 +86,11 @@ export function LandingPage() {
               >
                 Connect repository
               </Button>
-              <a href="#playground" className="no-underline">
-                <Button variant="secondary">Scan a workflow here</Button>
-              </a>
+              <a href="#playground" className={buttonClasses("secondary")}>Scan a workflow here</a>
             </div>
           </div>
 
+          <GateRadar />
           <HeroScanDemo />
 
           <p className="pg-body-sm text-[var(--pg-text-muted)] max-w-[40rem] m-0 pt-3 border-t border-[var(--pg-line)]">
@@ -103,7 +127,7 @@ export function LandingPage() {
         </div>
 
         {/* Final Call to Action (centered panel per DESIGN.md layout) */}
-        <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8">
+        <section ref={footerFormRef} className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8">
           <div className="max-w-[540px] mx-auto space-y-4">
             <div className="text-center space-y-2">
               <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">
@@ -115,16 +139,17 @@ export function LandingPage() {
             </div>
 
             <Panel>
-              <ConnectRepositoryForm
-                compactIntro
-                onSuccess={(createdId) => {
-                  pushToast({
-                    message: `Repository connected (${createdId}). First scan queued.`,
-                    tone: "pass",
-                  });
-                  navigate("/app/pipelines");
-                }}
-              />
+              <Suspense fallback={<Skeleton height="6rem" />}>
+                {loadFooterForm ? (
+                  <ConnectRepositoryForm
+                    compactIntro
+                    onSuccess={(createdId) => {
+                      pushToast({ message: `Repository connected (${createdId}). First scan queued.`, tone: "pass" });
+                      navigate("/app/pipelines");
+                    }}
+                  />
+                ) : <Skeleton height="6rem" />}
+              </Suspense>
             </Panel>
 
             <div className="text-center">
@@ -169,12 +194,14 @@ export function LandingPage() {
         </div>
       </footer>
 
-      <ConnectRepositoryDialog
-        open={connectOpen}
-        onOpenChange={setConnectOpen}
-        openerEl={connectOpener}
-        onConnected={() => navigate("/app/pipelines")}
-      />
+      <Suspense fallback={null}>
+        {(connectOpen || connectOpener) && <ConnectRepositoryDialog
+          open={connectOpen}
+          onOpenChange={setConnectOpen}
+          openerEl={connectOpener}
+          onConnected={() => navigate("/app/pipelines")}
+        />}
+      </Suspense>
     </div>
   );
 }

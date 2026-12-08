@@ -3,25 +3,21 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import logging
 import os
 import re
 import threading
+from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
 import httpx
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-logger = logging.getLogger("pipelineguard.notifications")
+from app.config import get_settings
 
-_ENV_PATH = os.path.join(os.path.dirname(__file__), "..", "..", ".env")
-if os.path.exists(_ENV_PATH):
-    load_dotenv(_ENV_PATH)
-load_dotenv()
+logger = logging.getLogger("pipelineguard.notifications")
 
 _SEVERITY_RANK: dict[str, int] = {
     "ALL": 0,
@@ -65,11 +61,9 @@ def sanitize_notification_text(value: str | None, max_len: int = 240) -> str:
         return ""
     cleaned = _CTRL_OR_BIDI_RE.sub("", str(value)).strip()
     cleaned = _SECRET_TOKEN_RE.sub("[REDACTED]", cleaned)
-    # Neutralize Slack special mention triggers and escape mrkdwn brackets
-    cleaned = cleaned.replace("<!", "<\\!").replace("&", "&amp;")
     if len(cleaned) > max_len:
-        return cleaned[: max_len - 3].rstrip() + "..."
-    return cleaned
+        cleaned = cleaned[: max_len - 3].rstrip() + "..."
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 @dataclass(frozen=True)
@@ -85,14 +79,25 @@ class NotificationConfig:
 
     @property
     def is_valid_webhook(self) -> bool:
-        if not self.webhook_url:
+        if not self.webhook_url or any(char.isspace() for char in self.webhook_url) or "\\" in self.webhook_url:
             return False
-        parsed = urlparse(self.webhook_url)
-        if not parsed.netloc:
+        try:
+            parsed = urlsplit(self.webhook_url)
+            port = parsed.port
+        except ValueError:
+            return False
+        if parsed.username is not None or parsed.query or parsed.fragment:
             return False
         if parsed.scheme == "https":
-            return True
-        return self.allow_insecure_http and parsed.scheme == "http"
+            return (
+                parsed.hostname in {"hooks.slack.com", "hooks.slack-gov.com"}
+                and port in {None, 443}
+                and re.fullmatch(r"/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+", parsed.path) is not None
+            )
+        return (
+            self.allow_insecure_http and not get_settings().production and parsed.scheme == "http"
+            and parsed.hostname in {"127.0.0.1", "::1"}
+        )
 
     @property
     def is_active(self) -> bool:
@@ -129,7 +134,7 @@ def get_notification_config() -> NotificationConfig:
 
 def build_event_slack_payload(event_snapshot: dict[str, Any], cfg: NotificationConfig) -> dict[str, Any]:
     """Format a dynamic Slack webhook payload directly from a committed SecurityEvent snapshot."""
-    sev = str(event_snapshot.get("severity", "UNKNOWN")).upper()
+    sev = sanitize_notification_text(str(event_snapshot.get("severity", "UNKNOWN")).upper(), 20)
     event_id = sanitize_notification_text(str(event_snapshot.get("event_id", "unknown")), 80)
     pipeline_id = sanitize_notification_text(str(event_snapshot.get("pipeline_id") or "unassigned"), 80)
     source = sanitize_notification_text(str(event_snapshot.get("source", "unknown")), 80)
@@ -164,9 +169,7 @@ def build_status_slack_payload(audit_snapshot: dict[str, Any], cfg: Notification
     event_id = sanitize_notification_text(str(audit_snapshot.get("event_id", "unknown")), 80)
     prev_st = sanitize_notification_text(str(audit_snapshot.get("previous_status", "")), 40)
     new_st = sanitize_notification_text(str(audit_snapshot.get("new_status", "")), 40)
-    actor = sanitize_notification_text(str(audit_snapshot.get("actor", "system")), 60)
-
-    text = f"[{cfg.project_name}] Finding `{event_id}` status updated: `{prev_st}` -> `{new_st}` (by `{actor}`)"
+    text = f"[{cfg.project_name}] Finding `{event_id}` status updated: `{prev_st}` -> `{new_st}`"
     return {"text": text}
 
 
@@ -175,7 +178,7 @@ def send_slack_payload(payload: dict[str, Any], cfg: NotificationConfig) -> bool
     if not cfg.is_active:
         return False
     try:
-        with httpx.Client(timeout=cfg.timeout_seconds, follow_redirects=False) as client:
+        with httpx.Client(timeout=cfg.timeout_seconds, follow_redirects=False, trust_env=False) as client:
             resp = client.post(cfg.webhook_url, json=payload)
         if 200 <= resp.status_code < 300:
             return True

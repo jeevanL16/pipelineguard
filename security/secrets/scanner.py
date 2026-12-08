@@ -9,10 +9,12 @@ The actual secret value reported by Gitleaks is never read or
 printed by this script.
 """
 
-import subprocess
 import json
 import os
+import subprocess  # nosec B404
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from severity import get_severity
 from events import build_events
@@ -43,69 +45,45 @@ def run_gitleaks(target="."):
     example, the binary is missing, or Gitleaks reports a real
     execution error rather than "leaks found").
     """
-    report_file = "gitleaks-report.json"
+    with TemporaryDirectory(prefix="pipelineguard-scan-") as directory:
+        report_file = Path(directory) / "report.json"
+        command = [
+            "gitleaks", "dir", str(Path(target).resolve()),
+            "--config", GITLEAKS_CONFIG_PATH,
+            "--report-format", "json",
+            "--report-path", str(report_file),
+            "--redact=100",
+            # Findings still exit successfully. Real scan errors use a different exit code.
+            "--exit-code", "0", "--no-banner",
+        ]
+        try:
+            # Gitleaks receives fixed arguments and an absolute scan path without a shell.
+            result = subprocess.run(  # nosec B603
+                command, capture_output=True, text=True, timeout=600,
+            )
+        except FileNotFoundError as error:
+            raise ScannerError("Could not run Gitleaks. Is it installed and on PATH?") from error
+        except subprocess.TimeoutExpired:
+            raise ScannerError("Gitleaks did not finish within the scan time limit.") from None
 
-    command = [
-        "gitleaks",
-        "dir",
-        target,
-        "--config",
-        GITLEAKS_CONFIG_PATH,
-        "--report-format",
-        "json",
-        "--report-path",
-        report_file,
-        # We force exit-code 0 so that "leaks found" never looks
-        # like a crashed process. We still check result.returncode
-        # below: if Gitleaks hits a real error (bad path, bad
-        # config, etc.) it can still return non-zero even with
-        # --exit-code 0, and we want to catch that separately from
-        # "no secrets" or "secrets found".
-        "--exit-code",
-        "0",
-        "--no-banner",
-    ]
+        if result.returncode != 0:
+            raise ScannerError(f"Gitleaks could not complete the scan (exit code {result.returncode}).")
+        try:
+            with report_file.open(encoding="utf-8") as report:
+                findings = json.load(report)
+        except FileNotFoundError:
+            return []
+        except (ValueError, OSError):
+            raise ScannerError("Gitleaks report could not be read.") from None
 
-    try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError as error:
-        # Gitleaks is not installed / not on PATH.
-        raise ScannerError(
-            "Could not run Gitleaks. Is it installed and on PATH?"
-        ) from error
-
-    if result.returncode != 0:
-        # With --exit-code 0, a non-zero return here means Gitleaks
-        # itself failed to run properly, not that it found secrets.
-        raise ScannerError(
-            "Gitleaks reported an error while scanning.\n"
-            f"stderr: {result.stderr.strip()}"
-        )
-
-    if not os.path.exists(report_file):
-        # No report file and a clean exit code means no findings.
-        return []
-
-    try:
-        with open(report_file, "r") as file:
-            findings = json.load(file)
-    except json.JSONDecodeError as error:
-        # Do not silently swallow this: a report file that exists
-        # but cannot be parsed is a real problem, not "no secrets".
-        os.remove(report_file)
-        raise ScannerError(
-            "Gitleaks report file was not valid JSON."
-        ) from error
-
-    os.remove(report_file)
-
-    # Gitleaks writes `null` (parsed as None) to the report file
-    # when there are no findings, rather than an empty list.
-    return findings or []
+        if findings is None:
+            return []
+        if not isinstance(findings, list) or any(not isinstance(item, dict) for item in findings):
+            raise ScannerError("Gitleaks report has an invalid format.")
+        return [
+            {key: value for key, value in item.items() if key not in {"Secret", "Match"}}
+            for item in findings
+        ]
 
 
 def print_finding(finding: dict) -> None:

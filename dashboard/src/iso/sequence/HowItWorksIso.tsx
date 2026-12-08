@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
-import { MOTION, prefersReducedMotion } from "../../motion/motion";
+import { MOTION } from "../../motion/motion";
+import { useMotionInView } from "../../motion/useMotionInView";
 import {
   ISO_TONES,
   ISO_UNIT,
@@ -14,7 +15,6 @@ import type { GateSequenceSummary } from "./sequenceData";
 const gateAxis = (k: number) => 2.0 + 3.0 * k;
 const TOTAL_DX = 3 * 3.0 * ISO_UNIT; // 504
 const TOTAL_DY = (3 * 3.0 * ISO_UNIT) / 2; // 252
-const ENTER_MS = MOTION.surfaceEnter.duration * 1000;
 
 export interface HowItWorksIsoProps {
   summary: GateSequenceSummary;
@@ -28,24 +28,26 @@ export function HowItWorksIso({
   replayTrigger,
 }: HowItWorksIsoProps) {
   const packetGroupRef = useRef<SVGGElement | null>(null);
+  const sceneRef = useRef<SVGSVGElement>(null);
+  const active = useMotionInView(sceneRef);
 
   // WAAPI manual replay when user clicks "Show sequence again"
   useEffect(() => {
-    if (replayTrigger === 0 || prefersReducedMotion()) return;
+    if (replayTrigger === 0 || !active) return;
     const el = packetGroupRef.current;
     if (!el || typeof el.animate !== "function") return;
-    el.animate(
+    const animation = el.animate(
       [
         { transform: "translate(0px, 0px)" },
         { transform: `translate(${TOTAL_DX}px, ${TOTAL_DY}px)` },
       ],
       {
-        duration: ENTER_MS * 3,
-        easing: "cubic-bezier(0.2, 0, 0, 1)",
-        fill: "none",
+        duration: MOTION.packetTravelMs * 3,
+        easing: "ease-in-out",
       }
     );
-  }, [replayTrigger]);
+    return () => animation.cancel();
+  }, [active, replayTrigger]);
 
   const railPts = [
     projectIso(0.6, -0.2, 0),
@@ -93,6 +95,7 @@ export function HowItWorksIso({
 
   return (
     <svg
+      ref={sceneRef}
       data-iso-scene="how-it-works"
       viewBox="-100 -162 920 568"
       className="block w-full h-auto select-none"
@@ -159,7 +162,7 @@ export function HowItWorksIso({
         );
       })}
 
-      <g ref={packetGroupRef} className="pg-iso-seq-packet">
+      <g ref={packetGroupRef} style={{ transform: `translate(${TOTAL_DX}px, ${TOTAL_DY}px)` }}>
         <IsoBox
           a0={a0Packet - 0.18}
           a1={a0Packet + 0.18}
