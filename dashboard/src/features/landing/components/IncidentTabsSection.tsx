@@ -102,56 +102,6 @@ export function IncidentTabsSection() {
   const currentPath: IncidentPathSpec =
     INCIDENT_PATHS.find((p) => p.id === activeTab) ?? INCIDENT_PATHS[0];
 
-  const pathFallbackBand = (
-    <div className="rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="pg-label-sm text-[var(--pg-text-muted)]">
-          {currentPath.tabLabel} propagation path
-        </span>
-        {guardEnabled ? (
-          <Badge severity="PASS" label={currentPath.gateActionLabel} />
-        ) : (
-          <Badge severity={currentPath.severity} label="Without guard" />
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
-        {currentPath.nodes.map((node, idx) => {
-          const blockedAfter = guardEnabled && idx > 1;
-          const haltedHere = guardEnabled && node.isGatePoint;
-          const reachedTerminal = !guardEnabled && node.isTerminal;
-          return (
-            <div
-              key={node.id}
-              className={`p-2.5 rounded-[8px] border pg-label-sm ${
-                haltedHere
-                  ? "border-[var(--pg-primary)] bg-[var(--pg-pass-tint)] text-[var(--pg-pass)]"
-                  : reachedTerminal
-                  ? "border-[var(--pg-critical)] bg-[var(--pg-critical-tint)] text-[var(--pg-critical)]"
-                  : blockedAfter
-                  ? "border-[var(--pg-line)] bg-[var(--pg-panel)] text-[var(--pg-text-muted)] opacity-55"
-                  : "border-[var(--pg-line-strong)] bg-[var(--pg-panel)] text-[var(--pg-text)]"
-              }`}
-            >
-              <div>{node.label}</div>
-              {node.isGatePoint && (
-                <div className="pg-code-sm text-[11px] mt-0.5 text-[var(--pg-primary)]">
-                  {currentPath.ruleId}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="pg-body-sm text-[var(--pg-text-muted)]">
-        {guardEnabled
-          ? `Blocked at control point (${currentPath.ruleId}).`
-          : currentPath.compromisedOutcome}
-      </div>
-    </div>
-  );
-
   return (
     <section
       id="incidents"
@@ -170,7 +120,7 @@ export function IncidentTabsSection() {
         <div
           role="group"
           aria-label="Incident gate simulation mode"
-          className="inline-flex items-center rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] p-0.5 self-start"
+          className="pg-segmented self-start"
         >
           <button
             type="button"
@@ -200,23 +150,13 @@ export function IncidentTabsSection() {
       </div>
 
       <Panel className="space-y-5">
-        <div className="lg:hidden">{pathFallbackBand}</div>
-
-        <div className="hidden lg:block relative rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] overflow-hidden">
-          <AttackPathIso pathSpec={currentPath} guardEnabled={guardEnabled} />
-
-          <div className="absolute bottom-4 left-4 z-10 max-w-[340px] space-y-1.5">
-            {guardEnabled ? (
-              <Badge severity="PASS" label={currentPath.gateActionLabel} />
-            ) : (
-              <Badge severity={currentPath.severity} label="Unblocked compromise path" />
-            )}
-            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-              {guardEnabled
-                ? `Stopped at gate by ${currentPath.ruleId} (${currentPath.cwe}).`
-                : currentPath.compromisedOutcome}
-            </p>
-          </div>
+        <AttackPathIso pathSpec={currentPath} guardEnabled={guardEnabled} />
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--pg-line)] pb-4">
+          <Badge severity={guardEnabled ? "PASS" : currentPath.severity}
+            label={guardEnabled ? currentPath.gateActionLabel : "Unblocked compromise path"} />
+          <p className="pg-body-sm pg-muted">
+            {guardEnabled ? `Stopped at ${currentPath.ruleId} (${currentPath.cwe}).` : currentPath.compromisedOutcome}
+          </p>
         </div>
 
         <Tabs
@@ -229,15 +169,6 @@ export function IncidentTabsSection() {
           onValueChange={setActiveTab}
         />
 
-        {/* Hidden semantic step list mirroring incidentPaths.ts */}
-        <ol aria-label="Compromise chain stages" className="sr-only">
-          {currentPath.nodes.map((node) => (
-            <li key={node.id}>
-              {node.label}
-              {node.isGatePoint ? ` — gate rule ${currentPath.ruleId}` : ""}
-            </li>
-          ))}
-        </ol>
       </Panel>
     </section>
   );

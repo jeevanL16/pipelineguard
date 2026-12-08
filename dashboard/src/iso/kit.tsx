@@ -126,6 +126,7 @@ export function IsoBox({
         fill={tones.left}
         stroke={stroke}
         strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
       />
       <polygon
@@ -133,6 +134,7 @@ export function IsoBox({
         fill={tones.right}
         stroke={stroke}
         strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
       />
       <polygon
@@ -140,6 +142,7 @@ export function IsoBox({
         fill={tones.top}
         stroke={stroke}
         strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
       />
     </g>
@@ -171,119 +174,4 @@ export function IsoContactShadow({
     projectIso(a0 + offset, b1 + offset, 0, unit),
   ];
   return <polygon points={pointsToString(pts)} fill="var(--pg-text)" opacity={0.07} />;
-}
-
-export interface IsoLabelCardProps {
-  id: string;
-  anchorX: number;
-  anchorY: number;
-  title: string;
-  line1: string;
-  line2: string;
-  width?: number;
-  height?: number;
-  offsetX?: number;
-  offsetY?: number;
-  selected?: boolean;
-  onSelect?: () => void;
-  onHover?: (hovered: boolean) => void;
-}
-
-export function IsoLabelCard({
-  id,
-  anchorX,
-  anchorY,
-  title,
-  line1,
-  line2,
-  width = 174,
-  height = 62,
-  offsetX = 0,
-  offsetY = -63,
-  selected = false,
-  onSelect,
-  onHover,
-}: IsoLabelCardProps) {
-  const cx = anchorX + offsetX;
-  const cy = anchorY + offsetY;
-  const rx = cx - width / 2;
-  const ry = cy - height / 2;
-  const interactiveProps = onSelect
-    ? {
-        role: "button" as const,
-        tabIndex: 0,
-        "aria-pressed": selected,
-        "aria-label": `${title}: ${line1} ${line2}`,
-        onClick: onSelect,
-        onKeyDown: (e: React.KeyboardEvent) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelect();
-          }
-        },
-        onMouseEnter: () => onHover?.(true),
-        onMouseLeave: () => onHover?.(false),
-        onFocus: () => onHover?.(true),
-        onBlur: () => onHover?.(false),
-        style: { cursor: "pointer" } as React.CSSProperties,
-      }
-    : {};
-
-  return (
-    <g>
-      <line
-        x1={anchorX.toFixed(1)}
-        y1={(ry + height).toFixed(1)}
-        x2={anchorX.toFixed(1)}
-        y2={(anchorY - 3).toFixed(1)}
-        stroke={selected ? "var(--pg-primary)" : "var(--pg-line-strong)"}
-        strokeWidth={selected ? 1.5 : 1}
-      />
-      <g
-        data-label={id}
-        transform={`translate(${rx.toFixed(1)}, ${ry.toFixed(1)})`}
-        className="focus:outline-none"
-        {...interactiveProps}
-      >
-        <rect
-          width={width}
-          height={height}
-          rx={8}
-          fill={selected ? "var(--pg-raised)" : "var(--pg-panel)"}
-          stroke={selected ? "var(--pg-primary)" : "var(--pg-line-strong)"}
-          strokeWidth={selected ? 1.5 : 1}
-        />
-        <text
-          x={10}
-          y={21}
-          fontFamily="var(--pg-font-sans)"
-          fontSize={16}
-          fontWeight={600}
-          fill="var(--pg-text)"
-        >
-          {title}
-        </text>
-        <text
-          x={10}
-          y={39}
-          fontFamily="var(--pg-font-sans)"
-          fontSize={14.5}
-          fontWeight={400}
-          fill="var(--pg-text-muted)"
-        >
-          {line1}
-        </text>
-        <text
-          x={10}
-          y={55}
-          fontFamily="var(--pg-font-sans)"
-          fontSize={14.5}
-          fontWeight={400}
-          fill="var(--pg-text-muted)"
-        >
-          {line2}
-        </text>
-      </g>
-    </g>
-  );
 }
