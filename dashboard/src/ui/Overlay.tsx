@@ -83,7 +83,7 @@ export function Dialog({
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={MOTION.surfaceEnter}
-                className={`fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-[14px] bg-[var(--pg-panel)] text-[var(--pg-text)] border border-[var(--pg-line)] p-6 outline-none`}
+                className={`fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-[var(--pg-radius-lg)] bg-[var(--pg-panel)] text-[var(--pg-text)] border border-[var(--pg-line)] p-6 outline-none`}
                 style={{ boxShadow: "var(--pg-overlay-shadow)" }}
               >
                 <div className="flex items-start justify-between gap-4 mb-4">
@@ -101,7 +101,7 @@ export function Dialog({
                     type="button"
                     onClick={handleAttemptClose}
                     aria-label="Close dialog"
-                    className="p-2 rounded-[8px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] transition-colors cursor-pointer"
+                    className="p-2 rounded-[var(--pg-radius-sm)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] transition-colors cursor-pointer"
                   >
                     <X size={16} strokeWidth={1.5} />
                   </button>
@@ -174,7 +174,7 @@ export function Drawer({
                     type="button"
                     onClick={() => onOpenChange(false)}
                     aria-label="Close drawer"
-                    className="p-2 rounded-[8px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] transition-colors shrink-0 cursor-pointer"
+                    className="p-2 rounded-[var(--pg-radius-sm)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] hover:bg-[var(--pg-raised)] transition-colors shrink-0 cursor-pointer"
                   >
                     <X size={16} strokeWidth={1.5} />
                   </button>

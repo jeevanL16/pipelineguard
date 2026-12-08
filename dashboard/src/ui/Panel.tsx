@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Copy } from "lucide-react";
 import { getSeverityMeta } from "../rules/severity";
 import type { Severity } from "../rules/schemas";
 import { MOTION, prefersReducedMotion } from "../motion/motion";
@@ -8,11 +9,13 @@ import { IsoEmptyGate } from "./IsoEmptyGate";
 export interface PanelProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   padding?: "none" | "md" | "lg";
+  tone?: "standard" | "raised";
 }
 
 export function Panel({
   children,
   padding = "lg",
+  tone = "standard",
   className = "",
   ...props
 }: PanelProps) {
@@ -21,6 +24,7 @@ export function Panel({
   return (
     <div
       className={`pg-panel text-[var(--pg-text)] ${padClass} ${className}`}
+      data-tone={tone}
       {...props}
     >
       {children}
@@ -62,6 +66,16 @@ export function CodePanel({
 }: CodePanelProps) {
   const lines = code.split(/\r?\n/);
   const scanCursorRef = useRef<HTMLSpanElement | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Could not copy");
+    }
+  };
 
   useEffect(() => {
     const el = scanCursorRef.current;
@@ -79,14 +93,19 @@ export function CodePanel({
 
   return (
     <div
-      className={`rounded-[14px] border border-[var(--pg-line)] overflow-hidden bg-[var(--pg-canvas)] text-[var(--pg-text)] ${
+      className={`rounded-[var(--pg-radius-lg)] border border-[var(--pg-line)] overflow-hidden bg-[var(--pg-canvas)] text-[var(--pg-text)] ${
         forceDark ? "pg-force-dark" : ""
       } ${className}`}
     >
       {(title || headerRight) && (
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--pg-line)] bg-[var(--pg-panel)]">
-          <div className="pg-code-sm text-[var(--pg-text-muted)] truncate">{title}</div>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[var(--pg-line)] bg-[var(--pg-panel)]">
+          <div className="pg-code-sm text-[var(--pg-text-muted)] min-w-0 flex-1 truncate" title={title}>{title}</div>
           {headerRight}
+          <button type="button" className="pg-control inline-flex gap-2 items-center px-2 text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] cursor-pointer"
+            aria-label="Copy code" title="Copy code" onClick={copy}>
+            <Copy size={16} strokeWidth={1.5} />
+            {copyStatus && <span role="status" className="pg-label-sm">{copyStatus}</span>}
+          </button>
         </div>
       )}
 

@@ -1,30 +1,9 @@
-/* PipelineGuard Gatehouse (v2) Design System Tokens
- * Generated directly from DESIGN.md — never hardcode hex values in components.
- */
-
-/* Self-hosted Latin WOFF2 subsets paired with metric-matched system fallbacks */
 @font-face {
-  font-family: "Instrument Sans";
+  font-family: "Inter";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/instrument-sans-latin-400-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Instrument Sans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/instrument-sans-latin-500-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Instrument Sans";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/instrument-sans-latin-600-normal.woff2") format("woff2");
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
 }
 
 @font-face {
@@ -44,10 +23,10 @@
 }
 
 @font-face {
-  font-family: "Instrument Sans Fallback";
-  src: local("Arial"), local("Segoe UI"), local("Helvetica Neue");
-  size-adjust: 97%;
-  ascent-override: 96%;
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  size-adjust: 107%;
+  ascent-override: 90%;
   descent-override: 24%;
   line-gap-override: 0%;
 }
@@ -59,7 +38,7 @@
 }
 
 :root {
-  --pg-font-sans: "Instrument Sans", "Instrument Sans Fallback", -apple-system, BlinkMacSystemFont, sans-serif;
+  --pg-font-sans: "Inter", "Inter Fallback", system-ui, sans-serif;
   --pg-font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, monospace;
 
   /* Spacing (4px base) */
@@ -69,23 +48,30 @@
   --pg-space-lg: 24px;
   --pg-space-xl: 40px;
   --pg-space-2xl: 64px;
-  --pg-space-section: 96px;
+  --pg-space-section: clamp(3rem, 6.7vw, 6rem);
   --pg-content-max: 1200px;
-  --pg-prose-max: 40rem;
-  --pg-hero-copy-max: 52rem;
-  --pg-hero-findings-size: 16rem;
+  --pg-console-max: 1440px;
+  --pg-prose-max: 65ch;
+  --pg-gutter: clamp(1rem, 3vw, 2rem);
+  --pg-type-display: clamp(2.125rem, 4vw, 3.5rem);
+  --pg-type-section: clamp(1.625rem, 2.8vw, 2.375rem);
+  --pg-type-title: 1.5rem;
+  --pg-type-subtitle: 1.125rem;
+  --pg-type-body: 1rem;
+  --pg-type-small: .875rem;
   --pg-type-caption: .75rem;
   --pg-glass-blur: 12px;
   --pg-z-sticky: 30;
+  --pg-z-overlay: 50;
   --pg-z-skip: 60;
   --pg-sidebar-w: 232px;
   --pg-sidebar-collapsed-w: 56px;
 
   /* Shapes / Radii */
   --pg-radius-none: 0px;
-  --pg-radius-sm: 4px;
+  --pg-radius-sm: 8px;
   --pg-radius-md: 8px;
-  --pg-radius-lg: 14px;
+  --pg-radius-lg: 12px;
   --pg-radius-full: 9999px;
 
   /* Motion */
@@ -98,6 +84,17 @@
   --pg-motion-seal-stamp: 240ms cubic-bezier(0.2, 0, 0, 1);
   --pg-motion-view-change: 200ms ease-in-out;
   --pg-radar-period: 32s;
+  --pg-neutral-50: #f7f9fc;
+  --pg-neutral-100: #eef2f7;
+  --pg-neutral-200: #dce4ee;
+  --pg-neutral-300: #c0cddd;
+  --pg-neutral-400: #9cabc0;
+  --pg-neutral-500: #6e819a;
+  --pg-neutral-600: #4e6078;
+  --pg-neutral-700: #34465e;
+  --pg-neutral-800: #222f42;
+  --pg-neutral-900: #141f30;
+  --pg-neutral-950: #0b111d;
 }
 
 :root:not([data-theme="light"]),
@@ -106,13 +103,13 @@
   --pg-primary-hover: #A3F3FA;
   --pg-on-primary: #0A1317;
   --pg-scrim: rgba(0, 0, 0, 0.6);
-  --pg-canvas: #070B15;
-  --pg-panel: #0D1525;
-  --pg-raised: #14233A;
-  --pg-line: #233653;
-  --pg-line-strong: #687F9D;
-  --pg-text: #EDF5FF;
-  --pg-text-muted: #A8BAD0;
+  --pg-canvas: var(--pg-neutral-950);
+  --pg-panel: var(--pg-neutral-900);
+  --pg-raised: var(--pg-neutral-800);
+  --pg-line: var(--pg-neutral-700);
+  --pg-line-strong: var(--pg-neutral-500);
+  --pg-text: var(--pg-neutral-50);
+  --pg-text-muted: var(--pg-neutral-300);
   --pg-critical: #FF7A7A;
   --pg-high: #FF9F5A;
   --pg-medium: #F0C75E;
@@ -124,15 +121,12 @@
   --pg-medium-tint: #332E24;
   --pg-low-tint: #1A304A;
   --pg-pass-tint: #153632;
-  --pg-grid-line: #7CBCFF1C;
-  --pg-glow-color: #348EFF26;
-  --pg-surface-sheen: #7CBCFF09;
-  --pg-focus-glow: 0 0 16px #64E4F043;
-  --pg-panel-shadow: 0 12px 32px #02050D50;
+  --pg-grid-line: color-mix(in srgb, var(--pg-neutral-500) 24%, transparent);
+  --pg-panel-shadow: 0 2px 8px #0002;
   --pg-overlay-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  --pg-iso-top: #223C56;
-  --pg-iso-left: #152A43;
-  --pg-iso-right: #101D32;
+  --pg-iso-top: #3a506b;
+  --pg-iso-left: #283b53;
+  --pg-iso-right: #1c2a40;
   --pg-iso-rail: #172941;
   --pg-iso-packet-top: #D2E0DD;
   --pg-iso-packet-left: #9FB3B0;
@@ -143,22 +137,19 @@
 }
 
 :root[data-theme="light"] {
-  --pg-grid-line: #1769641D;
-  --pg-glow-color: #4ABEB329;
-  --pg-surface-sheen: #4ABEB30A;
-  --pg-focus-glow: 0 0 16px #0B6F5F36;
-  --pg-panel-shadow: 0 12px 32px #263C4A0D;
-  --pg-primary: #0B6F5F;
-  --pg-primary-hover: #085A4D;
+  --pg-grid-line: color-mix(in srgb, var(--pg-neutral-500) 22%, transparent);
+  --pg-panel-shadow: 0 2px 8px #182d4010;
+  --pg-primary: #08667b;
+  --pg-primary-hover: #084f60;
   --pg-on-primary: #FFFFFF;
   --pg-scrim: rgba(16, 32, 31, 0.45);
-  --pg-canvas: #F4F7F6;
+  --pg-canvas: var(--pg-neutral-50);
   --pg-panel: #FFFFFF;
-  --pg-raised: #E8EEEC;
-  --pg-line: #CBD6D3;
-  --pg-line-strong: #6F8782;
-  --pg-text: #10201F;
-  --pg-text-muted: #4A5F5C;
+  --pg-raised: var(--pg-neutral-100);
+  --pg-line: var(--pg-neutral-200);
+  --pg-line-strong: var(--pg-neutral-500);
+  --pg-text: var(--pg-neutral-950);
+  --pg-text-muted: var(--pg-neutral-600);
   --pg-critical: #C4262E;
   --pg-high: #92400A;
   --pg-medium: #74530A;
@@ -171,9 +162,9 @@
   --pg-low-tint: #E9EFF6;
   --pg-pass-tint: #E7F1EF;
   --pg-overlay-shadow: 0 12px 40px rgba(16, 32, 31, 0.18);
-  --pg-iso-top: #FFFFFF;
-  --pg-iso-left: #E1EAE7;
-  --pg-iso-right: #C9D8D4;
+  --pg-iso-top: #e3edf8;
+  --pg-iso-left: #c6d6e8;
+  --pg-iso-right: #adbfd5;
   --pg-iso-rail: #DCE6E3;
   --pg-iso-packet-top: #FFFFFF;
   --pg-iso-packet-left: #DCE6E3;
@@ -275,7 +266,6 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Focus ring specification: 2px verdigris outline with 2px offset */
 :focus-visible {
   outline: 2px solid var(--pg-primary);
   outline-offset: 2px;
@@ -297,14 +287,13 @@ kbd,
   font-feature-settings: "tnum" 1;
 }
 
-/* Exact Typography Classes from DESIGN.md */
 .pg-display-xl-sm,
 .pg-display-xl {
   font-family: var(--pg-font-sans);
-  font-size: 40px;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
+  font-size: var(--pg-type-display);
+  font-weight: 680;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 .pg-display-lg-sm,
 .pg-display-lg {
@@ -312,41 +301,33 @@ kbd,
   font-size: 34px;
   font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 .pg-headline-lg-sm,
 .pg-headline-lg {
   font-family: var(--pg-font-sans);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--pg-type-section);
+  font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
 .pg-headline-md {
   font-family: var(--pg-font-sans);
-  font-size: 24px;
+  font-size: var(--pg-type-title);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.015em;
 }
 .pg-headline-sm {
-  font-family: var(--pg-font-mono);
-  font-size: 18px;
+  font-family: var(--pg-font-sans);
+  font-size: var(--pg-type-subtitle);
   font-weight: 600;
   line-height: 1.3;
 }
 @media (min-width: 640px) {
-  .pg-display-xl {
-    font-size: 64px;
-    line-height: 1.02;
-  }
   .pg-display-lg {
     font-size: 48px;
     line-height: 1.05;
-  }
-  .pg-headline-lg {
-    font-size: 32px;
-    line-height: 1.15;
   }
 }
 
@@ -356,12 +337,12 @@ kbd,
   line-height: 1.6;
 }
 .pg-body-md {
-  font-size: 16px;
+  font-size: var(--pg-type-body);
   font-weight: 400;
   line-height: 1.6;
 }
 .pg-body-sm {
-  font-size: 14px;
+  font-size: var(--pg-type-small);
   font-weight: 400;
   line-height: 1.5;
 }

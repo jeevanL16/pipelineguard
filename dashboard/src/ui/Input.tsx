@@ -46,7 +46,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`w-full h-10 px-3 rounded-[8px] pg-body-md bg-[var(--pg-panel)] text-[var(--pg-text)] placeholder:text-[var(--pg-text-muted)]/70 border transition-colors duration-120 ease-out disabled:opacity-60 ${
+        className={`pg-control w-full h-10 px-3 rounded-[var(--pg-radius-sm)] pg-body-md bg-[var(--pg-panel)] text-[var(--pg-text)] placeholder:text-[var(--pg-text-muted)]/70 border transition-colors duration-120 ease-out disabled:opacity-60 ${
           error
             ? "border-[var(--pg-critical)]"
             : "border-[var(--pg-line-strong)] focus:border-[var(--pg-primary)]"
@@ -106,7 +106,7 @@ export function Select({
       <SelectPrimitive.Trigger
         id={id}
         aria-label={ariaLabel}
-        className={`inline-flex items-center justify-between gap-2 rounded-[8px] bg-[var(--pg-panel)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] hover:border-[var(--pg-text-muted)] disabled:opacity-60 cursor-pointer transition-colors duration-120 ${
+        className={`pg-control inline-flex items-center justify-between gap-2 rounded-[var(--pg-radius-sm)] bg-[var(--pg-panel)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] hover:border-[var(--pg-text-muted)] disabled:opacity-60 cursor-pointer transition-colors duration-120 ${
           size === "compact" ? "h-8 px-2.5 pg-label-sm" : "h-10 px-3 pg-body-sm"
         } ${className}`}
       >
@@ -120,7 +120,7 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-[90] min-w-[var(--radix-select-trigger-width)] max-h-60 overflow-auto rounded-[8px] bg-[var(--pg-panel)] border border-[var(--pg-line-strong)] p-1 text-[var(--pg-text)]"
+          className="z-[90] min-w-[var(--radix-select-trigger-width)] max-h-60 overflow-auto rounded-[var(--pg-radius-sm)] bg-[var(--pg-panel)] border border-[var(--pg-line-strong)] p-1 text-[var(--pg-text)]"
           style={{ boxShadow: "var(--pg-overlay-shadow)" }}
         >
           <SelectPrimitive.Viewport>
@@ -128,7 +128,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={opt.value}
                 value={opt.value}
-                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[4px] pg-body-sm text-[var(--pg-text)] outline-none cursor-pointer data-[highlighted]:bg-[var(--pg-raised)] data-[state=checked]:text-[var(--pg-primary)]"
+                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pg-radius-sm)] pg-body-sm text-[var(--pg-text)] outline-none cursor-pointer data-[highlighted]:bg-[var(--pg-raised)] data-[state=checked]:text-[var(--pg-primary)]"
               >
                 <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator>

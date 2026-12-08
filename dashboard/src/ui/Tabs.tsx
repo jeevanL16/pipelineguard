@@ -60,7 +60,7 @@ export function Tabs({
       value={activeVal}
       onValueChange={handleValueChange}
       activationMode="automatic"
-      className="w-full"
+      className="pg-tabs w-full"
     >
       <div className="relative border-b border-[var(--pg-line)]">
         <TabsPrimitive.List

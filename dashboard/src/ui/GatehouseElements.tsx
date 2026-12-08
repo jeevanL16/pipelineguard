@@ -90,7 +90,7 @@ export function EvidenceCodePanel({
 
   return (
     <div
-      className={`pg-force-dark rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-canvas)] text-[var(--pg-text)] overflow-x-auto flex items-stretch ${className}`}
+      className={`pg-force-dark rounded-[var(--pg-radius-sm)] border border-[var(--pg-line)] bg-[var(--pg-canvas)] text-[var(--pg-text)] overflow-x-auto flex items-stretch ${className}`}
     >
       <div
         aria-hidden="true"
@@ -234,10 +234,10 @@ export function PipelineRiskList({
                 )}
               </div>
 
-              <div className="relative h-2 w-full rounded-[4px] bg-[var(--pg-raised)] overflow-hidden">
+              <div className="relative h-2 w-full rounded-[var(--pg-radius-sm)] bg-[var(--pg-raised)] overflow-hidden">
                 {pct > 0 && (
                   <div
-                    className="h-full rounded-[4px] transition-[width] duration-200"
+                    className="h-full rounded-[var(--pg-radius-sm)] transition-[width] duration-200"
                     style={{
                       width: `${pct}%`,
                       backgroundColor: meta.fgVar,

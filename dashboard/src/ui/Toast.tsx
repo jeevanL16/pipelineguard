@@ -54,7 +54,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
               transition={MOTION.surfaceEnter}
-              className="pointer-events-auto flex items-center justify-between gap-3 rounded-[8px] bg-[var(--pg-raised)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] px-3 py-2.5 pg-body-sm"
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--pg-radius-sm)] bg-[var(--pg-raised)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] px-3 py-2.5 pg-body-sm"
               style={{ boxShadow: "var(--pg-overlay-shadow)" }}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -74,7 +74,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                       await toast.onAction?.();
                       dismissToast(toast.id);
                     }}
-                    className="px-2 py-1 rounded-[4px] bg-[var(--pg-panel)] text-[var(--pg-primary)] hover:underline pg-label-sm cursor-pointer border border-[var(--pg-line)]"
+                    className="px-2 py-1 rounded-[var(--pg-radius-sm)] bg-[var(--pg-panel)] text-[var(--pg-primary)] hover:underline pg-label-sm cursor-pointer border border-[var(--pg-line)]"
                   >
                     {toast.actionLabel}
                   </button>
@@ -83,7 +83,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="p-1 rounded-[4px] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] cursor-pointer"
+                  className="p-1 rounded-[var(--pg-radius-sm)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] cursor-pointer"
                 >
                   <X size={14} strokeWidth={1.5} />
                 </button>

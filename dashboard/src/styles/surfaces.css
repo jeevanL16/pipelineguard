@@ -16,19 +16,18 @@
 .pg-hero::before {
   content: "";
   position: absolute;
-  inset: 0 0 20%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
     linear-gradient(var(--pg-grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--pg-grid-line) 1px, transparent 1px),
-    radial-gradient(ellipse at 80% 15%, var(--pg-glow-color), transparent 58%);
-  background-size: var(--pg-space-xl) var(--pg-space-xl), var(--pg-space-xl) var(--pg-space-xl), 100%;
-  mask-image: linear-gradient(#000, transparent);
+    linear-gradient(90deg, var(--pg-grid-line) 1px, transparent 1px);
+  background-size: var(--pg-space-xl) var(--pg-space-xl);
+  mask-image: radial-gradient(ellipse at 68% 44%, #000, transparent 72%);
 }
 
 .pg-hero-intro {
-  max-width: var(--pg-hero-copy-max);
+  max-width: var(--pg-prose-max);
 }
 
 .pg-hero-intro h1 {
@@ -63,7 +62,7 @@
 }
 
 .pg-hero-findings {
-  block-size: var(--pg-hero-findings-size);
+  block-size: 16rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -106,16 +105,19 @@
 
 .pg-kicker {
   margin: 0;
-  font-family: var(--pg-font-mono);
   font-size: var(--pg-type-caption);
+  font-weight: 650;
   letter-spacing: .12em;
   text-transform: uppercase;
 }
 
 .pg-panel {
-  background: linear-gradient(145deg, var(--pg-surface-sheen), transparent 70%), var(--pg-panel);
+  background: var(--pg-panel);
   border: 1px solid var(--pg-line);
   border-radius: var(--pg-radius-lg);
+}
+
+.pg-panel[data-tone="raised"] {
   box-shadow: var(--pg-panel-shadow);
 }
 
@@ -142,18 +144,37 @@
 }
 
 .pg-button {
-  transition: background-color var(--pg-motion-state-change), border-color var(--pg-motion-state-change),
-    transform var(--pg-motion-state-change), box-shadow var(--pg-motion-state-change);
+  transition: background-color var(--pg-motion-state-change), border-color var(--pg-motion-state-change);
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .pg-button:hover {
-    transform: translateY(-1px);
+.pg-button:active {
+  filter: brightness(.9);
+}
+
+.pg-control {
+  border-radius: var(--pg-radius-sm);
+  transition: border-color var(--pg-motion-state-change), background-color var(--pg-motion-state-change);
+}
+
+.pg-table-wrap {
+  overflow: auto;
+}
+
+.pg-table-wrap thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--pg-panel);
+}
+
+.pg-table-wrap tbody tr:hover {
+  background: var(--pg-raised);
+}
+
+@media (max-width: 640px) {
+  .pg-button, .pg-control, .pg-tabs [role="tab"] {
+    min-block-size: 44px;
   }
-}
-
-.pg-button[data-variant="primary"]:hover {
-  box-shadow: var(--pg-focus-glow);
 }
 
 .pg-skip-link {

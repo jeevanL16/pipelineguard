@@ -49,7 +49,7 @@ export function Badge({ severity, label, className = "" }: BadgeProps) {
   const meta = getSeverityMeta(severity);
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 pg-label-sm border select-none ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-[var(--pg-radius-sm)] px-2 py-0.5 pg-label-sm border select-none ${className}`}
       style={{
         backgroundColor: meta.tintVar,
         color: meta.fgVar,
