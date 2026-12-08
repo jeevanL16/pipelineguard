@@ -163,7 +163,7 @@ export function IsometricScene({ name, label, stages, stopAt = stages.length - 1
             const active = step === index;
             return (
               <g key={stage.id} role="button" tabIndex={0} aria-pressed={active}
-                aria-label={`${stage.title}, ${stage.legend ?? stage.caption}`}
+                aria-label={[stage.title, stage.caption, stage.detail].filter(Boolean).join(" ")}
                 data-label={stage.id} data-active={active}
                 onClick={() => select(index)} onKeyDown={(event) => {
                   if (event.key === " " || event.key === "Enter") {
@@ -174,8 +174,8 @@ export function IsometricScene({ name, label, stages, stopAt = stages.length - 1
                 <line x1={cx} y1={LABEL_TOP + LABEL_HEIGHT} x2={cx} y2={cy} />
                 <circle cx={cx} cy={cy} r={3} />
                 <rect data-scene-callout x={cx - LABEL_WIDTH / 2} y={LABEL_TOP} width={LABEL_WIDTH} height={LABEL_HEIGHT} rx={8} />
-                <text x={cx - LABEL_WIDTH / 2 + 10} y={37} className="pg-scene-label-title">{stage.title}</text>
-                <text x={cx - LABEL_WIDTH / 2 + 10} y={54}>{stage.caption}</text>
+                <text x={cx - LABEL_WIDTH / 2 + 10} y={37} className="pg-scene-label-title">{stage.title}{" "}</text>
+                <text x={cx - LABEL_WIDTH / 2 + 10} y={54}>{stage.caption}{" "}</text>
                 <text x={cx - LABEL_WIDTH / 2 + 10} y={69}>{stage.detail}</text>
               </g>
             );

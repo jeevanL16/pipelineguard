@@ -1,7 +1,7 @@
 import React, { useActionState, useRef, useState } from "react";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Field, Panel, useToast } from "../../ui";
+import { Badge, Button, ErrorPanel, Field, Panel, Skeleton, useToast } from "../../ui";
 import {
   ApiError,
   getBackendHealth,
@@ -232,7 +232,8 @@ export function SettingsPage() {
           />
         </div>
 
-        {signedIn ? (
+        {session.isError && <ErrorPanel message="The operator session could not be checked." onRetry={() => session.refetch()} />}
+        {session.isPending ? <Skeleton height="48px" /> : signedIn ? (
           <div>
             <Button
               variant="secondary"

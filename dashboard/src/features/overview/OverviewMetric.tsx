@@ -23,13 +23,15 @@ export function OverviewMetric({ label, dates, now }: {
   const points = recent.map((count, i) => `${4 + 14 * i},${19 - (16 * count) / high}`).join(" ");
   return <div className="pg-panel pg-kpi">
     <dt>{label}</dt>
-    <dd><CountUp value={dates.length} /></dd>
-    <svg viewBox="0 0 92 22" aria-hidden="true">
-      <line x1="4" y1="19" x2="88" y2="19" stroke="var(--pg-line)" />
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    </svg>
-    <p className="pg-label-sm pg-muted" title="Change in new records versus the previous seven days">
-      {delta > 0 ? "+" : ""}{delta} vs. prior week
-    </p>
+    <dd>
+      <span className="pg-kpi-value"><CountUp value={dates.length} /></span>
+      <svg viewBox="0 0 92 22" aria-hidden="true">
+        <line x1="4" y1="19" x2="88" y2="19" stroke="var(--pg-line)" />
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      </svg>
+      <p className="pg-label-sm pg-muted" title="Change in new records versus the previous seven days">
+        {delta > 0 ? "+" : ""}{delta} vs. prior week
+      </p>
+    </dd>
   </div>;
 }

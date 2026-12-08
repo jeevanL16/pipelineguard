@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { ThemeProvider } from "./theme";
 import { ToastProvider } from "../ui/Toast";
 import { LandingPage } from "../features/landing/LandingPage";
+import { RouteScroll } from "./RouteScroll";
 
 const DashboardRoutes = lazy(() => import("./DashboardRoutes")
   .then((module) => ({ default: module.DashboardRoutes })));
@@ -29,6 +30,7 @@ export function AppRouter() {
       <ToastProvider>
         <BrowserRouter>
           <RouteMetadata />
+          <RouteScroll />
           <Suspense fallback={<div className="pg-container py-6" role="status">Opening console?</div>}>
             <Routes>
               <Route path="/" element={<LandingPage />} />

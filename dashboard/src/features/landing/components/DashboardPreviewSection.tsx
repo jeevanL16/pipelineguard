@@ -99,7 +99,7 @@ export function DashboardPreviewSection() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setActiveId(null);
                   }}
-                  className="w-5 h-5 rounded-full border-2 border-[var(--pg-primary)] bg-[var(--pg-canvas)]/90 flex items-center justify-center cursor-pointer transition-transform duration-120 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pg-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--pg-canvas)]"
+                  className="w-7 h-7 rounded-full border-2 border-[var(--pg-primary)] bg-[var(--pg-canvas)]/90 flex items-center justify-center cursor-pointer hover:bg-[var(--pg-raised)]"
                 >
                   <span
                     aria-hidden="true"

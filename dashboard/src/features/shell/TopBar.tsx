@@ -121,7 +121,15 @@ export function TopBar({
             className={isFetching ? "motion-safe:animate-spin text-[var(--pg-primary)]" : ""}
           />
         </button>
-        <details className="pg-account-menu">
+        <details className="pg-account-menu"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}>
           <summary aria-label="Account menu" className="pg-toolbar-icon">
             <CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" />
           </summary>

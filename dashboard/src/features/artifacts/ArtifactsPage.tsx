@@ -5,10 +5,12 @@ import { z } from "zod";
 import {
   Badge,
   Button,
+  ErrorPanel,
   Field,
   IsoEmptyGate,
   Panel,
   Seal,
+  Skeleton,
   SeverityEdgeRow,
 } from "../../ui";
 import { getSeverityMeta } from "../../rules/severity";
@@ -291,6 +293,9 @@ export function ArtifactsPage() {
             })()
           )}
 
+          {eventsQuery.isError && <ErrorPanel message="Recorded artifact findings could not be loaded."
+            onRetry={() => eventsQuery.refetch()} />}
+          {eventsQuery.isLoading && <Skeleton height="48px" />}
           {artifactFindings.length > 0 && (
             <div className="pt-3 border-t border-[var(--pg-line)] space-y-2">
               <div className="pg-label-sm text-[var(--pg-text-muted)]">

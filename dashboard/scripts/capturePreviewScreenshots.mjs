@@ -157,7 +157,7 @@ async function run() {
         };
       });
 
-      const png2x = await page.screenshot({ type: "png", fullPage: true });
+      const png2x = await page.screenshot({ type: "png" });
       const webp2x = await pngBufferToWebp(page, png2x, 1);
       const webp1x = await pngBufferToWebp(page, png2x, 0.5);
 

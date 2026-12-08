@@ -7,6 +7,7 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { TablePager, useTablePage } from "../../../ui/TablePager";
 import {
   AgeBar,
   Badge,
@@ -272,13 +273,13 @@ export function FindingsTable({
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const rows = table.getRowModel().rows;
+  const { rows, ...pager } = useTablePage(table.getRowModel().rows);
 
   // j / k row navigation and Enter to open evidence drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (rows.length === 0) return;
 
@@ -288,7 +289,7 @@ export function FindingsTable({
       } else if (e.key === "k") {
         e.preventDefault();
         setFocusedIndex((prev) => Math.max(0, prev <= 0 ? 0 : prev - 1));
-      } else if (e.key === "Enter" && focusedIndex >= 0 && rows[focusedIndex]) {
+      } else if (e.key === "Enter" && tag !== "BUTTON" && tag !== "A" && focusedIndex >= 0 && rows[focusedIndex]) {
         e.preventDefault();
         onSelectFinding(rows[focusedIndex].original.event_id);
       }
@@ -313,7 +314,7 @@ export function FindingsTable({
   }
 
   return (
-    <div className="bg-[var(--pg-panel)] border border-[var(--pg-line)] rounded-[14px] overflow-hidden">
+    <div className="pg-panel overflow-hidden">
       {/* Toolbar: density switcher + keyboard hint */}
       <div className="px-4 py-2.5 border-b border-[var(--pg-line)] flex flex-wrap items-center justify-between gap-3">
         <div className="pg-body-sm text-[var(--pg-text-muted)] pg-tnum">
@@ -488,6 +489,10 @@ export function FindingsTable({
           </tbody>
         </table>
       </div>
+      {!loading && <TablePager {...pager} setPage={(page) => {
+        setFocusedIndex(-1);
+        pager.setPage(page);
+      }} />}
     </div>
   );
 }

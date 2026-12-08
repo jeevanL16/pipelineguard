@@ -118,7 +118,7 @@
 .pg-workflow-editor textarea:focus-visible { outline-offset: -2px; }
 .pg-severity-summary { display: grid; gap: var(--pg-space-sm); }
 .pg-severity-summary ul { display: flex; flex-wrap: wrap; gap: var(--pg-space-xs); list-style: none; }
-.pg-severity-bar { display: flex; gap: 3px; block-size: 4px; overflow: hidden; border-radius: var(--pg-radius-sm); }
+.pg-severity-bar { display: block; inline-size: 100%; block-size: 4px; overflow: hidden; border-radius: var(--pg-radius-sm); }
 .pg-playground-finding { display: grid; gap: 4px; inline-size: 100%; padding: var(--pg-space-sm); text-align: start; border-block-end: 1px solid var(--pg-line); }
 .pg-playground-finding:hover { background: var(--pg-raised); }
 

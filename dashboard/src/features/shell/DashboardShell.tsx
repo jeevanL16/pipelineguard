@@ -329,7 +329,7 @@ export function DashboardShell({
             style={{ backgroundColor: "var(--pg-scrim)" }}
           />
           <DialogPrimitive.Content
-            className="fixed top-0 left-0 bottom-0 z-50 w-[232px] bg-[var(--pg-panel)] border-r border-[var(--pg-line)] sm:hidden outline-none"
+            className="pg-console-drawer fixed top-0 left-0 bottom-0 z-50 w-[232px] bg-[var(--pg-panel)] border-r border-[var(--pg-line)] sm:hidden outline-none"
             style={{ boxShadow: "var(--pg-overlay-shadow)" }}
           >
             <DialogPrimitive.Title className="sr-only">Navigation menu</DialogPrimitive.Title>

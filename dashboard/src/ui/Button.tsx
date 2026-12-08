@@ -86,7 +86,7 @@ export function Chip({
     <button
       type="button"
       aria-pressed={selected}
-      className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-[var(--pg-radius-sm)] pg-label-sm border transition-colors duration-120 ease-out cursor-pointer select-none ${
+      className={`pg-filter-chip inline-flex items-center gap-1.5 h-7 px-2 rounded-[var(--pg-radius-sm)] pg-label-sm border transition-colors duration-120 ease-out cursor-pointer select-none ${
         selected
           ? "bg-[var(--pg-raised)] text-[var(--pg-text)] border-[var(--pg-line-strong)]"
           : "bg-[var(--pg-panel)] text-[var(--pg-text-muted)] border-[var(--pg-line)] hover:text-[var(--pg-text)] hover:border-[var(--pg-line-strong)]"

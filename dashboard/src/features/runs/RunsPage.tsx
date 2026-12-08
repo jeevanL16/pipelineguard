@@ -7,6 +7,7 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { TablePager, useTablePage } from "../../ui/TablePager";
 import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
 import { getSeverityMeta } from "../../rules/severity";
 import { ApiError, type ApiPipelineRun } from "../../services/api";
@@ -138,14 +139,14 @@ export function RunsPage() {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const rows = table.getRowModel().rows;
+  const { rows, ...pager } = useTablePage(table.getRowModel().rows);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         {!runsQuery.isLoading && (
           <span className="text-[13px] font-medium text-[var(--pg-text-muted)] pg-tnum">
-            {rows.length} runs
+            {pager.total} runs
           </span>
         )}
       </div>
@@ -281,6 +282,7 @@ export function RunsPage() {
               </tbody>
             </table>
           </div>
+          {!runsQuery.isLoading && <TablePager {...pager} />}
         </Panel>
       )}
     </div>

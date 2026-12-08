@@ -269,11 +269,12 @@ export function PlaygroundSection() {
             </div>
           ) : (<>
             <div className="pg-severity-summary">
-              <div className="pg-severity-bar" aria-hidden="true">
-                {counts.map(({ severity, count }) => (
-                  <span key={severity} style={{ flexGrow: count, backgroundColor: SEVERITY_META[severity].fgVar }} />
+              <svg className="pg-severity-bar" viewBox={`0 0 ${result.findings.length} 1`} preserveAspectRatio="none" aria-hidden="true">
+                {counts.map(({ severity, count }, index) => (
+                  <rect key={severity} x={counts.slice(0, index).reduce((total, item) => total + item.count, 0)}
+                    width={count} height={1} fill={SEVERITY_META[severity].fgVar} />
                 ))}
-              </div>
+              </svg>
               <ul aria-label="Findings by severity">
                 {counts.map(({ severity, count }) => <li key={severity}><Badge severity={severity} label={`${count} ${SEVERITY_META[severity].label}`} /></li>)}
               </ul>

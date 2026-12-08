@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from "react";
-import { NavLink } from "react-router-dom";
+import React from "react";
+import { NavLink, useSearchParams } from "react-router-dom";
 import { WORKFLOW_RULES } from "../../rules/registry";
 import type { RuleCategory, Severity } from "../../rules/schemas";
 import { getSeverityMeta } from "../../rules/severity";
-import { runViewTransition } from "../../motion/motion";
-import { Badge, Button, Chip, EmptyState, MonoChip, Panel } from "../../ui";
+import { Badge, Chip, EmptyState, MonoChip, Panel } from "../../ui";
+import { buttonClasses } from "../../ui/Button";
 
 const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 const CATEGORIES: readonly { key: RuleCategory; label: string }[] = [
@@ -17,33 +17,26 @@ const CATEGORIES: readonly { key: RuleCategory; label: string }[] = [
 ];
 
 export function WorkflowsPage() {
-  const [selectedSevs, setSelectedSevs] = useState<Severity[]>([]);
-  const [selectedCats, setSelectedCats] = useState<RuleCategory[]>([]);
+  const [filters, setFilters] = useSearchParams();
+  const selectedSevs = SEVERITIES.filter((value) => filters.getAll("severity").includes(value));
+  const selectedCats = CATEGORIES.map((category) => category.key).filter((value) => filters.getAll("category").includes(value));
 
-  const toggleSev = (sev: Severity) => {
-    runViewTransition(() => {
-      setSelectedSevs((p) => (p.includes(sev) ? p.filter((x) => x !== sev) : [...p, sev]));
-    });
-  };
-
-  const toggleCat = (cat: RuleCategory) => {
-    runViewTransition(() => {
-      setSelectedCats((p) => (p.includes(cat) ? p.filter((x) => x !== cat) : [...p, cat]));
-    });
+  const toggleFilter = (key: "severity" | "category", value: string) => {
+    const next = new URLSearchParams(filters);
+    if (next.getAll(key).includes(value)) next.delete(key, value);
+    else next.append(key, value);
+    setFilters(next);
   };
 
   const clearFilters = () => {
-    setSelectedSevs([]);
-    setSelectedCats([]);
+    setFilters({});
   };
 
-  const rules = useMemo(() => {
-    return WORKFLOW_RULES.filter((r) => r.category !== "system").filter((r) => {
+  const rules = WORKFLOW_RULES.filter((r) => r.category !== "system").filter((r) => {
       const sevOk = selectedSevs.length === 0 || selectedSevs.includes(r.severity);
       const catOk = selectedCats.length === 0 || selectedCats.includes(r.category);
       return sevOk && catOk;
-    });
-  }, [selectedSevs, selectedCats]);
+  });
 
   const hasFilters = selectedSevs.length > 0 || selectedCats.length > 0;
 
@@ -54,10 +47,8 @@ export function WorkflowsPage() {
           Deterministic AST and pattern inspection rules ({rules.length} active) from{" "}
           <span className="pg-code-sm text-[var(--pg-text)]">security/workflow/rules.py</span>.
         </p>
-        <NavLink to="/#playground" className="no-underline">
-          <Button variant="secondary" size="compact">
-            Test YAML in Playground
-          </Button>
+        <NavLink to="/#playground" className={buttonClasses("secondary", "compact")}>
+          Test YAML in Playground
         </NavLink>
       </div>
 
@@ -68,7 +59,7 @@ export function WorkflowsPage() {
             <Chip
               key={sev}
               selected={selectedSevs.includes(sev)}
-              onClick={() => toggleSev(sev)}
+              onClick={() => toggleFilter("severity", sev)}
             >
               {sev.charAt(0) + sev.slice(1).toLowerCase()}
             </Chip>
@@ -81,7 +72,7 @@ export function WorkflowsPage() {
             <Chip
               key={cat.key}
               selected={selectedCats.includes(cat.key)}
-              onClick={() => toggleCat(cat.key)}
+              onClick={() => toggleFilter("category", cat.key)}
             >
               {cat.label}
             </Chip>
