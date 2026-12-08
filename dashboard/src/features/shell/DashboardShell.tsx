@@ -376,7 +376,7 @@ export function DashboardShell({
               <Button onClick={(event) => onOpenConnect(event.currentTarget)}>Connect repository</Button>
             )}
           </header>
-          <div key={location.pathname} className="pg-surface-enter">
+          <div key={location.pathname} className="pg-route-enter">
             {session.isPending && !isSettings ? (
               <Panel><Skeleton width="65%" /></Panel>
             ) : needsSignIn ? (

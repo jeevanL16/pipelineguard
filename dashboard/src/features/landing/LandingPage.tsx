@@ -29,7 +29,7 @@ export function LandingPage() {
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) setSectionsLoaded(true);
-    }, { rootMargin: "160px" });
+    });
     observer.observe(target);
     return () => observer.disconnect();
   }, [sectionsLoaded]);
@@ -83,7 +83,8 @@ export function LandingPage() {
           </Suspense>
         </section>
         <div ref={lowerRef}>
-          {sectionsLoaded && <Suspense fallback={null}><LandingSections /></Suspense>}
+          {sectionsLoaded ? <Suspense fallback={<div className="pg-lower-loading" />}><LandingSections /></Suspense> :
+            <div className="pg-lower-loading" />}
         </div>
         <section className="pg-container pg-section" aria-labelledby="connect-title">
           <div className="pg-panel pg-connect-cta">

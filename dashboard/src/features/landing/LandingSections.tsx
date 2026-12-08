@@ -15,6 +15,19 @@ export function LandingSections() {
     document.getElementById(hash === "#architecture-flat" ? "architecture" : hash.slice(1))?.scrollIntoView();
   }, [hash]);
 
+  useEffect(() => {
+    if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.setAttribute("data-revealed", "true");
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: .22 });
+    for (const node of document.querySelectorAll(".pg-landing-band > section")) observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return <>
     <div className="pg-landing-band"><PlaygroundSection /></div>
     <div className="pg-landing-band"><IncidentTabsSection /></div>

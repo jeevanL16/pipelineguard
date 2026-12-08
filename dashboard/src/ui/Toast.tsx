@@ -1,7 +1,5 @@
 import React, { createContext, useCallback, useContext, useState } from "react";
-import { AnimatePresence, m } from "motion/react";
 import { X } from "lucide-react";
-import { MOTION } from "../motion/motion";
 import { SeverityShapeIcon } from "./Badge";
 
 export interface ToastItem {
@@ -46,15 +44,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-relevant="additions text"
         className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-[380px] w-[calc(100vw-40px)] pointer-events-none"
       >
-        <AnimatePresence initial={false}>
           {toasts.map((toast) => (
-            <m.div
+            <div
               key={toast.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 4 }}
-              transition={MOTION.surfaceEnter}
-              className="pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--pg-radius-sm)] bg-[var(--pg-raised)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] px-3 py-2.5 pg-body-sm"
+              className="pg-surface-enter pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--pg-radius-sm)] bg-[var(--pg-raised)] text-[var(--pg-text)] border border-[var(--pg-line-strong)] px-3 py-2.5 pg-body-sm"
               style={{ boxShadow: "var(--pg-overlay-shadow)" }}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -64,7 +57,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 {toast.tone === "critical" && (
                   <SeverityShapeIcon shape="diamond" className="text-[var(--pg-critical)]" />
                 )}
-                <span className="truncate">{toast.message}</span>
+                <span className="break-words">{toast.message}</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {toast.actionLabel && toast.onAction && (
@@ -88,9 +81,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   <X size={14} strokeWidth={1.5} />
                 </button>
               </div>
-            </m.div>
+            </div>
           ))}
-        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

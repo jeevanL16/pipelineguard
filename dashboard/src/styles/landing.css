@@ -14,6 +14,7 @@
 .pg-landing-band, .pg-site-footer {
   border-block-start: 1px solid var(--pg-line);
 }
+.pg-lower-loading { min-block-size: 65vh; }
 
 .pg-site-nav .pg-container { min-block-size: 64px; }
 
@@ -207,4 +208,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pg-accordion-answer, .pg-accordion h3 svg { transition: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pg-landing-band [data-revealed="true"] > :first-child {
+    animation: pg-surface-enter var(--pg-motion-surface-enter) both;
+  }
+  .pg-landing-band [data-revealed="true"] > :nth-child(2) {
+    animation: pg-surface-enter var(--pg-motion-surface-enter) 48ms both;
+  }
+  .pg-landing-band [data-revealed="true"] > :focus-within { animation: none; }
 }

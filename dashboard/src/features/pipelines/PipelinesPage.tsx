@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import { NavLink, useOutletContext } from "react-router-dom";
-import { m } from "motion/react";
 import { GitBranch, GitFork, Globe } from "lucide-react";
 import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
@@ -11,7 +10,6 @@ import { useFindingsQuery } from "../findings/queries";
 import { formatIsoDate, groupPipelineRiskSummaries } from "../findings/utils";
 import { usePipelinesQuery } from "./queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
-import { MOTION } from "../../motion/motion";
 import { RECENT_CONNECTED_KEY } from "./components/ConnectRepositoryDialog";
 
 const FIRST_SCAN_STEPS = [
@@ -93,7 +91,7 @@ export function PipelinesPage() {
             const repoText = pipe?.repository || "Local repository";
 
             return (
-              <m.div key={summary.pipelineId} layout transition={MOTION.surfaceEnter}>
+              <div key={summary.pipelineId}>
                 <Panel padding="none" className="h-full overflow-hidden flex">
                   {/* 3px severity / pass edge */}
                   <div
@@ -197,7 +195,7 @@ export function PipelinesPage() {
                     </div>
                   </div>
                 </Panel>
-              </m.div>
+              </div>
             );
           })}
         </div>

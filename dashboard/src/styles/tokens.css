@@ -83,7 +83,6 @@
   --pg-motion-diff-swap: 200ms ease-in-out;
   --pg-motion-seal-stamp: 240ms cubic-bezier(0.2, 0, 0, 1);
   --pg-motion-view-change: 200ms ease-in-out;
-  --pg-radar-period: 32s;
   --pg-neutral-50: #f7f9fc;
   --pg-neutral-100: #eef2f7;
   --pg-neutral-200: #dce4ee;
@@ -429,54 +428,6 @@ kbd,
 
 .pg-row-flash {
   animation: pg-row-flash var(--pg-motion-row-flash);
-}
-
-/* How it works CSS view() scroll-driven packet + gate line */
-.pg-gate-line {
-  transform-origin: left top;
-  transform: scaleX(1);
-}
-
-@media (max-width: 767px) {
-  .pg-gate-line {
-    transform: scaleY(1);
-  }
-}
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
-    .pg-gate-line {
-      transform: scaleX(0);
-      animation: pg-gate-draw-x linear both;
-      animation-timeline: view();
-      animation-range: entry 20% cover 55%;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) and (max-width: 767px) {
-    .pg-gate-line {
-      transform: scaleY(0);
-      animation: pg-gate-draw-y linear both;
-      animation-timeline: view();
-      animation-range: entry 15% cover 55%;
-    }
-  }
-}
-
-@keyframes pg-gate-draw-x {
-  to {
-    transform: scaleX(1);
-  }
-}
-@keyframes pg-gate-draw-y {
-  to {
-    transform: scaleY(1);
-  }
-}
-
-/* When 3D section-progress drives the gate line cleanly, disable view() CSS animation to avoid double-driving */
-[data-scene3d="on"] .pg-gate-line {
-  animation: none !important;
-  transform: scaleX(var(--gate-progress, 0));
 }
 
 @media (prefers-reduced-motion: reduce) {
