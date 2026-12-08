@@ -1,15 +1,14 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { WORKFLOW_RULES } from "../../../rules/registry";
 import type { Severity } from "../../../rules/schemas";
 import { runViewTransition } from "../../../motion/motion";
 import { Badge, Chip, Panel } from "../../../ui";
+import { TablePager, useTablePage } from "../../../ui/TablePager";
 
 const FILTER_SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 
 export function RulesCatalogSection() {
   const [selectedSevs, setSelectedSevs] = useState<Severity[]>([]);
-  const [hoveredRuleId, setHoveredRuleId] = useState<string | null>(null);
-  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   const toggleSeverity = (sev: Severity) => {
     runViewTransition(() => {
@@ -28,6 +27,7 @@ export function RulesCatalogSection() {
     if (selectedSevs.length === 0) return allActiveRules;
     return allActiveRules.filter((r) => selectedSevs.includes(r.severity));
   }, [allActiveRules, selectedSevs]);
+  const { rows, ...pager } = useTablePage(catalogRules, 6);
 
   return (
     <section id="rules" className="pg-container space-y-6 scroll-mt-20">
@@ -55,7 +55,7 @@ export function RulesCatalogSection() {
       </div>
 
       <Panel padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto max-h-[460px]">
+        <div className="pg-table-wrap" role="region" aria-label="Workflow rule catalog" tabIndex={0}>
           <table className="w-full border-collapse text-left">
             <thead className="sticky top-0 z-10 bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
               <tr>
@@ -67,22 +67,10 @@ export function RulesCatalogSection() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--pg-line)]">
-              {catalogRules.map((rule) => {
-                const highlighted = hoveredRuleId === rule.id;
-                return (
+              {rows.map((rule) => (
                   <tr
                     key={rule.id}
-                    ref={(el) => {
-                      rowRefs.current[rule.id] = el;
-                    }}
-                    tabIndex={-1}
                     data-rule-id={rule.id}
-                    data-highlighted={highlighted ? "true" : "false"}
-                    onMouseEnter={() => setHoveredRuleId(rule.id)}
-                    onMouseLeave={() => setHoveredRuleId(null)}
-                    className={`transition-colors outline-none ${
-                      highlighted ? "bg-[var(--pg-raised)]" : "hover:bg-[var(--pg-raised)]"
-                    }`}
                   >
                     <td className="py-2.5 px-4 pg-code-sm text-[var(--pg-text)] whitespace-nowrap align-top">
                       <div>{rule.id}</div>
@@ -101,11 +89,11 @@ export function RulesCatalogSection() {
                       {rule.fixSummary}
                     </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
+        <TablePager {...pager} />
       </Panel>
     </section>
   );

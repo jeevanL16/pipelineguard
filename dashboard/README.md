@@ -37,6 +37,10 @@ python -m pytest -q backend/tests --no-cov -o "pythonpath=backend ."
 python -m pytest -q security/workflow/tests security/secrets/tests security/artifacts/tests --no-cov
 ```
 
-The design tokens are in `src/styles/tokens.css` and shared surfaces are in `src/styles/surfaces.css`. The isometric scenes use inline SVG and provide flat views for reading the same content. Set `--pg-radar-period` in the token file to change the 32-second sweep. The sweep pauses outside the viewport and in hidden tabs. Reduced-motion users see the static view.
+The design tokens are in `src/styles/tokens.css`. Shared surfaces live in `src/styles/surfaces.css` and landing layouts in `src/styles/landing.css`. Inter and JetBrains Mono are self-hosted.
+
+The isometric scenes share one inline SVG projection and a numbered mobile legend. Use `packetTravelMs` in `src/motion/motion.ts` to adjust the 1.8-second travel per stage. Playback pauses when the diagram is out of view, hovered, focused, or in a hidden tab. Manual stage controls work with reduced motion.
+
+After building, run `npm run audit:visual` from `dashboard/` to start a local API against a temporary database. The script captures all 11 routes at 360, 768, 1280, and 1920 px in both themes, and writes screenshots and the axe-core report to `audit/after/`. Use `npm run audit:visual -- --components-only` to run only the interaction tests. Set `PG_VISUAL_PYTHON` or `PG_CHROME_PATH` if the required runtime is installed at a nonstandard path.
 
 See the [repository README](../README.md#production-configuration) for HTTPS hosting and operator setup.

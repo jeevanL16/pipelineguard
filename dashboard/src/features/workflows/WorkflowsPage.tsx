@@ -5,6 +5,7 @@ import type { RuleCategory, Severity } from "../../rules/schemas";
 import { getSeverityMeta } from "../../rules/severity";
 import { Badge, Chip, EmptyState, MonoChip, Panel } from "../../ui";
 import { buttonClasses } from "../../ui/Button";
+import { TablePager, useTablePage } from "../../ui/TablePager";
 
 const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 const CATEGORIES: readonly { key: RuleCategory; label: string }[] = [
@@ -39,6 +40,7 @@ export function WorkflowsPage() {
   });
 
   const hasFilters = selectedSevs.length > 0 || selectedCats.length > 0;
+  const { rows: visibleRules, ...pager } = useTablePage(rules);
 
   return (
     <div className="space-y-6">
@@ -91,7 +93,7 @@ export function WorkflowsPage() {
         <Panel padding="none" className="overflow-hidden">
           {/* Mobile & narrow cards (< 768px) */}
           <ul className="md:hidden m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
-            {rules.map((r) => {
+            {visibleRules.map((r) => {
               const meta = getSeverityMeta(r.severity);
               return (
                 <li key={r.id} className="p-4 flex items-start gap-3">
@@ -126,7 +128,7 @@ export function WorkflowsPage() {
           </ul>
 
           {/* Desktop sticky table (>= 768px) with 3px severity edges and >= 12px mono floor */}
-          <div className="hidden md:block overflow-x-auto">
+          <div className="hidden md:block pg-table-wrap" role="region" aria-label="Workflow rules table" tabIndex={0}>
             <table className="w-full border-collapse text-left">
               <thead className="bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
                 <tr>
@@ -138,7 +140,7 @@ export function WorkflowsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--pg-line)]">
-                {rules.map((r) => {
+                {visibleRules.map((r) => {
                   const meta = getSeverityMeta(r.severity);
                   return (
                     <tr key={r.id} className="hover:bg-[var(--pg-raised)]/50 transition-colors">
@@ -180,6 +182,7 @@ export function WorkflowsPage() {
               </tbody>
             </table>
           </div>
+          <TablePager {...pager} />
         </Panel>
       )}
     </div>

@@ -17,6 +17,7 @@ export function FeaturedFindingCard({
   finding,
   focused = false,
   resolving = false,
+  heading: Heading = "h3",
   hintText = "J and K move, Enter opens",
   onOpenEvidence,
   onMarkResolved,
@@ -25,6 +26,7 @@ export function FeaturedFindingCard({
   finding: ApiSecurityEvent;
   focused?: boolean;
   resolving?: boolean;
+  heading?: "h2" | "h3";
   hintText?: string | null;
   onOpenEvidence: (eventId: string) => void;
   onMarkResolved?: (finding: ApiSecurityEvent) => void;
@@ -62,9 +64,9 @@ export function FeaturedFindingCard({
           </span>
         </div>
 
-        <h3 className="text-[17px] sm:text-[18px] leading-[1.35] font-semibold text-[var(--pg-text)] m-0">
+        <Heading className="text-[17px] sm:text-[18px] leading-[1.35] font-semibold text-[var(--pg-text)] m-0">
           {split.headline}
-        </h3>
+        </Heading>
 
         <div>
           <MonoChip>{finding.pipeline_id || "global"}</MonoChip>

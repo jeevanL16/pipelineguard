@@ -305,6 +305,7 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen flex bg-[var(--pg-canvas)] text-[var(--pg-text)]">
+      <a className="pg-skip-link" href="#dashboard-content">Skip to content</a>
       {/* Tablet compact 56px icon rail (640px–1023px) & desktop collapsible sidebar (>= 1024px) */}
       <aside
         className="hidden sm:block lg:hidden shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)]"
@@ -353,7 +354,6 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="pg-console flex-1 flex flex-col min-w-0">
-        <a className="pg-skip-link" href="#dashboard-content">Skip to content</a>
         <TopBar
           pageTitle={activeConfig.label}
           onOpenMobileNav={() => setMobileOpen(true)}

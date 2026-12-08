@@ -170,6 +170,7 @@ export function FindingsPage() {
 
       {!eventsQuery.isLoading && topOpenFinding && (
         <FeaturedFindingCard
+          heading="h2"
           finding={topOpenFinding}
           resolving={resolvingId === topOpenFinding.event_id}
           onOpenEvidence={openDrawer}

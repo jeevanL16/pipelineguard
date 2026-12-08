@@ -43,6 +43,7 @@ dist/
 # Frontend dependencies and generated builds
 node_modules/
 dashboard/dist/
+/audit/
 
 # Temporary and backup files
 *.bak

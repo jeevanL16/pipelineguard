@@ -109,8 +109,8 @@ export function CodePanel({
         </div>
       )}
 
-      <div className="overflow-x-auto py-3 px-1">
-        <div role="region" aria-label={title || "Workflow YAML"} className="min-w-max pg-code-md">
+      <div className="overflow-x-auto py-3 px-1" role="region" aria-label={title || "Workflow YAML"} tabIndex={0}>
+        <div className="min-w-max pg-code-md">
           {lines.map((lineText, idx) => {
             const lineNum = idx + 1;
             const ann = lineAnnotations[lineNum];

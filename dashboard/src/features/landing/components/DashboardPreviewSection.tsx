@@ -72,7 +72,9 @@ export function DashboardPreviewSection() {
           <img
             src={`/images/preview/overview-${themeSuffix}-1x.webp`}
             srcSet={`/images/preview/overview-${themeSuffix}-1x.webp 1x, /images/preview/overview-${themeSuffix}-2x.webp 2x`}
-            alt={`PipelineGuard ${themeSuffix} theme operational console overview showing ranked queue, severity posture, risk chart, and audit navigation`}
+            alt={`PipelineGuard ${themeSuffix} console showing pipeline metrics, ranked findings, and audit navigation`}
+            width={1200}
+            height={760}
             loading="lazy"
             className="block w-full h-auto"
           />
@@ -139,7 +141,8 @@ export function DashboardPreviewSection() {
                   key={spot.id}
                   type="button"
                   onClick={() => setActiveId(spot.id)}
-                  className={`h-8 px-2.5 rounded-[8px] pg-label-sm border cursor-pointer ${
+                  aria-pressed={selected}
+                  className={`min-h-11 px-2.5 rounded-[var(--pg-radius-sm)] pg-label-sm border cursor-pointer ${
                     selected
                       ? "border-[var(--pg-primary)] bg-[var(--pg-raised)] text-[var(--pg-primary)]"
                       : "border-[var(--pg-line)] bg-[var(--pg-panel)] text-[var(--pg-text-muted)]"

@@ -53,7 +53,7 @@ flowchart LR
 
 ## Gatehouse (v2) Frontend
 
-Gatehouse uses a dark navy canvas with cyan accents, a light theme, and Instrument Sans and JetBrains Mono. Findings use severity shapes, text labels, and color. Shared tokens and surfaces live in [the dashboard styles](dashboard/src/styles/).
+Gatehouse uses dark navy and light themes, a cyan accent, and self-hosted Inter and JetBrains Mono. Findings use severity shapes, text labels, and color. Shared tokens and surfaces live in [the dashboard styles](dashboard/src/styles/).
 
 | Surface | Route | Highlights |
 |---|---|---|
@@ -239,6 +239,7 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 | Frontend lint, typecheck, tests, and build from `dashboard/` | `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build` |
 | Production dependency audits | `pip-audit -r backend/requirements.txt -r security/workflow/requirements.txt` and `npm --prefix dashboard audit` |
 | Preview image generation after building, from `dashboard/` | `node scripts/capturePreviewScreenshots.mjs` |
+| Browser interactions, screenshot matrix, and axe-core from `dashboard/` | `npm run audit:visual` |
 
 The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 
