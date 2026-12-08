@@ -58,3 +58,11 @@ dashboard/dist/
 *~
 .DS_Store
 Thumbs.db
+
+# Academic reports, presentations, and reference Word templates (keep local only)
+PipelineGuard_Midterm_Report_2026_27/
+PipelineGuard_Midterm_Individual_Report/
+Project_Report_Output/
+docs/Midterm project review_format_MCAMSc_24.docx
+security/workflow/Predective Healthcare Analytics of Early Disease Detection Midterm Report.docx
+~$*

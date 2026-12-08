@@ -11,8 +11,10 @@ from app.routes.pipeline_runs import router as pipeline_runs_router
 from app.routes.security_events import router as security_events_router
 from app.routes.audit_logs import router as audit_logs_router
 from app.routes.auth_routes import router as auth_router
+from app.services.notifications import register_notification_hooks
 
 Base.metadata.create_all(bind=engine)
+register_notification_hooks()
 
 app = FastAPI(
     title="PipelineGuard API",
