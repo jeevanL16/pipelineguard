@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.database import engine
 from app.http_security import SecurityMiddleware
 from app.integrations import ensure_g1_schema_preflight, mount_access_control
+from app.observability import configure_structured_logging, register_observability
 from app.routes.audit_logs import router as audit_logs_router
 from app.routes.auth_routes import router as auth_router
 from app.routes.github_proxy import router as github_proxy_router
@@ -82,6 +83,7 @@ def mount_dashboard(app: FastAPI) -> None:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_structured_logging(settings.json_logging_enabled)
     app = FastAPI(
         title="PipelineGuard API",
         debug=False,
@@ -103,6 +105,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityMiddleware, settings=settings)
     if settings.access_enabled:
         mount_access_control(app, settings)
+    register_observability(app, settings)
     app.add_exception_handler(RequestValidationError, invalid_request)
     app.include_router(pipelines_router)
     app.include_router(pipeline_runs_router)

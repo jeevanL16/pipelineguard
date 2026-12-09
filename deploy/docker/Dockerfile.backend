@@ -1,0 +1,35 @@
+# Multi-stage, hardened non-root container for PipelineGuard Backend + Security Core
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS builder
+
+WORKDIR /build
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY backend/requirements.txt /build/backend/requirements.txt
+COPY security/workflow/requirements.txt /build/security/workflow/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip==26.0.1 && \
+    pip install --no-cache-dir -r /build/backend/requirements.txt -r /build/security/workflow/requirements.txt
+
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS runtime
+
+RUN groupadd --gid 10001 appgroup && \
+    useradd --uid 10001 --gid appgroup --home-dir /app --shell /usr/sbin/nologin appuser
+
+WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+COPY --chown=10001:10001 backend/ /app/backend/
+COPY --chown=10001:10001 security/ /app/security/
+COPY --chown=10001:10001 pyproject.toml /app/pyproject.toml
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH="/app/backend:/app"
+
+USER 10001:10001
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "/app/backend"]

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pipelineguard-config
+  namespace: pipelineguard
+data:
+  PIPELINEGUARD_ENV: "production"
+  PIPELINEGUARD_SERVE_DASHBOARD: "false"
+  PIPELINEGUARD_ALLOWED_HOSTS: "pipelineguard-backend.pipelineguard.svc.cluster.local,localhost,127.0.0.1"
+  PIPELINEGUARD_ALLOWED_ORIGINS: "https://pipelineguard.example.internal"
+  PIPELINEGUARD_GITHUB_API_BASE_URL: "https://api.github.com"
+  PIPELINEGUARD_GITHUB_ALLOWED_HOSTS: "api.github.com"
+  PIPELINEGUARD_METRICS_ENABLED: "false"
+  PIPELINEGUARD_JSON_LOGGING: "true"
+  PIPELINEGUARD_ACCESS_ENABLED: "false"
+  PIPELINEGUARD_INGEST_SCAN_ENABLED: "false"

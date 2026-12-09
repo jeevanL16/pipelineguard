@@ -69,6 +69,11 @@ class Settings:
         self.github_proxy_rate_limit_per_min = int(
             os.getenv("PIPELINEGUARD_GITHUB_PROXY_RATE_LIMIT", "30")
         )
+        self.metrics_enabled = os.getenv("PIPELINEGUARD_METRICS_ENABLED", "false").lower() == "true"
+        self.metrics_token = os.getenv("PIPELINEGUARD_METRICS_TOKEN", "")
+        self.json_logging_enabled = (
+            os.getenv("PIPELINEGUARD_JSON_LOGGING", "false").lower() == "true"
+        )
 
     def validate(self) -> None:
         if not 1 <= self.jwt_expiry_minutes <= 1440:

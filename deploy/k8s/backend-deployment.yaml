@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pipelineguard-backend
+  namespace: pipelineguard
+  labels:
+    app: pipelineguard-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pipelineguard-backend
+  template:
+    metadata:
+      labels:
+        app: pipelineguard-backend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/jeevanl16/pipelineguard-backend:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: pipelineguard-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: pipelineguard-secrets
+                  key: database-url
+            - name: PIPELINEGUARD_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: pipelineguard-secrets
+                  key: jwt-secret
+            - name: PIPELINEGUARD_DASHBOARD_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pipelineguard-secrets
+                  key: dashboard-username
+            - name: PIPELINEGUARD_DASHBOARD_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: pipelineguard-secrets
+                  key: dashboard-password-hash
+            - name: PIPELINEGUARD_SCANNER_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: pipelineguard-secrets
+                  key: scanner-api-token
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

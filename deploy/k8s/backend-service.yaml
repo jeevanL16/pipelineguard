@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: pipelineguard-backend
+  namespace: pipelineguard
+spec:
+  type: ClusterIP
+  selector:
+    app: pipelineguard-backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
