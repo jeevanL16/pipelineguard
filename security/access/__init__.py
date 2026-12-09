@@ -9,6 +9,7 @@ from security.access.config import (
     load_access_policy_file,
     validate_access_policy,
 )
+from security.access.jit import JitGrantError, JitGrantRecord, JitGrantService
 from security.access.middleware import AccessControlMiddleware, depends_access, require_access
 from security.access.models import (
     AccessDecision,
@@ -27,6 +28,9 @@ __all__ = [
     "AccessPolicyConfig",
     "AccessPrincipal",
     "JitConfig",
+    "JitGrantError",
+    "JitGrantRecord",
+    "JitGrantService",
     "MfaConfig",
     "OperationPolicy",
     "Role",
