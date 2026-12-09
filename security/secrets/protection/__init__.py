@@ -31,6 +31,12 @@ from security.secrets.protection.redact import (
     redact_secret_text,
     salted_fingerprint,
 )
+from security.secrets.protection.rotation import (
+    RotationOrchestrator,
+    RotationOutcome,
+    RotationRequest,
+    RotationResult,
+)
 
 __all__ = [
     "AwsSecretsBackendConfig",
@@ -40,7 +46,11 @@ __all__ = [
     "BackendOperationResult",
     "LogEnvScanner",
     "LogScannerConfig",
+    "RotationOrchestrator",
+    "RotationOutcome",
     "RotationPolicyConfig",
+    "RotationRequest",
+    "RotationResult",
     "SecretFindingRecord",
     "SecretMetadata",
     "SecretRedactingFilter",
