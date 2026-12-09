@@ -1,0 +1,70 @@
+# PipelineGuard Artifact Integrity Policy (Example Configuration)
+# All signing, provenance verification, and registry enforcement features are OFF by default.
+
+enabled: false
+
+cosign:
+  enabled: false
+  binary_path: "cosign"
+  mode: "keyless" # "keyless" or "keyed"
+  key_ref: ""
+  oidc_issuer: "https://token.actions.githubusercontent.com"
+  expected_identity: ""
+  rekor_url: "https://rekor.sigstore.dev"
+  timeout_seconds: 30.0
+
+ed25519:
+  enabled: false
+  private_key_path: ""
+  public_key_path: ""
+  private_key_env_var: ""
+  public_key_env_var: ""
+  enforce_posix_permissions: true
+
+provenance:
+  enabled: false
+  allowed_builders:
+    - "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml"
+  allowed_source_repos:
+    - "https://github.com/jeevanL16/pipelineguard"
+  allowed_refs:
+    - "refs/heads/main"
+  min_digest_algorithm: "sha256"
+  require_commit_sha: true
+  required_slsa_level: 2
+
+registries:
+  artifactory:
+    enabled: false
+    provider: "artifactory"
+    base_url: "https://artifactory.example.internal/artifactory"
+    repository_name: "pipelineguard-releases"
+    token_env_var: "ARTIFACTORY_TOKEN"
+    timeout_seconds: 30.0
+    max_artifact_bytes: 104857600
+    tls_verify: true
+    enforce_immutability: true
+    allow_insecure_http: false
+  nexus:
+    enabled: false
+    provider: "nexus"
+    base_url: "https://nexus.example.internal"
+    repository_name: "releases-raw"
+    token_env_var: "NEXUS_TOKEN"
+    timeout_seconds: 30.0
+    max_artifact_bytes: 104857600
+    tls_verify: true
+    enforce_immutability: true
+    allow_insecure_http: false
+  codeartifact:
+    enabled: false
+    provider: "codeartifact"
+    base_url: "https://codeartifact.us-east-1.amazonaws.com"
+    repository_name: "pipelineguard-generic"
+    domain_name: "pipelineguard"
+    token_env_var: "CODEARTIFACT_AUTH_TOKEN"
+    timeout_seconds: 30.0
+    max_artifact_bytes: 104857600
+    tls_verify: true
+    enforce_immutability: true
+    allow_insecure_http: false
