@@ -10,6 +10,7 @@ from security.access.config import (
     validate_access_policy,
 )
 from security.access.jit import JitGrantError, JitGrantRecord, JitGrantService
+from security.access.mfa import MfaEnrollmentResult, MfaError, MfaService
 from security.access.middleware import AccessControlMiddleware, depends_access, require_access
 from security.access.models import (
     AccessDecision,
@@ -32,6 +33,9 @@ __all__ = [
     "JitGrantRecord",
     "JitGrantService",
     "MfaConfig",
+    "MfaEnrollmentResult",
+    "MfaError",
+    "MfaService",
     "OperationPolicy",
     "Role",
     "TokenRoleBinding",
