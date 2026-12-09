@@ -23,6 +23,12 @@ from security.artifacts.integrity.models import (
     Signer,
 )
 from security.artifacts.integrity.provenance import verify_provenance
+from security.artifacts.integrity.registries import (
+    ArtifactoryAdapter,
+    CodeArtifactAdapter,
+    NexusAdapter,
+    validate_artifact_coordinates,
+)
 from security.artifacts.integrity.signing import CosignSigner, LocalEd25519Signer
 
 __all__ = [
@@ -30,10 +36,13 @@ __all__ = [
     "ArtifactIntegrityConfig",
     "ArtifactIntegrityConfigError",
     "ArtifactRegistry",
+    "ArtifactoryAdapter",
+    "CodeArtifactAdapter",
     "CosignConfig",
     "CosignSigner",
     "Ed25519Config",
     "LocalEd25519Signer",
+    "NexusAdapter",
     "ProvenancePolicyConfig",
     "ProvenanceResult",
     "RegistryConfig",
@@ -43,6 +52,7 @@ __all__ = [
     "compute_artifact_digest",
     "compute_artifact_sha256",
     "load_integrity_config_file",
+    "validate_artifact_coordinates",
     "validate_integrity_config",
     "verify_provenance",
 ]
