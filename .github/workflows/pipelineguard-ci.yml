@@ -213,3 +213,148 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+  extended-security-checks:
+    name: Extended Security Modules (Lint, Typecheck, Bandit & Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install extended security and backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r security/workflow/requirements.txt -r security/workflow/requirements-dev.txt -r backend/requirements.txt pyotp==2.9.0
+
+      - name: Zero-byte file guard and Ruff linter
+        run: |
+          python scripts/check_zero_byte_files.py
+          ruff check scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py security/integration/tests backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py
+
+      - name: Mypy strict type checking
+        run: |
+          python -m mypy --strict security/ci security/access security/response security/secrets/protection security/artifacts/integrity
+          python -m mypy --strict --follow-imports=silent scripts/check_zero_byte_files.py security/integration/__init__.py security/integration/g0_hooks.py security/integration/tests security/workflow/api.py security/workflow/__main__.py security/artifacts/artifact_cli.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py
+
+      - name: Bandit security scan
+        run: |
+          bandit -r scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py -x security/ci/tests,security/access/tests,security/response/tests,security/secrets/protection/tests,security/artifacts/integrity/tests,security/integration/tests
+
+      - name: Run extended security test suites
+        run: |
+          python -m pytest -rs -v -o "addopts=" -o "pythonpath=. backend" security/response/tests security/access/tests security/artifacts/integrity/tests security/secrets/protection/tests security/ci/tests security/integration/tests
+
+  postgres-integration:
+    name: PostgreSQL Backend & Migration Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+        env:
+          POSTGRES_DB: pipelineguard_test
+          POSTGRES_USER: pguser
+          POSTGRES_PASSWORD: ci_ephemeral_pg_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U pguser -d pipelineguard_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r security/workflow/requirements.txt pyotp==2.9.0 pytest==9.1.1
+
+      - name: Run backend and PostgreSQL migration suite
+        env:
+          PIPELINEGUARD_TEST_POSTGRES_URL: postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_test
+        run: |
+          python -m pytest backend/tests -rs -v -o "addopts=" -o "pythonpath=backend ."
+
+  containers-and-k8s:
+    name: Container Lint, Compose, Kubeconform & Smoke Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install hadolint and kubeconform
+        env:
+          HADOLINT_VERSION: "v2.12.0"
+          HADOLINT_SHA256: "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010"
+          KUBECONFORM_VERSION: "v0.6.7"
+          KUBECONFORM_SHA256: "95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73"
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/hadolint/hadolint/releases/download/${HADOLINT_VERSION}/hadolint-Linux-x86_64" -o /tmp/hadolint
+          echo "${HADOLINT_SHA256}  /tmp/hadolint" | sha256sum -c -
+          install -m 0755 /tmp/hadolint "$HOME/.local/bin/hadolint"
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" -o /tmp/kubeconform.tar.gz
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/kubeconform.tar.gz -C "$HOME/.local/bin" kubeconform
+          rm -f /tmp/hadolint /tmp/kubeconform.tar.gz
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Lint Dockerfiles with hadolint
+        run: |
+          hadolint deploy/docker/Dockerfile.backend
+          hadolint deploy/docker/Dockerfile.dashboard
+
+      - name: Validate Kubernetes manifests with kubeconform
+        run: kubeconform -strict -summary deploy/k8s
+
+      - name: Validate Docker Compose config
+        env:
+          POSTGRES_PASSWORD: ci_dummy_pg_password
+          PIPELINEGUARD_JWT_SECRET: ci_dummy_jwt_secret_minimum_32_bytes_len
+          PIPELINEGUARD_DASHBOARD_PASSWORD_HASH: "$argon2id$v=19$m=65536,t=3,p=4$dummy"
+          PIPELINEGUARD_SCANNER_API_TOKEN: ci_dummy_scanner_token_32_bytes_len
+          GF_SECURITY_ADMIN_PASSWORD: ci_dummy_grafana_password
+        run: docker compose -f deploy/docker/docker-compose.yml config --quiet
+
+      - name: Build images and run container health smoke tests
+        run: |
+          docker build -f deploy/docker/Dockerfile.backend -t pipelineguard-backend:ci .
+          docker build -f deploy/docker/Dockerfile.dashboard -t pipelineguard-dashboard:ci .
+          docker run -d --name pg-backend-smoke -p 127.0.0.1:18000:8000 -e PIPELINEGUARD_ENV=development -e PIPELINEGUARD_ALLOWED_HOSTS=localhost,127.0.0.1 pipelineguard-backend:ci
+          docker run -d --name pg-dashboard-smoke -p 127.0.0.1:18080:8080 pipelineguard-dashboard:ci
+          trap 'docker rm -f pg-backend-smoke pg-dashboard-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:18000/api/health && curl -fsS http://localhost:18080/healthz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs pg-backend-smoke
+          docker logs pg-dashboard-smoke
+          exit 1
