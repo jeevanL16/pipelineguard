@@ -46,6 +46,9 @@ class Settings:
         self.jwt_expiry_minutes = int(os.getenv("PIPELINEGUARD_JWT_EXPIRY_MINUTES", "30"))
         self.access_enabled = os.getenv("PIPELINEGUARD_ACCESS_ENABLED", "false").lower() == "true"
         self.access_policy_path = os.getenv("PIPELINEGUARD_ACCESS_POLICY", "").strip()
+        self.allow_dev_role_header = (
+            os.getenv("PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER", "false").lower() == "true"
+        )
         self.ingest_scan_enabled = os.getenv("PIPELINEGUARD_INGEST_SCAN_ENABLED", "false").lower() == "true"
 
     def validate(self) -> None:

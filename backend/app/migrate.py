@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, inspect
+from sqlalchemy import Engine, create_engine, inspect, text
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -43,11 +44,31 @@ def _table_migrations() -> tuple[tuple[str, tuple[str, ...], Any], ...]:
     )
 
 
+def _count_rows(engine: Engine, table_name: str) -> int:
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table_name):
+        raise ValueError(f"Unsafe table name: {table_name!r}")
+    with engine.connect() as conn:
+        res = conn.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar()  # nosec B608
+    return int(res or 0)
+
+
+def collect_downgrade_row_counts(engine: Engine) -> dict[str, int]:
+    """Inspect row counts of tables that downgrade will drop or alter."""
+    existing = set(inspect(engine).get_table_names())
+    counts: dict[str, int] = {}
+    for _, expected_tables, _ in reversed(_table_migrations()):
+        for tbl in expected_tables:
+            if tbl in existing:
+                counts[tbl] = _count_rows(engine, tbl)
+    return counts
+
+
 def run_migrations(
     engine: Engine,
     *,
     direction: str = "upgrade",
     dry_run: bool = False,
+    yes: bool = False,
 ) -> list[dict[str, Any]]:
     """Run all additive migrations idempotently in upgrade or reverse downgrade order."""
     if direction not in {"upgrade", "downgrade"}:
@@ -84,6 +105,14 @@ def run_migrations(
                 }
             )
     else:
+        drop_counts = collect_downgrade_row_counts(engine)
+        for tbl, cnt in drop_counts.items():
+            sys.stdout.write(f"[downgrade] table '{tbl}' current rows: {cnt}\n")
+        if not dry_run and not yes:
+            raise ValueError(
+                "Destructive downgrade refused without --yes confirmation "
+                f"(tables affected: {drop_counts})"
+            )
         for name, expected_tables, mod in reversed(_table_migrations()):
             present = [t for t in expected_tables if t in existing_tables]
             if present and not dry_run:
@@ -121,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("direction", choices=["upgrade", "downgrade"], nargs="?", default="upgrade")
     parser.add_argument("--database-url", default=None, help="SQLAlchemy DB URL (defaults to settings)")
     parser.add_argument("--dry-run", action="store_true", help="Inspect and print planned DDL without executing")
+    parser.add_argument("--yes", action="store_true", help="Confirm destructive downgrade operation")
     parser.add_argument("--json", action="store_true", help="Print structured JSON summary")
     return parser
 
@@ -131,7 +161,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     engine = create_engine(db_url, connect_args=connect_args, pool_pre_ping=True)
     try:
-        summary = run_migrations(engine, direction=args.direction, dry_run=args.dry_run)
+        try:
+            summary = run_migrations(
+                engine,
+                direction=args.direction,
+                dry_run=args.dry_run,
+                yes=bool(getattr(args, "yes", False)),
+            )
+        except ValueError as exc:
+            sys.stderr.write(f"Error: {exc}\n")
+            return 2
     finally:
         engine.dispose()
 

@@ -1,6 +1,4 @@
 import logging
-import sys
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import update
@@ -8,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.auth import DashboardUser, Database, ScannerClient
 from app.config import get_settings
+from app.integrations import sanitize_code_snippet, scan_and_redact_ingest_log
 from app.models.audit_log import AuditLog
 from app.models.security_event import SecurityEvent
 from app.schemas.security_event import (
@@ -19,35 +18,6 @@ from app.schemas.validation import IdentifierPath
 
 router = APIRouter(prefix="/api/events", tags=["Security Events"])
 logger = logging.getLogger("pipelineguard.audit")
-_MAX_STORED_SNIPPET = 512
-
-
-def _sanitize_snippet(raw: str | None) -> str | None:
-    if raw is None:
-        return None
-    repo_root = str(Path(__file__).resolve().parents[3])
-    if repo_root not in sys.path:
-        sys.path.insert(0, repo_root)
-    from security.secrets.protection.redact import redact_secret_text
-
-    redacted = redact_secret_text(raw)
-    if len(redacted) > _MAX_STORED_SNIPPET:
-        return redacted[: _MAX_STORED_SNIPPET - 3] + "..."
-    return redacted
-
-
-def _scan_ingest_log_text(log_text: str, description: str) -> tuple[int, str]:
-    repo_root = str(Path(__file__).resolve().parents[3])
-    if repo_root not in sys.path:
-        sys.path.insert(0, repo_root)
-    from security.secrets.protection.config import LogScannerConfig
-    from security.secrets.protection.log_scanner import LogEnvScanner
-    from security.secrets.protection.redact import redact_secret_text
-
-    scanner = LogEnvScanner(config=LogScannerConfig(enabled=True, preview_mode="none"))
-    records = scanner.scan_stream(log_text.splitlines(keepends=True), source_name="<api-ingest>")
-    redacted_desc = redact_secret_text(description) or "[REDACTED]"
-    return len(records), redacted_desc
 
 
 @router.get("", response_model=list[SecurityEventResponse])
@@ -86,10 +56,10 @@ def create_event(
 
     payload = event_data.model_dump(exclude={"log_text"})
     if payload.get("code_snippet") is not None:
-        payload["code_snippet"] = _sanitize_snippet(payload["code_snippet"])
+        payload["code_snippet"] = sanitize_code_snippet(payload["code_snippet"])
 
     if event_data.log_text is not None and get_settings().ingest_scan_enabled:
-        secret_count, redacted_desc = _scan_ingest_log_text(
+        secret_count, redacted_desc = scan_and_redact_ingest_log(
             event_data.log_text,
             str(payload["description"]),
         )

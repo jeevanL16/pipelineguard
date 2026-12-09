@@ -20,6 +20,9 @@ htmlcov/
 gitleaks-report.json
 *.sarif
 pipelineguard.sarif
+evidence_bundles/
+forensics_evidence/
+pipelineguard-evidence/
 
 # Environments and secrets
 .venv/

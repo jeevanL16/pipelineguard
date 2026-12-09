@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.config import get_settings
 from app.schemas.validation import Identifier
 
 FindingStatus = Literal["OPEN", "INVESTIGATING", "RESOLVED", "FALSE_POSITIVE"]
@@ -25,6 +26,12 @@ class SecurityEventCreate(BaseModel):
     code_snippet: str | None = Field(default=None, max_length=4000, pattern=r"^[^\x00]+$")
     log_text: str | None = Field(default=None, max_length=65536, pattern=r"^[^\x00]*$")
     timestamp: datetime | None = None
+
+    @model_validator(mode="after")
+    def reject_log_text_when_scan_disabled(self):
+        if self.log_text is not None and not get_settings().ingest_scan_enabled:
+            raise ValueError("Extra inputs are not permitted")
+        return self
 
 
 class SecurityEventStatusUpdate(BaseModel):

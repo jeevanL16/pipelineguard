@@ -8,12 +8,12 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from app.auth import hash_password
+from app.auth import create_access_token, hash_password
 from app.config import get_settings
 from app.database import Base, get_db
+from app.integrations import ensure_g1_schema_preflight
 from app.main import create_app
 from app.migrate import main as migrate_cli_main
-from app.migrate import run_migrations
 from app.migrations.g1_additive_columns import downgrade as g1_downgrade
 from app.migrations.g1_additive_columns import upgrade as g1_upgrade
 from app.models.pipeline import Pipeline
@@ -127,12 +127,91 @@ def test_real_sqlite_db_copy_migration_idempotency_and_downgrade(tmp_path: Path)
     idem_counts, _, _ = _snapshot(db_copy)
     assert idem_counts == after_counts
 
-    # 4. Downgrade reverses cleanly while preserving all original rows
-    assert migrate_cli_main(["downgrade", "--database-url", db_url]) == 0
+    # 4. Downgrade without --yes refuses with exit 2 and prints row counts without mutating DB
+    rc_no_yes = migrate_cli_main(["downgrade", "--database-url", db_url])
+    assert rc_no_yes == 2
+    refused_counts, refused_ev_cols, _ = _snapshot(db_copy)
+    assert refused_counts == after_counts
+    assert "file_path" in refused_ev_cols
+
+    # 5. Downgrade with --yes reverses cleanly while preserving all original rows
+    assert migrate_cli_main(["downgrade", "--yes", "--database-url", db_url]) == 0
     down_counts, down_ev_cols, down_run_cols = _snapshot(db_copy)
     assert down_counts == before_counts
     assert down_ev_cols == before_ev_cols
     assert down_run_cols == before_run_cols
+
+
+def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """P1: Starting create_app() against pre-migration DB auto-adds G1 columns and serves /api/events + /api/runs."""
+    import app.database as db_mod
+    import app.main as main_mod
+    from sqlalchemy.orm import sessionmaker
+
+    real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
+    db_copy = tmp_path / "startup_pre_mig.db"
+    shutil.copy2(real_db, db_copy)
+
+    password = secrets.token_urlsafe(24)
+    for k, v in {
+        "PIPELINEGUARD_ENV": "production",
+        "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
+        "PIPELINEGUARD_SERVE_DASHBOARD": "false",
+        "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
+        "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
+        "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
+        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
+        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
+        "DATABASE_URL": f"sqlite:///{db_copy.as_posix()}",
+        "PIPELINEGUARD_ACCESS_ENABLED": "false",
+    }.items():
+        monkeypatch.setenv(k, v)
+    get_settings.cache_clear()
+
+    temp_engine = create_engine(
+        f"sqlite:///{db_copy.as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    TempSession = sessionmaker(autocommit=False, autoflush=False, bind=temp_engine)
+    monkeypatch.setattr(db_mod, "engine", temp_engine)
+    monkeypatch.setattr(db_mod, "SessionLocal", TempSession)
+    monkeypatch.setattr(main_mod, "engine", temp_engine)
+
+    try:
+        app = main_mod.create_app()
+        with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000)) as client:
+            assert (
+                client.post(
+                    "/api/auth/login",
+                    headers=CSRF,
+                    json={"username": "operator", "password": password, "browser_session": True},
+                ).status_code
+                == 200
+            )
+            events_resp = client.get("/api/events")
+            runs_resp = client.get("/api/runs")
+            assert events_resp.status_code == 200
+            assert runs_resp.status_code == 200
+            assert len(events_resp.json()) == 4
+            assert len(runs_resp.json()) == 4
+            assert all(row["file_path"] is None for row in events_resp.json())
+            assert all(row["risk_score"] is None for row in runs_resp.json())
+
+        # Preflight raises clear RuntimeError when schema upgrade cannot succeed
+        bad_engine = create_engine("sqlite://")
+        monkeypatch.setattr(
+            "app.integrations.upgrade_g1_columns",
+            lambda _eng, dry_run=False: (_ for _ in ()).throw(RuntimeError("readonly DB")),
+        )
+        with pytest.raises(RuntimeError, match="Database G1 schema preflight failed"):
+            ensure_g1_schema_preflight(bad_engine)
+        bad_engine.dispose()
+    finally:
+        temp_engine.dispose()
 
 
 def test_g1_postgresql_ddl_syntax_generation() -> None:
@@ -219,6 +298,31 @@ def test_security_event_redaction_and_optional_ingest_log_scan(monkeypatch: pyte
         get_settings.cache_clear()
 
 
+def test_log_text_rejected_when_ingest_scan_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """P5: With PIPELINEGUARD_INGEST_SCAN_ENABLED=false, log_text matches extra=forbid (422)."""
+    client, engine, _, scanner_token = _setup_client(
+        monkeypatch, {"PIPELINEGUARD_INGEST_SCAN_ENABLED": "false"}
+    )
+    try:
+        res = client.post(
+            "/api/events",
+            headers={"Authorization": f"Bearer {scanner_token}"},
+            json={
+                "event_id": "evt-p5-off",
+                "source": "scanner",
+                "event_type": "workflow_finding",
+                "severity": "LOW",
+                "description": "Legacy check",
+                "log_text": "some runtime log",
+            },
+        )
+        assert res.status_code == 422
+        assert res.json() == {"detail": "Invalid request data"}
+    finally:
+        client.close()
+        engine.dispose()
+
+
 def test_access_middleware_mounted_only_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -234,16 +338,22 @@ def test_access_middleware_mounted_only_when_enabled(
         "    actor: ci-viewer\n"
         "    role: viewer\n"
         "operations:\n"
+        "  'pipelines:read':\n"
+        "    min_role: viewer\n"
         "  'pipelines:create':\n"
         "    min_role: operator\n"
+        "  'events:read':\n"
+        "    min_role: viewer\n"
         "  'events:ingest':\n"
         "    allowed_roles: [scanner, operator, admin]\n"
         "route_operations:\n"
+        "  'GET /api/pipelines': 'pipelines:read'\n"
         "  'POST /api/pipelines': 'pipelines:create'\n"
+        "  'GET /api/events': 'events:read'\n"
         "  'POST /api/events': 'events:ingest'\n",
         encoding="utf-8",
     )
-    client, engine, _, scanner_token = _setup_client(
+    client, engine, password, scanner_token = _setup_client(
         monkeypatch,
         {
             "PIPELINEGUARD_ACCESS_ENABLED": "true",
@@ -253,7 +363,36 @@ def test_access_middleware_mounted_only_when_enabled(
     try:
         # Unauthenticated POST /api/pipelines -> 401 from AccessControlMiddleware
         assert client.post("/api/pipelines", headers=CSRF, json={"pipeline_id": "p1", "name": "n"}).status_code == 401
-        # Viewer token denied by RBAC middleware -> 403
+        # P2 denial path 1: dev role header ignored in production even when sent from loopback
+        assert (
+            client.post(
+                "/api/pipelines",
+                headers={**CSRF, "X-PipelineGuard-Role": "admin"},
+                json={"pipeline_id": "p1", "name": "n"},
+            ).status_code
+            == 401
+        )
+        # P3: wrong JWT role claim rejected (401)
+        wrong_role_jwt = create_access_token("operator").replace(".", ".")
+        import jwt as _jwt
+
+        forged = _jwt.encode(
+            {
+                "sub": "operator",
+                "role": "admin",
+                "iat": 1_700_000_000,
+                "exp": 9_999_999_999,
+            },
+            get_settings().jwt_secret,
+            algorithm="HS256",
+        )
+        _ = wrong_role_jwt
+        assert (
+            client.get("/api/pipelines", headers={"Authorization": f"Bearer {forged}"}).status_code
+            == 401
+        )
+
+        # Viewer token denied write (403)
         assert (
             client.post(
                 "/api/pipelines",
@@ -262,6 +401,26 @@ def test_access_middleware_mounted_only_when_enabled(
             ).status_code
             == 403
         )
+        # P3: Cookie login works with RBAC middleware enabled
+        assert (
+            client.post(
+                "/api/auth/login",
+                headers=CSRF,
+                json={"username": "operator", "password": password, "browser_session": True},
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/pipelines").status_code == 200
+        assert (
+            client.post(
+                "/api/pipelines",
+                headers=CSRF,
+                json={"pipeline_id": "pipe-cookie", "name": "Cookie Pipe"},
+            ).status_code
+            == 201
+        )
+        assert client.get("/api/events").status_code == 200
+
         # Scanner token allowed on /api/events via AccessControlMiddleware + route auth
         assert (
             client.post(
@@ -280,5 +439,103 @@ def test_access_middleware_mounted_only_when_enabled(
     finally:
         client.close()
         engine.dispose()
-        get_settings.cache_clear()
-        run_migrations(create_engine("sqlite://"), direction="upgrade", dry_run=True)
+
+
+def test_dev_role_header_denial_and_loopback_allow(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """P2: Dev role header accepted ONLY when allow_dev_role_header=true AND non-prod AND loopback."""
+    policy = tmp_path / "access_dev.yml"
+    policy.write_text(
+        "enabled: true\n"
+        "fail_closed_unmapped: false\n"
+        "operations:\n"
+        "  'pipelines:create':\n"
+        "    min_role: operator\n"
+        "route_operations:\n"
+        "  'POST /api/pipelines': 'pipelines:create'\n",
+        encoding="utf-8",
+    )
+
+    # 1. Default allow_dev_role_header=false in development -> 401
+    c1, e1, _, _ = _setup_client(
+        monkeypatch,
+        {
+            "PIPELINEGUARD_ENV": "development",
+            "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
+            "PIPELINEGUARD_ACCESS_ENABLED": "true",
+            "PIPELINEGUARD_ACCESS_POLICY": str(policy),
+            "PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER": "false",
+        },
+    )
+    try:
+        assert (
+            c1.post(
+                "/api/pipelines",
+                headers={**CSRF, "X-PipelineGuard-Role": "admin"},
+                json={"pipeline_id": "p-dev-1", "name": "n"},
+            ).status_code
+            == 401
+        )
+    finally:
+        c1.close()
+        e1.dispose()
+
+    # 2. allow_dev_role_header=true in development but non-loopback client -> 401
+    c2, e2, _, _ = _setup_client(
+        monkeypatch,
+        {
+            "PIPELINEGUARD_ENV": "development",
+            "PIPELINEGUARD_LOOPBACK_ACCESS": "true",
+            "PIPELINEGUARD_ALLOWED_HOSTS": "127.0.0.1,console.example.test",
+            "PIPELINEGUARD_ALLOWED_ORIGINS": f"http://127.0.0.1,{ORIGIN}",
+            "PIPELINEGUARD_ACCESS_ENABLED": "true",
+            "PIPELINEGUARD_ACCESS_POLICY": str(policy),
+            "PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER": "true",
+        },
+    )
+    try:
+        local_csrf = {"Origin": "http://127.0.0.1", "X-PipelineGuard-CSRF": "1"}
+        loopback_client = TestClient(c2.app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
+        remote_client = TestClient(c2.app, base_url="http://127.0.0.1", client=("198.51.100.10", 50000))
+        assert (
+            remote_client.post(
+                "/api/pipelines",
+                headers={**local_csrf, "X-PipelineGuard-Role": "admin"},
+                json={"pipeline_id": "p-dev-2", "name": "n"},
+            ).status_code
+            == 401
+        )
+        # Dev role header accepted on loopback -> viewer blocked by RBAC (403) while operator passes (201)
+        assert (
+            loopback_client.post(
+                "/api/pipelines",
+                headers={**local_csrf, "X-PipelineGuard-Role": "viewer"},
+                json={"pipeline_id": "p-dev-viewer", "name": "n"},
+            ).status_code
+            == 403
+        )
+        assert (
+            loopback_client.post(
+                "/api/pipelines",
+                headers={**local_csrf, "X-PipelineGuard-Role": "operator"},
+                json={"pipeline_id": "p-dev-3", "name": "n"},
+            ).status_code
+            == 201
+        )
+        # Loopback dev fallback (no X-PipelineGuard-Role header) -> mapped to operator (201)
+        assert (
+            loopback_client.post(
+                "/api/pipelines",
+                headers=local_csrf,
+                json={"pipeline_id": "p-dev-loopback", "name": "n"},
+            ).status_code
+            == 201
+        )
+        # Malformed JWT and non-Bearer authorization header fail closed (401)
+        assert loopback_client.post("/api/pipelines", headers={**local_csrf, "Authorization": "Bearer bad.jwt"}).status_code == 401
+        assert loopback_client.post("/api/pipelines", headers={**local_csrf, "Authorization": "Basic abc"}).status_code == 401
+    finally:
+        c2.close()
+        e2.dispose()
