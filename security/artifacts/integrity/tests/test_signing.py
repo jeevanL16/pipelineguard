@@ -172,7 +172,7 @@ def test_ed25519_posix_permission_and_env_key_loading(
     monkeypatch.setattr(
         Path,
         "stat",
-        lambda self, *a, **kw: _FakeStat() if self == priv else real_stat(self, *a, **kw),  # type: ignore[misc,return-value]
+        lambda self, *a, **kw: _FakeStat() if self == priv else real_stat(self, *a, **kw),
     )
     signer_file = LocalEd25519Signer(
         Ed25519Config(enabled=True, private_key_path=str(priv), public_key_path=str(pub))

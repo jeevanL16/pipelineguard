@@ -22,6 +22,7 @@ from security.artifacts.integrity.models import (
     SignatureResult,
     Signer,
 )
+from security.artifacts.integrity.provenance import verify_provenance
 from security.artifacts.integrity.signing import CosignSigner, LocalEd25519Signer
 
 __all__ = [
@@ -43,4 +44,5 @@ __all__ = [
     "compute_artifact_sha256",
     "load_integrity_config_file",
     "validate_integrity_config",
+    "verify_provenance",
 ]
