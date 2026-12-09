@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -220,9 +221,11 @@ def trigger_response_if_enabled(
     if response_policy_path:
         cfg = load_policy_file(response_policy_path)
     else:
+        default_evidence_dir = str(Path(tempfile.gettempdir()) / "pipelineguard-evidence")
         cfg = ResponsePolicyConfig(
             enabled=True,
             dry_run=True,
+            evidence_dir=default_evidence_dir,
             allowed_repositories=(repository,),
             severity_actions={
                 "CRITICAL": (ActionKind.COLLECT_FORENSICS,),
