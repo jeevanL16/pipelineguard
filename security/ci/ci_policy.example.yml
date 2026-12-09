@@ -1,0 +1,57 @@
+# PipelineGuard Phase F Example Policy (CI Adapters, Runtime Telemetry, Dependency Vetting)
+# Copy and customize for deployment. All optional features default to disabled / dry_run.
+
+dry_run: true
+
+adapters:
+  enabled: false
+  max_file_bytes: 524288
+  max_nodes: 5000
+  max_aliases: 50
+  max_depth: 32
+  flag_unsupported_constructs: true
+  platforms:
+    - gitlab
+    - jenkins
+    - circleci
+    - tekton
+
+telemetry:
+  enabled: false
+  github_api_base_url: "https://api.github.com"
+  github_token_env: "GITHUB_TOKEN"
+  webhook_secret_env: "PIPELINEGUARD_WEBHOOK_SECRET"
+  webhook_replay_window_seconds: 300
+  max_log_bytes: 2097152
+  max_duration_seconds: 1800.0
+  duration_multiplier_threshold: 2.5
+  baseline_duration_seconds: 0.0
+  max_cpu_percent: 95.0
+  max_memory_mb: 4096.0
+  redact_logs: true
+  request_timeout_seconds: 10.0
+  allowed_outbound_hosts:
+    - "pypi.org"
+    - "registry.npmjs.org"
+  allowed_commands:
+    - "pytest"
+    - "npm"
+    - "ruff"
+    - "mypy"
+  protected_file_patterns:
+    - ".github/workflows/**"
+    - "*.tf"
+    - "package-lock.json"
+    - "requirements*.txt"
+
+vetting:
+  enabled: false
+  max_sbom_bytes: 2097152
+  osv_enabled: false
+  osv_api_url: "https://api.osv.dev/v1/querybatch"
+  osv_timeout_seconds: 10.0
+  osv_batch_size: 100
+  offline_only: true
+  offline_cache_path: ""
+  require_pinned_sha: true
+  allowed_unpinned_prefixes: []

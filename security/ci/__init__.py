@@ -1,0 +1,81 @@
+"""PipelineGuard Phase F package (Multi-platform CI adapters, runtime telemetry, dependency vetting)."""
+
+from security.ci.adapters import (
+    PlatformScanResult,
+    analyze_repository_workflow,
+    scan_platform_file,
+    scan_platform_text,
+)
+from security.ci.config import (
+    CiAdaptersConfig,
+    CiConfigError,
+    CiFeatureDisabledError,
+    DependencyVettingConfig,
+    PhaseFConfig,
+    TelemetryConfig,
+    load_ci_config_file,
+    validate_ci_config,
+)
+from security.ci.rules import (
+    PLATFORM_REGISTRY,
+    PlatformRule,
+    lookup_any_rule,
+)
+from security.ci.telemetry import (
+    GitHubTelemetryClient,
+    RunTelemetrySnapshot,
+    TelemetryAnalysisResult,
+    WebhookReplayCache,
+    WebhookVerificationResult,
+    analyze_telemetry,
+    ingest_and_redact_logs,
+    verify_github_webhook,
+)
+from security.ci.vetting import (
+    SbomComponent,
+    SbomIngestionResult,
+    VettingResult,
+    VulnerabilityMatch,
+    check_pinned_references,
+    extract_workflow_dependency_refs,
+    generate_cyclonedx_sbom,
+    ingest_cyclonedx_sbom,
+    is_pinned_dependency_reference,
+    vet_dependencies,
+)
+
+__all__ = [
+    "PLATFORM_REGISTRY",
+    "CiAdaptersConfig",
+    "CiConfigError",
+    "CiFeatureDisabledError",
+    "DependencyVettingConfig",
+    "GitHubTelemetryClient",
+    "PhaseFConfig",
+    "PlatformRule",
+    "PlatformScanResult",
+    "RunTelemetrySnapshot",
+    "SbomComponent",
+    "SbomIngestionResult",
+    "TelemetryAnalysisResult",
+    "TelemetryConfig",
+    "VettingResult",
+    "VulnerabilityMatch",
+    "WebhookReplayCache",
+    "WebhookVerificationResult",
+    "analyze_repository_workflow",
+    "analyze_telemetry",
+    "check_pinned_references",
+    "extract_workflow_dependency_refs",
+    "generate_cyclonedx_sbom",
+    "ingest_and_redact_logs",
+    "ingest_cyclonedx_sbom",
+    "is_pinned_dependency_reference",
+    "load_ci_config_file",
+    "lookup_any_rule",
+    "scan_platform_file",
+    "scan_platform_text",
+    "validate_ci_config",
+    "verify_github_webhook",
+    "vet_dependencies",
+]
