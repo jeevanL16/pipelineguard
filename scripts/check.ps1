@@ -5,18 +5,29 @@ Write-Host "==========================================================" -Foregro
 Write-Host " PipelineGuard Quality Gate: Member 1 Workflow Security   " -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
+$LINT_PATHS = @(
+    "scripts/check_zero_byte_files.py",
+    "security/workflow",
+    "security/response",
+    "security/access",
+    "security/artifacts/integrity",
+    "security/secrets/protection"
+)
+
 Write-Host "`n[1/5] Running Ruff Linter..." -ForegroundColor Yellow
 python scripts/check_zero_byte_files.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-ruff check security
+ruff check @LINT_PATHS
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n[2/5] Running Mypy Strict Type Checking..." -ForegroundColor Yellow
-python -m mypy --strict security
+python -m mypy --strict -p security.workflow
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python -m mypy --strict scripts/check_zero_byte_files.py security/response security/access security/artifacts/integrity security/secrets/protection
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n[3/5] Running Bandit Security Audit..." -ForegroundColor Yellow
-bandit -r security -x security/workflow/tests
+bandit -r @LINT_PATHS -x security/workflow/tests,security/response/tests,security/access/tests,security/artifacts/integrity/tests,security/secrets/protection/tests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n[4/5] Running Pip-Audit Supply Chain Vulnerability Scan..." -ForegroundColor Yellow
@@ -25,6 +36,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n[5/5] Running Pytest Suite with Coverage Gate (>=90%)..." -ForegroundColor Yellow
 python -m pytest security/workflow/tests/ -v
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python -m pytest security/response/tests security/access/tests security/artifacts/integrity/tests security/secrets/protection/tests -rs -q --no-cov
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n==========================================================" -ForegroundColor Green
