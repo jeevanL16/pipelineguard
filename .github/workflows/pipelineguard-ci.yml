@@ -110,7 +110,7 @@ jobs:
           pip install -r backend/requirements.txt pytest==9.1.1
 
       - name: Run backend test suite
-        run: python -m pytest backend/tests -rs -v --no-cov -o "pythonpath=backend ."
+        run: python -m pytest backend/tests -rs -v -o "addopts=" -o "pythonpath=backend ."
 
   secrets-tests:
     name: Secrets Security Tests
@@ -146,7 +146,7 @@ jobs:
       - name: Run secrets test suite
         run: |
           gitleaks version
-          python -m pytest security/secrets/tests -rs -v --no-cov
+          python -m pytest security/secrets/tests -rs -v -o "addopts="
 
   artifacts-tests:
     name: Artifact Security Tests (${{ matrix.os }})
@@ -175,7 +175,7 @@ jobs:
           pip install pytest==9.1.1
 
       - name: Run artifact test suite
-        run: python -m pytest security/artifacts/tests -rs -v --no-cov
+        run: python -m pytest security/artifacts/tests -rs -v -o "addopts="
 
   dashboard:
     name: Dashboard Lint, Typecheck, Test & Build
