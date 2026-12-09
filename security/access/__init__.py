@@ -1,5 +1,6 @@
 """PipelineGuard Access Control package (Component 4: RBAC, JIT, MFA, Audit)."""
 
+from security.access.audit import AccessAuditLogger, sanitize_access_text
 from security.access.config import (
     AccessConfigError,
     AccessPolicyConfig,
@@ -22,6 +23,7 @@ from security.access.models import (
 from security.access.rbac import AccessEvaluator, timing_safe_equal
 
 __all__ = [
+    "AccessAuditLogger",
     "AccessConfigError",
     "AccessControlMiddleware",
     "AccessDecision",
@@ -43,6 +45,7 @@ __all__ = [
     "load_access_policy_file",
     "require_access",
     "role_satisfies",
+    "sanitize_access_text",
     "timing_safe_equal",
     "validate_access_policy",
 ]
