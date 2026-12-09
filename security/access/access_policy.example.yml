@@ -1,0 +1,77 @@
+# PipelineGuard Access Control Policy (Example Configuration)
+# Every advanced access feature (RBAC, JIT elevation, MFA) is OFF by default.
+
+enabled: false
+fail_closed_unmapped: true
+
+# Map operation names to minimum human role and optional ingest roles.
+# Roles: viewer < analyst < operator < admin (plus special ingest-only: scanner)
+operations:
+  pipelines:read:
+    min_role: viewer
+  pipelines:write:
+    min_role: operator
+  runs:read:
+    min_role: viewer
+  runs:write:
+    min_role: operator
+  events:read:
+    min_role: viewer
+  events:ingest:
+    allowed_roles:
+      - scanner
+      - operator
+      - admin
+  events:triage:
+    min_role: analyst
+  audit:read:
+    min_role: analyst
+  response:execute:
+    min_role: operator
+    require_mfa: true
+  tokens:rotate:
+    min_role: admin
+    require_mfa: true
+  access:grant:
+    min_role: admin
+    require_mfa: true
+  access:revoke:
+    min_role: admin
+    require_mfa: true
+
+# Route path -> operation mapping used by optional AccessControlMiddleware
+route_operations:
+  "GET /api/pipelines": "pipelines:read"
+  "GET /api/pipelines/*": "pipelines:read"
+  "POST /api/pipelines": "pipelines:write"
+  "GET /api/runs": "runs:read"
+  "GET /api/runs/*": "runs:read"
+  "POST /api/runs": "runs:write"
+  "GET /api/events": "events:read"
+  "POST /api/events": "events:ingest"
+  "PATCH /api/events/*/status": "events:triage"
+  "GET /api/audit-logs": "audit:read"
+
+# Env var names holding static service/role tokens (tokens are NEVER written in config)
+token_env_roles: {}
+
+# Default roles mapped from legacy backend principals
+legacy_operator_role: operator
+legacy_scanner_role: scanner
+
+# Just-in-time elevation settings (C2)
+jit:
+  enabled: false
+  max_duration_seconds: 3600
+  allow_self_approval_non_admin: true
+
+# TOTP MFA settings (C3)
+mfa:
+  enabled: false
+  encryption_key_env_var: "PIPELINEGUARD_MFA_ENCRYPTION_KEY"
+  valid_window: 1
+  issuer: "PipelineGuard"
+  required_operations:
+    - "response:execute"
+    - "tokens:rotate"
+    - "access:grant"
