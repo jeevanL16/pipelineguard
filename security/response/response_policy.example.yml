@@ -1,0 +1,46 @@
+# PipelineGuard Incident Response Policy (Example Configuration)
+# Copy this file to an external config path and set PIPELINEGUARD_RESPONSE_CONFIG_PATH.
+# Every response action stays OFF (enabled: false) and non-destructive (dry_run: true) by default.
+
+enabled: false
+dry_run: true
+
+# GitHub REST API base URL (change to https://<ghes-host>/api/v3 for GitHub Enterprise Server)
+github_api_base_url: "https://api.github.com"
+
+# Name of the environment variable holding the GitHub personal access or app installation token
+token_env_var: "GITHUB_TOKEN"
+
+# Directory where write-once SHA-256 hashed forensic evidence bundles are stored
+evidence_dir: "./response_evidence"
+
+# Explicit allowlist of repositories permitted to receive automated response actions.
+# Supports exact "owner/repo" entries or "owner/*" wildcard organization entries.
+# An empty list blocks ALL automated response actions (fail-closed).
+allowed_repositories:
+  - "jeevanL16/pipelineguard"
+
+# HTTP request settings and rollback behavior
+http_timeout_seconds: 10.0
+rollback_mode: "deployments"
+allow_insecure_http: false
+
+# Anti-thrashing safety bounds
+cooldown_seconds: 300
+rate_limit_max_actions: 10
+rate_limit_window_seconds: 60
+
+# Severity -> ordered actions mapping
+# Valid actions: collect_forensics, cancel_run, disable_workflow, rollback_release
+severity_actions:
+  CRITICAL:
+    - collect_forensics
+    - cancel_run
+    - disable_workflow
+  HIGH:
+    - collect_forensics
+    - cancel_run
+  MEDIUM:
+    - collect_forensics
+  LOW: []
+  INFO: []

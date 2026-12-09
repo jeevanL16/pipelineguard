@@ -1,5 +1,12 @@
 """PipelineGuard Incident Response package (Component 5)."""
 
+from security.response.config import (
+    ResponseConfigError,
+    ResponsePolicyConfig,
+    load_policy_file,
+    validate_policy_mapping,
+)
+from security.response.engine import ResponseEngine
 from security.response.forensics import ForensicCollector
 from security.response.models import (
     ActionKind,
@@ -19,8 +26,13 @@ __all__ = [
     "GitHubActionsProvider",
     "GitHubApiSettings",
     "ResponseAction",
+    "ResponseConfigError",
     "ResponseContext",
+    "ResponseEngine",
+    "ResponsePolicyConfig",
     "RollbackAction",
+    "load_policy_file",
     "redact_mapping",
     "redact_secrets",
+    "validate_policy_mapping",
 ]
