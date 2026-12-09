@@ -6,6 +6,7 @@ echo " PipelineGuard Quality Gate: Member 1 Workflow Security   "
 echo "=========================================================="
 
 echo -e "\n[1/5] Running Ruff Linter..."
+python3 scripts/check_zero_byte_files.py
 ruff check security
 
 echo -e "\n[2/5] Running Mypy Strict Type Checking..."

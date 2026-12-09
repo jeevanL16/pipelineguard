@@ -6,6 +6,8 @@ Write-Host " PipelineGuard Quality Gate: Member 1 Workflow Security   " -Foregro
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 Write-Host "`n[1/5] Running Ruff Linter..." -ForegroundColor Yellow
+python scripts/check_zero_byte_files.py
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ruff check security
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

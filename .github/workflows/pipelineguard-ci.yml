@@ -37,7 +37,9 @@ jobs:
           pip install -r security/workflow/requirements.txt -r security/workflow/requirements-dev.txt
 
       - name: Run Ruff linter
-        run: ruff check security/workflow
+        run: |
+          python scripts/check_zero_byte_files.py
+          ruff check security/workflow
 
       - name: Run Mypy strict type checking
         run: python -m mypy --strict -p security.workflow
