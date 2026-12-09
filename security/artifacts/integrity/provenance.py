@@ -26,6 +26,10 @@ _SHA_HEX_RE = re.compile(r"^[0-9a-fA-F]{40,128}$")
 _MAX_PROVENANCE_BYTES = 2 * 1024 * 1024
 
 
+def _as_dict(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
 def _normalize_repo_uri(raw_uri: str | None) -> tuple[str | None, str | None]:
     """Strip git+ prefixes and split optional @ref suffix into (repo_uri, ref)."""
     if not raw_uri or not isinstance(raw_uri, str):
@@ -39,30 +43,41 @@ def _normalize_repo_uri(raw_uri: str | None) -> tuple[str | None, str | None]:
     return cleaned.rstrip("/"), None
 
 
+def _pick_commit_sha(digest_map: Mapping[str, Any]) -> str | None:
+    for key in ("gitCommit", "sha1", "sha256"):
+        val = digest_map.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 def _extract_v02(predicate: Mapping[str, Any]) -> dict[str, Any]:
-    builder = predicate.get("builder")
-    builder_id = str(builder.get("id")).strip() if isinstance(builder, Mapping) and builder.get("id") else None
+    builder = _as_dict(predicate.get("builder"))
+    raw_bid = builder.get("id")
+    builder_id = str(raw_bid).strip() if raw_bid else None
     build_type = str(predicate.get("buildType", "")).strip() or None
-    invocation = predicate.get("invocation") if isinstance(predicate.get("invocation"), Mapping) else {}
-    config_src = invocation.get("configSource") if isinstance(invocation.get("configSource"), Mapping) else {}
-    repo_uri, uri_ref = _normalize_repo_uri(
-        str(config_src.get("uri")) if isinstance(config_src.get("uri"), str) else None
-    )
-    src_digest = config_src.get("digest") if isinstance(config_src.get("digest"), Mapping) else {}
+    invocation = _as_dict(predicate.get("invocation"))
+    config_src = _as_dict(invocation.get("configSource"))
+    raw_cfg_uri = config_src.get("uri")
+    repo_uri, uri_ref = _normalize_repo_uri(raw_cfg_uri if isinstance(raw_cfg_uri, str) else None)
+    src_digest = _as_dict(config_src.get("digest"))
     commit_sha = _pick_commit_sha(src_digest)
-    params = invocation.get("parameters") if isinstance(invocation.get("parameters"), Mapping) else {}
-    source_ref = uri_ref or (str(params.get("ref")).strip() if isinstance(params.get("ref"), str) else None)
-    materials = predicate.get("materials")
-    has_materials = isinstance(materials, list) and len(materials) > 0
-    if not repo_uri and has_materials and isinstance(materials[0], Mapping):
-        repo_uri, mat_ref = _normalize_repo_uri(
-            str(materials[0].get("uri")) if isinstance(materials[0].get("uri"), str) else None
-        )
+    params = _as_dict(invocation.get("parameters"))
+    raw_param_ref = params.get("ref")
+    source_ref = uri_ref or (raw_param_ref.strip() if isinstance(raw_param_ref, str) else None)
+
+    materials_raw = predicate.get("materials")
+    materials: list[Any] = materials_raw if isinstance(materials_raw, list) else []
+    has_materials = len(materials) > 0
+    if not repo_uri and materials:
+        first_mat = _as_dict(materials[0])
+        raw_mat_uri = first_mat.get("uri")
+        repo_uri, mat_ref = _normalize_repo_uri(raw_mat_uri if isinstance(raw_mat_uri, str) else None)
         source_ref = source_ref or mat_ref
-        mat_digest = materials[0].get("digest") if isinstance(materials[0].get("digest"), Mapping) else {}
-        commit_sha = commit_sha or _pick_commit_sha(mat_digest)
-    metadata = predicate.get("metadata") if isinstance(predicate.get("metadata"), Mapping) else {}
-    completeness = metadata.get("completeness") if isinstance(metadata.get("completeness"), Mapping) else {}
+        commit_sha = commit_sha or _pick_commit_sha(_as_dict(first_mat.get("digest")))
+
+    metadata = _as_dict(predicate.get("metadata"))
+    completeness = _as_dict(metadata.get("completeness"))
     has_isolated_meta = bool(metadata.get("buildInvocationId") or completeness.get("parameters"))
     return {
         "builder_id": builder_id,
@@ -76,37 +91,38 @@ def _extract_v02(predicate: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _extract_v1(predicate: Mapping[str, Any]) -> dict[str, Any]:
-    run_details = predicate.get("runDetails") if isinstance(predicate.get("runDetails"), Mapping) else {}
-    builder = run_details.get("builder") if isinstance(run_details.get("builder"), Mapping) else {}
-    builder_id = str(builder.get("id")).strip() if builder.get("id") else None
-    build_def = predicate.get("buildDefinition") if isinstance(predicate.get("buildDefinition"), Mapping) else {}
+    run_details = _as_dict(predicate.get("runDetails"))
+    builder = _as_dict(run_details.get("builder"))
+    raw_bid = builder.get("id")
+    builder_id = str(raw_bid).strip() if raw_bid else None
+    build_def = _as_dict(predicate.get("buildDefinition"))
     build_type = str(build_def.get("buildType", "")).strip() or None
-    deps = build_def.get("resolvedDependencies")
-    has_deps = isinstance(deps, list) and len(deps) > 0
+    deps_raw = build_def.get("resolvedDependencies")
+    deps: list[Any] = deps_raw if isinstance(deps_raw, list) else []
+    has_deps = len(deps) > 0
 
     repo_uri: str | None = None
     source_ref: str | None = None
     commit_sha: str | None = None
-    if has_deps:
-        for dep in deps:
-            if not isinstance(dep, Mapping):
-                continue
-            cand_repo, cand_ref = _normalize_repo_uri(
-                str(dep.get("uri")) if isinstance(dep.get("uri"), str) else None
-            )
-            dep_digest = dep.get("digest") if isinstance(dep.get("digest"), Mapping) else {}
-            cand_sha = _pick_commit_sha(dep_digest)
-            if cand_repo and repo_uri is None:
-                repo_uri = cand_repo
-                source_ref = cand_ref
-                commit_sha = cand_sha
-            if cand_sha and commit_sha is None:
-                commit_sha = cand_sha
+    for dep_item in deps:
+        dep = _as_dict(dep_item)
+        if not dep:
+            continue
+        raw_dep_uri = dep.get("uri")
+        cand_repo, cand_ref = _normalize_repo_uri(raw_dep_uri if isinstance(raw_dep_uri, str) else None)
+        cand_sha = _pick_commit_sha(_as_dict(dep.get("digest")))
+        if cand_repo and repo_uri is None:
+            repo_uri = cand_repo
+            source_ref = cand_ref
+            commit_sha = cand_sha
+        if cand_sha and commit_sha is None:
+            commit_sha = cand_sha
 
-    ext_params = build_def.get("externalParameters") if isinstance(build_def.get("externalParameters"), Mapping) else {}
-    if not source_ref and isinstance(ext_params.get("ref"), str):
-        source_ref = ext_params["ref"].strip() or None
-    metadata = run_details.get("metadata") if isinstance(run_details.get("metadata"), Mapping) else {}
+    ext_params = _as_dict(build_def.get("externalParameters"))
+    raw_ext_ref = ext_params.get("ref")
+    if not source_ref and isinstance(raw_ext_ref, str):
+        source_ref = raw_ext_ref.strip() or None
+    metadata = _as_dict(run_details.get("metadata"))
     has_meta = bool(metadata.get("invocationId"))
     return {
         "builder_id": builder_id,
@@ -117,14 +133,6 @@ def _extract_v1(predicate: Mapping[str, Any]) -> dict[str, Any]:
         "has_dependencies": has_deps,
         "has_invocation_metadata": has_meta,
     }
-
-
-def _pick_commit_sha(digest_map: Mapping[str, Any]) -> str | None:
-    for key in ("gitCommit", "sha1", "sha256"):
-        val = digest_map.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return None
 
 
 def _verify_subject_digest(
@@ -143,11 +151,7 @@ def _verify_subject_digest(
     strong_digest_found = False
 
     for item in subjects:
-        if not isinstance(item, Mapping):
-            continue
-        digest_map = item.get("digest")
-        if not isinstance(digest_map, Mapping):
-            continue
+        digest_map = _as_dict(_as_dict(item).get("digest"))
         for raw_alg, raw_val in digest_map.items():
             alg = str(raw_alg).strip().lower()
             rank = _ALG_RANK.get(alg)
@@ -181,6 +185,7 @@ def verify_provenance(
     signature_verified: bool = False,
 ) -> ProvenanceResult:
     """Parse and verify an in-toto/SLSA v0.2 or v1 provenance file against policy."""
+
     def _fail_result(
         msg: str,
         *,
@@ -222,14 +227,26 @@ def verify_provenance(
     stmt_type = str(statement.get("_type", "")).strip()
     pred_type = str(statement.get("predicateType", "")).strip()
     if stmt_type not in _STATEMENT_TYPES:
-        return _fail_result(f"Unsupported in-toto statement type: {stmt_type!r}", stmt_type=stmt_type, pred_type=pred_type)
+        return _fail_result(
+            f"Unsupported in-toto statement type: {stmt_type!r}",
+            stmt_type=stmt_type,
+            pred_type=pred_type,
+        )
 
     if pred_type not in {_SLSA_V02, _SLSA_V1}:
-        return _fail_result(f"Unsupported SLSA predicateType: {pred_type!r}", stmt_type=stmt_type, pred_type=pred_type)
+        return _fail_result(
+            f"Unsupported SLSA predicateType: {pred_type!r}",
+            stmt_type=stmt_type,
+            pred_type=pred_type,
+        )
 
     predicate = statement.get("predicate")
     if not isinstance(predicate, Mapping):
-        return _fail_result("Provenance 'predicate' must be a JSON object", stmt_type=stmt_type, pred_type=pred_type)
+        return _fail_result(
+            "Provenance 'predicate' must be a JSON object",
+            stmt_type=stmt_type,
+            pred_type=pred_type,
+        )
 
     try:
         digest_ok, digest_alg, digest_val, digest_err = _verify_subject_digest(
@@ -265,15 +282,13 @@ def verify_provenance(
     elif not policy.allowed_source_repos:
         failures.append("Policy allowed_source_repos is empty (fail-closed)")
 
-    if policy.allowed_refs:
-        if not source_ref or source_ref not in policy.allowed_refs:
-            failures.append(f"Source ref {source_ref!r} is not in allowed_refs")
+    if policy.allowed_refs and (not source_ref or source_ref not in policy.allowed_refs):
+        failures.append(f"Source ref {source_ref!r} is not in allowed_refs")
 
     commit_valid = bool(commit_sha and _SHA_HEX_RE.fullmatch(commit_sha))
     if policy.require_commit_sha and not commit_valid:
         failures.append("Missing or malformed source commit SHA in provenance")
 
-    # Compute SLSA level strictly from verifiable evidence actually present (never infer)
     achieved = 0
     if digest_ok and builder_id and build_type and source_repo:
         achieved = 1
