@@ -19,6 +19,7 @@ export const ApiPipelineRunSchema = z.object({
   pipeline_id: z.number(),
   branch: z.string().nullable().optional(),
   status: z.string(),
+  risk_score: z.number().nullable().optional(),
   started_at: z.string().nullable().optional(),
   completed_at: z.string().nullable().optional(),
   created_at: z.string(),
@@ -35,6 +36,9 @@ export const ApiSecurityEventSchema = z.object({
   risk_score: z.number(),
   status: z.string(),
   description: z.string(),
+  file_path: z.string().nullable().optional(),
+  line_number: z.number().nullable().optional(),
+  code_snippet: z.string().nullable().optional(),
   timestamp: z.string().nullable().optional(),
   created_at: z.string(),
 });

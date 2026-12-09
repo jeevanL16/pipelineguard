@@ -116,6 +116,28 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Display full exception traceback on unexpected failure",
     )
+    scan_parser.add_argument(
+        "--ci-adapters",
+        action="store_true",
+        default=os.environ.get("PIPELINEGUARD_CI_ADAPTERS_ENABLED", "false").lower() == "true",
+        help="Enable multi-platform CI adapters (GitLab, Jenkinsfile, CircleCI, Tekton)",
+    )
+    scan_parser.add_argument(
+        "--ci-policy",
+        default=os.environ.get("PIPELINEGUARD_CI_POLICY"),
+        help="Optional Phase F CI policy YAML path",
+    )
+    scan_parser.add_argument(
+        "--enable-response",
+        action="store_true",
+        default=os.environ.get("PIPELINEGUARD_RESPONSE_ENABLED", "false").lower() == "true",
+        help="Enable ResponseEngine on blocking findings (dry-run by default)",
+    )
+    scan_parser.add_argument(
+        "--response-policy",
+        default=os.environ.get("PIPELINEGUARD_RESPONSE_POLICY"),
+        help="Optional Phase B response policy YAML path",
+    )
 
     return parser
 
@@ -154,7 +176,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.baseline:
             baseline_set = _load_baseline(Path(args.baseline))
 
-        # Perform scan
+        # Perform scan (preserve exact untouched path when all G0 flags are OFF)
+        use_ci_adapters = bool(getattr(args, "ci_adapters", False))
+        use_response = bool(getattr(args, "enable_response", False))
+        if use_ci_adapters:
+            from security.integration.g0_hooks import (
+                compute_ci_exit_code,
+                format_ci_report,
+                run_ci_integrated_scan,
+            )
+
+            result = run_ci_integrated_scan(
+                args.paths,
+                workflow_config=config,
+                ci_policy_path=getattr(args, "ci_policy", None),
+            )
+            if args.write_baseline:
+                baseline_data = {
+                    "fingerprints": sorted(f.fingerprint() for f in result.findings)
+                }
+                _write_atomic(
+                    Path(args.write_baseline),
+                    json.dumps(baseline_data, indent=2) + "\n",
+                )
+            report_output = format_ci_report(
+                result,
+                format_name=args.format,
+                repository=repo,
+                baselined_fingerprints=baseline_set,
+            )
+            if args.output:
+                _write_atomic(Path(args.output), report_output + "\n")
+            else:
+                sys.stdout.write(report_output + "\n")
+            if use_response:
+                from security.integration.g0_hooks import trigger_response_if_enabled
+
+                trigger_response_if_enabled(
+                    result,
+                    repository=repo,
+                    response_policy_path=getattr(args, "response_policy", None),
+                )
+            return compute_ci_exit_code(
+                result,
+                fail_on=args.fail_on,
+                baselined_fingerprints=baseline_set,
+            )
+
         result = analyze_paths(args.paths, config=config)
 
         # Write baseline if requested
@@ -181,6 +249,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             _write_atomic(Path(args.output), report_output + "\n")
         else:
             sys.stdout.write(report_output + "\n")
+
+        if use_response:
+            from security.integration.g0_hooks import trigger_response_if_enabled
+
+            trigger_response_if_enabled(
+                result,
+                repository=repo,
+                response_policy_path=getattr(args, "response_policy", None),
+            )
 
         # Determine exit code
         return compute_exit_code(

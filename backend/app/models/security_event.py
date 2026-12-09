@@ -16,6 +16,9 @@ class SecurityEvent(Base):
     risk_score = Column(Integer, nullable=False, default=0)
     status = Column(String(30), nullable=False, default="OPEN")
     description = Column(Text, nullable=False)
+    file_path = Column(String(500), nullable=True)
+    line_number = Column(Integer, nullable=True)
+    code_snippet = Column(Text, nullable=True)
     timestamp = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(
         DateTime(timezone=True),

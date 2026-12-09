@@ -50,6 +50,14 @@ export function inferRuleForEvent(evt: ApiSecurityEvent): Rule | null {
  * Returns null whenever no real line or snippet exists (never invents sample YAML).
  */
 export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | null {
+  const structuredSnippet = (evt.code_snippet || "").trim();
+  if (structuredSnippet) {
+    return {
+      ...(evt.line_number != null ? { lineNumber: evt.line_number } : {}),
+      lineText: structuredSnippet,
+    };
+  }
+
   const desc = (evt.description || "").trim();
   if (!desc) return null;
 
@@ -136,8 +144,9 @@ export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent, rule: Rule | nu
 } {
   const realSnippet = extractOffendingLine(evt);
   if (realSnippet) {
+    const fileLabel = evt.file_path ? ` | File: ${evt.file_path}` : "";
     const code = [
-      `# Source: ${evt.source} | Pipeline: ${evt.pipeline_id || "global"}`,
+      `# Source: ${evt.source} | Pipeline: ${evt.pipeline_id || "global"}${fileLabel}`,
       realSnippet.lineNumber
         ? `# Flagged line ${realSnippet.lineNumber}`
         : `# Evidence snippet`,

@@ -20,6 +20,10 @@ class SecurityEventCreate(BaseModel):
     risk_score: int = Field(default=0, strict=True, ge=0, le=100)
     status: FindingStatus = "OPEN"
     description: str = Field(min_length=1, max_length=4000, pattern=r"^[^\x00]+$")
+    file_path: str | None = Field(default=None, max_length=500, pattern=r"^[^\x00]+$")
+    line_number: int | None = Field(default=None, strict=True, ge=1, le=10_000_000)
+    code_snippet: str | None = Field(default=None, max_length=4000, pattern=r"^[^\x00]+$")
+    log_text: str | None = Field(default=None, max_length=65536, pattern=r"^[^\x00]*$")
     timestamp: datetime | None = None
 
 
@@ -40,5 +44,8 @@ class SecurityEventResponse(BaseModel):
     risk_score: int
     status: str
     description: str
+    file_path: str | None = None
+    line_number: int | None = None
+    code_snippet: str | None = None
     timestamp: datetime | None
     created_at: datetime

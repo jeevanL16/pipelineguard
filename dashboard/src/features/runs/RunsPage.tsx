@@ -78,6 +78,7 @@ export function RunsPage() {
                 </div>
                 <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono">
                   {r.branch || "main"}
+                  {r.risk_score != null ? ` · Risk ${r.risk_score}/100` : ""}
                 </div>
               </div>
               <span className="sr-only">{pipeName}</span>

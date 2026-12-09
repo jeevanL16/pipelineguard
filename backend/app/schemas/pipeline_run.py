@@ -12,6 +12,7 @@ class PipelineRunCreate(BaseModel):
     pipeline_id: int = Field(strict=True, ge=1, le=2_147_483_647)
     branch: Branch | None = None
     status: StateLabel = "QUEUED"
+    risk_score: int | None = Field(default=None, strict=True, ge=0, le=100)
     started_at: datetime | None = None
     completed_at: datetime | None = None
 
@@ -33,6 +34,7 @@ class PipelineRunResponse(BaseModel):
     pipeline_id: int
     branch: str | None
     status: str
+    risk_score: int | None = None
     started_at: datetime | None
     completed_at: datetime | None
     created_at: datetime

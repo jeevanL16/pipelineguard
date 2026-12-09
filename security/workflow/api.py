@@ -21,6 +21,7 @@ Example usage:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,11 @@ def analyze_path(
     """
     cfg = config if config is not None else Config()
     target_path = Path(path)
+    if os.getenv("PIPELINEGUARD_CI_ADAPTERS_ENABLED", "false").lower() == "true":
+        from security.integration.g0_hooks import detect_ci_platform, run_ci_integrated_scan
+
+        if target_path.is_file() and detect_ci_platform(target_path) is not None:
+            return run_ci_integrated_scan([target_path], workflow_config=cfg)
     return analyze_paths([target_path], config=cfg)
 
 

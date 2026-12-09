@@ -44,6 +44,9 @@ class Settings:
         self.dashboard_password_hash = os.getenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", "")
         self.scanner_api_token = os.getenv("PIPELINEGUARD_SCANNER_API_TOKEN", "")
         self.jwt_expiry_minutes = int(os.getenv("PIPELINEGUARD_JWT_EXPIRY_MINUTES", "30"))
+        self.access_enabled = os.getenv("PIPELINEGUARD_ACCESS_ENABLED", "false").lower() == "true"
+        self.access_policy_path = os.getenv("PIPELINEGUARD_ACCESS_POLICY", "").strip()
+        self.ingest_scan_enabled = os.getenv("PIPELINEGUARD_INGEST_SCAN_ENABLED", "false").lower() == "true"
 
     def validate(self) -> None:
         if not 1 <= self.jwt_expiry_minutes <= 1440:

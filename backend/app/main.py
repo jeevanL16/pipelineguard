@@ -78,6 +78,79 @@ def mount_dashboard(app: FastAPI) -> None:
         return FileResponse(dist / asset)
 
 
+def _mount_access_control(app: FastAPI, settings) -> None:
+    """Mount Phase C AccessControlMiddleware only when settings.access_enabled is True."""
+    import secrets as _secrets
+    import sys
+
+    import jwt
+
+    repo_root = str(Path(__file__).resolve().parents[2])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+
+    from security.access.config import AccessPolicyConfig, load_access_policy_file
+    from security.access.middleware import AccessControlMiddleware
+    from security.access.models import AccessPrincipal, Role
+    from security.access.rbac import AccessEvaluator
+
+    cfg = (
+        load_access_policy_file(settings.access_policy_path)
+        if settings.access_policy_path
+        else AccessPolicyConfig(enabled=True)
+    )
+    evaluator = AccessEvaluator(cfg)
+
+    def _extract_backend_principal(headers) -> AccessPrincipal | None:
+        auth_header = headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+            bound = evaluator.resolve_bearer_token(token)
+            if bound is not None:
+                return bound
+            expected_scanner = settings.scanner_api_token.encode()
+            if expected_scanner and _secrets.compare_digest(token.encode(), expected_scanner):
+                return AccessPrincipal(
+                    actor="scanner",
+                    base_role=cfg.legacy_scanner_role,
+                    auth_source="backend_scanner_token",
+                )
+            if len(settings.jwt_secret.encode()) >= 32:
+                try:
+                    payload = jwt.decode(
+                        token,
+                        settings.jwt_secret,
+                        algorithms=["HS256"],
+                        options={"require": ["sub", "exp", "iat", "role"]},
+                    )
+                    if payload.get("sub") == settings.dashboard_username:
+                        return AccessPrincipal(
+                            actor=str(payload["sub"]),
+                            base_role=cfg.legacy_operator_role,
+                            auth_source="backend_jwt",
+                        )
+                except jwt.InvalidTokenError:
+                    return None
+        explicit_role = headers.get("x-pipelineguard-role", "").strip().lower()
+        if not settings.production and explicit_role:
+            try:
+                return AccessPrincipal(
+                    actor=headers.get("x-pipelineguard-actor", "local-user"),
+                    base_role=Role(explicit_role),
+                    auth_source="dev_header",
+                )
+            except ValueError:
+                return None
+        return None
+
+    app.add_middleware(
+        AccessControlMiddleware,
+        config=cfg,
+        evaluator=evaluator,
+        principal_extractor=_extract_backend_principal,
+    )
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -99,6 +172,8 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(SecurityMiddleware, settings=settings)
+    if settings.access_enabled:
+        _mount_access_control(app, settings)
     app.add_exception_handler(RequestValidationError, invalid_request)
     app.include_router(pipelines_router)
     app.include_router(pipeline_runs_router)

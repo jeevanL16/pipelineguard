@@ -20,6 +20,7 @@ class PipelineRun(Base):
 
     branch = Column(String(255), nullable=True)
     status = Column(String(50), default="QUEUED", nullable=False)
+    risk_score = Column(Integer, nullable=True)
 
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
