@@ -50,10 +50,33 @@ class Settings:
             os.getenv("PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER", "false").lower() == "true"
         )
         self.ingest_scan_enabled = os.getenv("PIPELINEGUARD_INGEST_SCAN_ENABLED", "false").lower() == "true"
+        self.github_proxy_enabled = (
+            os.getenv("PIPELINEGUARD_GITHUB_PROXY_ENABLED", "false").lower() == "true"
+        )
+        self.github_api_base_url = os.getenv(
+            "PIPELINEGUARD_GITHUB_API_BASE_URL", "https://api.github.com"
+        ).strip().rstrip("/")
+        self.github_allowed_hosts = _list_setting(
+            "PIPELINEGUARD_GITHUB_ALLOWED_HOSTS", ("api.github.com",)
+        )
+        self.github_proxy_token_env = os.getenv("PIPELINEGUARD_GITHUB_PROXY_TOKEN_ENV", "GITHUB_TOKEN").strip()
+        self.github_proxy_timeout_seconds = float(
+            os.getenv("PIPELINEGUARD_GITHUB_PROXY_TIMEOUT", "10.0")
+        )
+        self.github_proxy_max_bytes = int(
+            os.getenv("PIPELINEGUARD_GITHUB_PROXY_MAX_BYTES", str(256 * 1024))
+        )
+        self.github_proxy_rate_limit_per_min = int(
+            os.getenv("PIPELINEGUARD_GITHUB_PROXY_RATE_LIMIT", "30")
+        )
 
     def validate(self) -> None:
         if not 1 <= self.jwt_expiry_minutes <= 1440:
             raise RuntimeError("PIPELINEGUARD_JWT_EXPIRY_MINUTES must be between 1 and 1440")
+        if self.github_proxy_timeout_seconds <= 0 or self.github_proxy_max_bytes < 1024:
+            raise RuntimeError("Invalid GitHub proxy timeout or max bytes configuration")
+        if self.github_proxy_rate_limit_per_min < 1:
+            raise RuntimeError("PIPELINEGUARD_GITHUB_PROXY_RATE_LIMIT must be >= 1")
         if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):
             raise RuntimeError("PIPELINEGUARD_ALLOWED_HOSTS must list trusted hostnames")
         for origin in self.origins:

@@ -206,7 +206,7 @@ export interface RepositoryResolution {
   defaultBranch: string;
   branches: string[];
   workflows: string[];
-  source: "github-public" | "fallback";
+  source: "github-public" | "github-proxy" | "fallback";
   notFoundOrEmpty?: boolean;
 }
 
@@ -232,14 +232,37 @@ export function suggestPipelineId(repoName: string): string {
   return candidate.slice(0, 48);
 }
 
-/** Resolve public GitHub metadata in the browser and fall back to manual fields. */
-export async function resolveRepositoryUrl(rawUrl: string): Promise<RepositoryResolution> {
+/** Resolve GitHub metadata directly or via backend proxy when VITE_USE_BACKEND_GITHUB_PROXY=true. */
+export async function resolveRepositoryUrl(
+  rawUrl: string,
+  options?: { useBackendProxy?: boolean }
+): Promise<RepositoryResolution> {
   const parsed = parseGitHubOwnerRepo(rawUrl);
   const fallbackName = parsed?.repo || "repository";
   const suggestedId = suggestPipelineId(fallbackName);
+  const useProxy =
+    options?.useBackendProxy ??
+    import.meta.env?.VITE_USE_BACKEND_GITHUB_PROXY === "true";
 
-  // Inspect public GitHub repository metadata without credentials.
-  if (parsed) {
+  if (parsed && useProxy) {
+    try {
+      const proxyRes = await fetch(
+        `/api/integrations/github/repository?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}`,
+        {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+        }
+      );
+      if (proxyRes.ok) {
+        return (await proxyRes.json()) as RepositoryResolution;
+      }
+    } catch {
+      // Fall back gracefully to manual fields if proxy is unavailable
+    }
+  }
+
+  // Inspect public GitHub repository metadata without credentials (default path when flag OFF).
+  if (parsed && !useProxy) {
     try {
       const repoRes = await fetch(
         `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,

@@ -15,6 +15,7 @@ from app.http_security import SecurityMiddleware
 from app.integrations import ensure_g1_schema_preflight, mount_access_control
 from app.routes.audit_logs import router as audit_logs_router
 from app.routes.auth_routes import router as auth_router
+from app.routes.github_proxy import router as github_proxy_router
 from app.routes.pipeline_runs import router as pipeline_runs_router
 from app.routes.pipelines import router as pipelines_router
 from app.routes.security_events import router as security_events_router
@@ -108,6 +109,7 @@ def create_app() -> FastAPI:
     app.include_router(security_events_router)
     app.include_router(audit_logs_router)
     app.include_router(auth_router)
+    app.include_router(github_proxy_router)
     app.get("/.well-known/security.txt", include_in_schema=False)(security_contact)
     app.get("/api/health")(health_check)
     app.get("/api/test")(test_connection)
