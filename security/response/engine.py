@@ -25,7 +25,7 @@ from security.response.providers import (
     compute_idempotency_key,
 )
 
-AuditSink = Callable[[ActionResult, ResponseContext], None]
+AuditSink = Callable[[ActionResult, ResponseContext], object]
 
 
 class ResponseEngine:
@@ -38,11 +38,13 @@ class ResponseEngine:
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] | None = None,
         audit_sink: AuditSink | None = None,
+        idempotency_checker: Callable[[str], bool] | None = None,
     ) -> None:
         self._config = config
         self._transport = transport
         self._clock = clock or time.monotonic
         self._audit_sink = audit_sink
+        self._idempotency_checker = idempotency_checker
         self._lock = threading.Lock()
         self._completed_keys: set[str] = set()
         self._cooldowns: dict[tuple[str, ActionKind], float] = {}
@@ -80,6 +82,8 @@ class ResponseEngine:
         now: float,
     ) -> ActionOutcome | None:
         repo_key = repository.lower()
+        if self._idempotency_checker is not None and self._idempotency_checker(idempotency_key):
+            return ActionOutcome.SKIPPED_DUPLICATE
         with self._lock:
             if idempotency_key in self._completed_keys:
                 return ActionOutcome.SKIPPED_DUPLICATE

@@ -1,5 +1,6 @@
 """PipelineGuard Incident Response package (Component 5)."""
 
+from security.response.audit import ResponseAuditLogger
 from security.response.config import (
     ResponseConfigError,
     ResponsePolicyConfig,
@@ -26,6 +27,7 @@ __all__ = [
     "GitHubActionsProvider",
     "GitHubApiSettings",
     "ResponseAction",
+    "ResponseAuditLogger",
     "ResponseConfigError",
     "ResponseContext",
     "ResponseEngine",
