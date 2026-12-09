@@ -1,5 +1,14 @@
 """PipelineGuard Extended Secrets Protection package (Log/Env Scanner, Backends, Rotation)."""
 
+from security.secrets.protection.backends import (
+    AwsSecretsManagerBackend,
+    AzureKeyVaultBackend,
+    BackendOperationResult,
+    SecretMetadata,
+    SecretsBackend,
+    SecretsBackendDependencyError,
+    VaultSecretsBackend,
+)
 from security.secrets.protection.config import (
     AwsSecretsBackendConfig,
     AzureKeyVaultBackendConfig,
@@ -25,15 +34,22 @@ from security.secrets.protection.redact import (
 
 __all__ = [
     "AwsSecretsBackendConfig",
+    "AwsSecretsManagerBackend",
+    "AzureKeyVaultBackend",
     "AzureKeyVaultBackendConfig",
+    "BackendOperationResult",
     "LogEnvScanner",
     "LogScannerConfig",
     "RotationPolicyConfig",
     "SecretFindingRecord",
+    "SecretMetadata",
     "SecretRedactingFilter",
+    "SecretsBackend",
+    "SecretsBackendDependencyError",
     "SecretsProtectionConfig",
     "SecretsProtectionConfigError",
     "VaultBackendConfig",
+    "VaultSecretsBackend",
     "load_secrets_config_file",
     "redact_exception_and_traceback",
     "redact_secret_text",
