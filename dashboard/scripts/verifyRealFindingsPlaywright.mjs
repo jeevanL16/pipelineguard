@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -29,10 +30,11 @@ function resolveChromiumExecutable() {
 }
 
 function startPreviewServer() {
+  const viteBin = path.join(DASHBOARD_DIR, "node_modules", "vite", "bin", "vite.js");
   const child = spawn(
-    process.platform === "win32" ? "npx.cmd" : "npx",
-    ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
-    { cwd: DASHBOARD_DIR, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" }
+    process.execPath,
+    [viteBin, "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
+    { cwd: DASHBOARD_DIR, stdio: ["ignore", "pipe", "pipe"] }
   );
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Preview server timeout")), 15000);
@@ -60,8 +62,13 @@ async function runAxe(page, label) {
     });
   });
   if (res.violations.length > 0) {
+    const diag = await page.evaluate(() => ({
+      url: location.href,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      theme: document.documentElement.dataset.theme || localStorage.getItem("pg-theme") || "unknown",
+    }));
     throw new Error(
-      `Axe violations on ${label}: ${JSON.stringify(
+      `Axe violations on ${label} (${JSON.stringify(diag)}): ${JSON.stringify(
         res.violations.map((v) => ({
           id: v.id,
           impact: v.impact,
@@ -98,6 +105,8 @@ async function main() {
 
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(String(e)));
+
+    try {
 
     // Mock GitHub API responses cleanly
     await page.route("https://api.github.com/**", async (route) => {
@@ -384,6 +393,15 @@ async function main() {
         2
       )
     );
+    } catch (err) {
+      const diagUrl = page.url();
+      const diagText = await page.locator("body").innerText().catch(() => "");
+      const outDir = path.join(os.tmpdir(), "pipelineguard-playwright-diag");
+      fs.mkdirSync(outDir, { recursive: true });
+      await page.screenshot({ path: path.join(outDir, "failure.png") }).catch(() => {});
+      console.error(`FAILURE DIAGNOSTIC URL=${diagUrl}\nBODY=${diagText.slice(0, 1000)}`);
+      throw err;
+    }
   } finally {
     await browser.close();
     server.kill();

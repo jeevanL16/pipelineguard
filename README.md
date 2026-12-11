@@ -64,8 +64,8 @@ Gatehouse uses dark navy and light themes, a cyan accent, and self-hosted Inter 
 | **Findings & Evidence Drawer** | `/app/findings` | URL-synced severity/status filter chips, `@tanstack/react-table` sticky headers, `28/36/44px` density persistence, `j`/`k`/`Enter`/`Escape` keyboard nav, slide-out YAML evidence + diff drawer, `useOptimistic` updates inside `startTransition`, and 6-second **Undo** toasts. |
 | **Incidents, Workflows & Secrets** | `/app/incidents`, `/workflows`, `/secrets` | High/critical active triage workspace, full filterable 23-rule catalog, and masked secret findings + Gitleaks severity table. |
 | **Artifacts Verifier** | `/app/artifacts` | Browser-side SHA-256 verification with a result seal and session history. |
-| **Pipelines & Progressive Connect** | `/app/pipelines` | The Connect Repository form reads public GitHub metadata in the browser, suggests a pipeline ID and branches, and supports manual entry. |
-| **Runs, Audit log & Settings** | `/app/runs`, `/app/audit`, `/app/settings` | Execution telemetry, a status-transition audit trail, API diagnostics, theme preferences, and operator sign-in and sign-out. |
+| **Pipelines & Real Repository Scans** | `/app/pipelines` | Connects GitHub repositories (`owner/repo`), flags duplicates, triggers bounded in-memory CI workflow + secret scans on connect or manual rescan, and surfaces real `last_scan_status`, commit SHA, or `"No CI files found"` / GitHub API errors. |
+| **Runs, Audit log & Settings** | `/app/runs`, `/app/audit`, `/app/settings` | Scoped `?pipeline=` execution telemetry, immutable status-transition + auto-resolve audit trail (`reason`), API diagnostics, theme preferences, and operator sign-in and sign-out. |
 | **Command Palette** | `Ctrl+K` / `⌘K` | `cmdk` dialog searching Recent items, Findings, Pipelines, Pages, and Quick Actions. |
 
 ---
@@ -159,7 +159,6 @@ Copy `.env.example` to `.env` (for quick local testing, SQLite works with zero e
 # Windows PowerShell
 Copy-Item .env.example .env
 pip install -r requirements.txt
-python seed.py
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header --no-access-log
 ```
 
@@ -168,9 +167,10 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header -
 cp .env.example .env
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header --no-access-log --reload
 ```
+
+> **Real scans vs. optional demo fixtures:** Demo seed data is OFF by default (`PIPELINEGUARD_DEMO_MODE=false`) so newly connected GitHub repositories only show real in-memory scan results. To populate optional demo fixtures locally, explicitly run `$env:PIPELINEGUARD_DEMO_MODE="true"; python seed.py` (or run `python -m backend.app.migrate purge-demo --yes` to remove demo-tagged rows cleanly).
 
 Backend endpoints are served at `http://127.0.0.1:8000` (OpenAPI Swagger UI at `http://127.0.0.1:8000/docs`).
 
@@ -209,10 +209,11 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 | `/api/auth/login` | `POST` | Sign in as operator. Browser callers request a session cookie and API callers receive an expiring bearer token. |
 | `/api/auth/session` | `GET` | Check browser session and local development access |
 | `/api/auth/logout` | `POST` | Revoke the browser session |
-| `/api/pipelines` | `GET` / `POST` | List monitored repositories or register a new pipeline |
-| `/api/pipelines/{pipeline_id}` | `GET` | Fetch single pipeline metadata |
-| `/api/runs` | `GET` / `POST` | List or record pipeline execution telemetry |
-| `/api/events` | `GET` / `POST` | List or ingest security findings |
+| `/api/pipelines` | `GET` / `POST` | List monitored repositories (filtered by `is_demo`) or register a repository (`409` on duplicate repo+branch) and queue an initial CI scan |
+| `/api/pipelines/{pipeline_id}` | `GET` / `DELETE` | Fetch single pipeline metadata or delete a pipeline and its scoped telemetry |
+| `/api/pipelines/{pipeline_id}/scan` | `POST` | Trigger a rate-limited background in-memory CI workflow & secret scan (`202 Accepted`) |
+| `/api/runs` | `GET` / `POST` | List (`?pipeline_id=`) or record pipeline execution telemetry |
+| `/api/events` | `GET` / `POST` | List (`?pipeline_id=`) or ingest security findings |
 | `/api/events/{event_id}/status` | `PATCH` | Transition status (`OPEN`, `INVESTIGATING`, `RESOLVED`, `FALSE_POSITIVE`) + write `AuditLog` |
 | `/api/audit-logs` | `GET` | Retrieve append-only status audit trail |
 

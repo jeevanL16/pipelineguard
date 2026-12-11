@@ -8,9 +8,10 @@ From `backend/`, copy `.env.example` to `.env` for a new setup and install the P
 
 ```powershell
 python -m pip install -r requirements.txt
-python seed.py
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header --no-access-log
 ```
+
+Optional sample demo records require setting `PIPELINEGUARD_DEMO_MODE=true` before running `python seed.py`. By default, demo records are hidden and newly connected repositories trigger real in-memory workflow and secret scans.
 
 In another terminal, from `dashboard/`:
 

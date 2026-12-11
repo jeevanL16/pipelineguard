@@ -59,6 +59,19 @@ Every Phase B–G capability ships **OFF by default** (`false` / `dry_run: true`
 | `PIPELINEGUARD_ALERT_ON_STATUS_CHANGE` | `"false"` | Dispatch Slack alert on event status change | Off by default to limit alert noise |
 | `VITE_USE_BACKEND_GITHUB_PROXY` | Unset (`false`) | Frontend build flag routing repo lookup via backend | Used during `npm run build` in `dashboard/` |
 
+### 1.3 Repository Scanning & Demo Data Isolation Flags (`R1`–`R5`, `backend/app/config.py`)
+
+| Variable | Default | Enables / Purpose | Notes |
+|---|---|---|---|
+| `PIPELINEGUARD_DEMO_MODE` | `"false"` | Include seeded `is_demo=true` rows in API lists & allow `seed.py` | When `false`, seeded demo rows remain excluded from console & counts |
+| `PIPELINEGUARD_SCAN_ON_CONNECT` | `"true"` | Trigger bounded background CI scan on `POST /api/pipelines` | Also triggerable on demand via `POST /api/pipelines/{id}/scan` |
+| `PIPELINEGUARD_SCAN_MAX_FILES` | `"25"` | Maximum CI workflow/config files fetched per scan (`>= 1`) | Enforced by `backend/app/services/repo_scanner.py` |
+| `PIPELINEGUARD_SCAN_MAX_FILE_BYTES` | `"262144"` | Maximum decoded byte size per CI file (`256 KiB`) | Must be `>= 1024`; decoded & scanned strictly in memory (`yaml.safe_load`) |
+| `PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES` | `"1048576"` | Maximum total byte budget across all CI files per scan (`1 MiB`) | Fails scan cleanly if exceeded |
+| `PIPELINEGUARD_SCAN_RATE_LIMIT` | `"20"` | Rate limit (`requests / minute`) on manual scan triggers (`>= 1`) | Shared per-operator sliding window on `POST /api/pipelines/{id}/scan` |
+
+> **Single-Operator Scope Note (`R5`):** PipelineGuard authenticates a single operator account (`DashboardUser`) plus CI scanner bearer tokens; per-user ownership / multi-tenant isolation columns are intentionally omitted at this stage. All API list queries filter cleanly by `pipeline_id` and `is_demo`.
+
 ---
 
 ## 2. Database Migrations Runbook (`python -m backend.app.migrate`)
@@ -70,6 +83,11 @@ Backend uses an idempotent SQLAlchemy migration CLI supporting both **SQLite** a
 - **G1 Nullable Columns ([`backend/app/migrations/g1_additive_columns.py`](file:///d:/pipelineguard/backend/app/migrations/g1_additive_columns.py)):**
   - `security_events`: `file_path VARCHAR(500)`, `line_number INTEGER`, `code_snippet VARCHAR(512)`
   - `pipeline_runs`: `risk_score INTEGER`
+- **R2 Real Scans & Demo Isolation Columns ([`backend/app/migrations/r2_real_scans_and_demo.py`](file:///d:/pipelineguard/backend/app/migrations/r2_real_scans_and_demo.py)):**
+  - `pipelines`: `is_demo BOOLEAN`, `last_scan_at DATETIME`, `last_scan_status VARCHAR(24)`, `last_scan_ref VARCHAR(120)`, `last_scan_error VARCHAR(500)`, `last_scan_files INTEGER`
+  - `pipeline_runs`: `is_demo BOOLEAN`
+  - `security_events`: `is_demo BOOLEAN`, `fingerprint VARCHAR(128)` (indexed via `ix_security_events_fingerprint`), `commit_sha VARCHAR(64)`
+  - `audit_logs`: `is_demo BOOLEAN`, `reason VARCHAR(500)`
 - **Phase B/C/E Additive Tables:**
   - `response_action_logs` (`security/response/migrations/m001_response_action_logs.py`)
   - `jit_role_grants`, `mfa_enrollments`, `mfa_used_tokens`, `access_audit_logs` (`security/access/migrations/m001..m003`)
@@ -81,8 +99,12 @@ Backend uses an idempotent SQLAlchemy migration CLI supporting both **SQLite** a
 # Preview planned SQL/steps without mutating the database
 python -m backend.app.migrate upgrade --dry-run --json
 
-# Apply all additive G1 columns + Phase B/C/E tables idempotently
+# Apply all additive G1 + R2 columns and Phase B/C/E tables idempotently
 python -m backend.app.migrate upgrade --json
+
+# Inspect or remove rows tagged is_demo=true (never modifies real repository scan rows)
+python -m backend.app.migrate purge-demo --dry-run
+python -m backend.app.migrate purge-demo --yes
 
 # Override database URL explicitly (e.g., PostgreSQL)
 python -m backend.app.migrate upgrade --database-url "postgresql+psycopg2://user:pass@127.0.0.1:5432/pipelineguard"

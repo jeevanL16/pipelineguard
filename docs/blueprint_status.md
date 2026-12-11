@@ -1,8 +1,8 @@
 # PipelineGuard (`[PRJ-30]`) — Blueprint Status & Verification Matrix
 
 **Audit Date:** 2026-12-11  
-**Branch / Tag Verified:** `feat/blueprint-completion` @ `c5ce00ac8c51bf31caeae70ed4a60adf47785725` (`main` @ `blueprint-final`)  
-**GitHub Actions Runs:** https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122 (`12/12` jobs `completed | success`, including live Vault dev container & live Cosign keyed sign/verify) | https://github.com/jeevanL16/pipelineguard/actions/runs/48728024612 (`10/10`)
+**Blueprint CI Baseline (`main` @ `blueprint-final`):** https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122 (`12/12` jobs `completed | success`, including live Vault dev container & live Cosign keyed sign/verify) | https://github.com/jeevanL16/pipelineguard/actions/runs/48728024612 (`10/10`)  
+**Local Branch Updated (`fix/real-findings` — Pending Push & CI):** Real GitHub CI scan-on-connect & rescan reconciliation (`repo_scanner.py`), demo isolation (`is_demo` + `PIPELINEGUARD_DEMO_MODE=false`), server-side `?pipeline_id=` scoping, and `/app` bundle isolation (`verifyRealFindingsPlaywright.mjs` + `34` local backend tests passing).
 
 ---
 
@@ -43,7 +43,7 @@ Every `[PRJ-30]` requirement, component, technology stack entry, and priority it
 | **Problem 2: Pipeline Secrets Exposure** *(secrets in logs/env, rotation, access control)* | **`Partial / Future`** | `LogEnvScanner` & API ingest redaction **`Implemented`** (`test_log_scanner.py`, `test_security_event_redaction_and_optional_ingest_log_scan`); Gitleaks CLI `v8.30.1` ([job 149802902318](https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122/job/149802902318): **35 passed**) & live `hashicorp/vault:1.18.3` dev container ([job 149802902259](https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122/job/149802902259)) **`CI-verified`**. | AWS/Azure KMS are `Mock-verified`/`Library-only`; `RotationWorkflow` lacks FastAPI HTTP routes (**`Library-only`** / **`Partial / Future`**). |
 | **Problem 3: Artifact Poisoning** *(tampered outputs, integrity verification & signing)* | **`Partial / Future`** | Chunked SHA-256 (**70 passed** CI [job 149802902262](https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122/job/149802902262)), Ed25519, and SLSA v0.2/v1 verifier **`Implemented`**; live `cosign v2.4.1` keyed sign/verify ([job 149802903293](https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122/job/149802903293)) **`CI-verified`**. | Keyless Cosign OIDC remains `Mock-verified`; Artifactory/Nexus/CodeArtifact adapters have no CLI subcommands (`Library-only`) and no live registry test (**`Partial / Future`**). |
 | **Problem 4: Supply Chain Integration** *(third-party plugins/actions & dependencies)* | **`Partial / Future`** | `PG-WF-019` SHA pinning & `PG-WF-020` **`Implemented`** (`test_detector_supply_chain.py`); Multi-CI fixtures **`Mock-verified`**. | CycloneDX SBOM & OSV vulnerability vetting ([`security/ci/vetting.py`](file:///d:/pipelineguard/security/ci/vetting.py)) are `Library-only` (no CLI/API wiring) and live multi-CI runner execution is **`Partial / Future`**. |
-| **Problem 5: Visibility and Auditing** *(execution visibility, forensic audit logs)* | **`Partial / Future`** | SQLite ORM, atomic `AuditLog`, Slack alerts, `/metrics`, redacted JSON logging, Forensics zip & Gatehouse v2 UI (`19` Vitest + `88` Playwright/axe checks) **`Implemented`**; Postgres 16 CI **`CI-verified`**. | Live webhook ingestion ([`security/ci/telemetry.py`](file:///d:/pipelineguard/security/ci/telemetry.py)) has no FastAPI route (`Library-only`); ELK/Datadog & live cluster observability are **`Partial / Future`**. |
+| **Problem 5: Visibility and Auditing** *(execution visibility, forensic audit logs)* | **`Partial / Future`** | SQLite ORM, real GitHub scan-on-connect/rescan (`repo_scanner.py`), `?pipeline_id=` server scoping, demo isolation (`is_demo`), atomic `AuditLog`, Slack alerts, `/metrics`, redacted JSON logging, Forensics zip & Gatehouse v2 UI (`22` Vitest + `88` visual / R9 Playwright+axe checks) **`Implemented`**; Postgres 16 CI **`CI-verified`**. | Live webhook ingestion ([`security/ci/telemetry.py`](file:///d:/pipelineguard/security/ci/telemetry.py)) has no FastAPI route (`Library-only`); multi-tenant per-user pipeline ownership & ELK/Datadog observability remain **`Partial / Future`**. |
 
 ---
 
@@ -56,7 +56,7 @@ Every `[PRJ-30]` requirement, component, technology stack entry, and priority it
 | **Component 1: Workflow Monitoring Engine** | **`Partial / Future`** | Static GitHub Actions AST **`Implemented`**; Multi-CI adapters **`Mock-verified`**; Webhook/telemetry & CycloneDX/OSV **`Library-only`**; live FastAPI webhook route & kernel/eBPF resource/syscall tracing **`Partial / Future`**. |
 | **Component 2: Secrets Protection Engine** | **`Partial / Future`** | Streaming `LogEnvScanner` **`Implemented`**; Gitleaks CLI & live Vault dev container **`CI-verified`**; AWS/Azure KMS **`Mock-verified`**; `RotationWorkflow` **`Library-only`** (no HTTP rotation endpoint); live AWS/Azure KMS execution **`Partial / Future`**. |
 | **Component 3: Artifact Integrity Engine** | **`Partial / Future`** | SHA-256 CLI/Web Crypto, Ed25519 signing & SLSA v0.2/v1 provenance CLI **`Implemented`**; live `cosign v2.4.1` keyed sign/verify **`CI-verified`**; Artifactory/Nexus/CodeArtifact adapters **`Library-only`** / **`Mock-verified`**; live registries & keyless OIDC **`Partial / Future`**. |
-| **Component 4: Access Control Layer** | **`Partial / Future`** | Argon2id/JWT auth, RBAC middleware & access audit logs **`Implemented`**; `JitElevationService` & `MfaService` tested in `security/access/tests/` as **`Library-only`** with no FastAPI HTTP endpoints exposed (**`Partial / Future`**). |
+| **Component 4: Access Control Layer** | **`Partial / Future`** | Argon2id/JWT auth, RBAC middleware & access audit logs **`Implemented`** *(single-operator `DashboardUser` model; no per-user pipeline ownership columns yet)*; `JitElevationService` & `MfaService` tested in `security/access/tests/` as **`Library-only`** with no FastAPI HTTP endpoints exposed (**`Partial / Future`**). |
 | **Component 5: Incident Response Orchestration** | **`Mock-verified`** | CI `BLOCK` exits, Slack webhook alerts, rule remediations & SHA-256 `ForensicCollector` zip **`Implemented`**; `GitHubActionsProvider` (`cancel_run`, `disable_workflow`) & `RollbackAction` wired via G0 `--response` and **`Mock-verified`** (`httpx.MockTransport`). |
 
 ### 4.2 Granular Component Sub-Capability Matrix (`15` Rows)
@@ -85,9 +85,9 @@ Every `[PRJ-30]` requirement, component, technology stack entry, and priority it
 
 | Blueprint Category | Blueprint / Extended Stack Item | Lowest Roll-Up Status | Verified Scope & Cited Evidence / Exact Limitation |
 |---|---|---|---|
-| **Core Backend** | Python 3.11 + FastAPI (`backend/`) | **`Implemented`** | FastAPI `0.142.2`, Starlette `1.7.0`, Pydantic `2.13.5`; `27 passed, 1 skipped` locally & `28 passed` in Postgres CI ([`backend/tests/`](file:///d:/pipelineguard/backend/tests/)). |
+| **Core Backend** | Python 3.11 + FastAPI (`backend/`) | **`Implemented`** | FastAPI `0.142.2`, Starlette `1.7.0`, Pydantic `2.13.5`; hardened GitHub repo scan-on-connect & `?pipeline_id=` scoping; **`34 passed, 1 skipped`** locally (`92.31%` cov on new/updated modules) & `28 passed` on prior `blueprint-final` Postgres CI ([`backend/tests/`](file:///d:/pipelineguard/backend/tests/)). |
 | **Core Backend** | Go / Java (Spring Boot) / Django / Flask | **`Partial / Future`** | Not implemented; consolidated on Python 3.11 + FastAPI. |
-| **Frontend (UI)** | React 19 + TypeScript 7 + Vite 8 + Tailwind v4 | **`Implemented`** | [`dashboard/`](file:///d:/pipelineguard/dashboard/): **19 passed** (`7` Vitest files), `vite build` (`2,858` modules), **88/88** Playwright + `axe-core` WCAG 2.1 AA checks (**0 violations**). |
+| **Frontend (UI)** | React 19 + TypeScript 7 + Vite 8 + Tailwind v4 | **`Implemented`** | [`dashboard/`](file:///d:/pipelineguard/dashboard/): **22 passed** (`8` Vitest files), `vite build` (`2,859` modules), `/app` bundle isolation verified (`verifyBundleIsolation.mjs`), plus **`verifyRealFindingsPlaywright.mjs`** (`0` axe WCAG violations) & `88` visual gate checks on `blueprint-final`. |
 | **CI/CD Integration** | GitHub Actions *(static AST + self-CI + telemetry client)* | **`Library-only`** | Workflow AST `Implemented` (`383 passed`), self-CI green; `GitHubTelemetryClient` (`security/ci/telemetry.py`) has no FastAPI webhook route (**`Library-only`** & `Mock-verified`). |
 | **CI/CD Integration** | GitLab CI / Jenkinsfile / CircleCI / Tekton | **`Mock-verified`** | Static adapters (`security/ci/adapters.py`) wired to `scan --ci-adapters`; verified on synthetic config fixtures (`test_ci_adapters.py`), no live runners. |
 | **Secrets Management** | HashiCorp Vault | **`CI-verified`** | `VaultSecretsBackend` (`backends.py`) passed live `rotate -> read_metadata (v1/v2) -> revoke` against `hashicorp/vault:1.18.3` in [job 149802902259](https://github.com/jeevanL16/pipelineguard/actions/runs/48731875122/job/149802902259) (`test_optional_vault_dev_container_integration` PASSED). |
@@ -100,7 +100,7 @@ Every `[PRJ-30]` requirement, component, technology stack entry, and priority it
 | **Monitoring** | Prometheus `/metrics` | **`Implemented`** | Token-protected `/metrics` (`observability.py`) + [`deploy/docker/prometheus.yml`](file:///d:/pipelineguard/deploy/docker/prometheus.yml); verified in `test_metrics_disabled_by_default_and_protected_when_enabled`. |
 | **Monitoring** | Structured JSON Logging & Grafana Compose Config | **`CI-verified`** | `RedactingJsonFormatter` `Implemented` (`test_structured_json_logging_with_phase_e_redaction`); Grafana service validated via `docker compose config --quiet` ([job 149790246234](https://github.com/jeevanL16/pipelineguard/actions/runs/48728024612/job/149790246234)). |
 | **Monitoring** | ELK Stack & Datadog | **`Partial / Future`** | Omitted; JSON stdout logging can feed external shippers later. |
-| **Database** | SQLite (Default) | **`Implemented`** | SQLAlchemy `2.1.2` default DB, auto-upgraded via startup preflight (`ensure_g1_schema_preflight`) & `python -m backend.app.migrate`. |
+| **Database** | SQLite (Default) | **`Implemented`** | SQLAlchemy `2.1.2` default DB, auto-upgraded via startup preflight (`ensure_g1_schema_preflight` applying G1 + R2 `is_demo`/scan-state migrations) & `python -m backend.app.migrate` (`upgrade`, `downgrade`, `purge-demo`). |
 | **Database** | PostgreSQL (`psycopg2-binary`) | **`CI-verified`** | Upgrade, downgrade (`--yes`), and pre-G1 preflight executed against `postgres:16-alpine` ([job 149790246251](https://github.com/jeevanL16/pipelineguard/actions/runs/48728024612/job/149790246251): **28 passed, 0 skipped**). |
 | **Database** | MongoDB & TimescaleDB | **`Partial / Future`** | Not implemented; all relational & audit storage uses SQLAlchemy (SQLite / PostgreSQL). |
 | **Containers** | Docker & Docker Compose | **`CI-verified`** | Pinned `@sha256:` Dockerfiles (`hadolint` clean), `docker compose config --quiet`, and live `/api/health` + `/healthz` smoke tests green in [job 149790246234](https://github.com/jeevanL16/pipelineguard/actions/runs/48728024612/job/149790246234). |
@@ -122,17 +122,17 @@ Every `[PRJ-30]` requirement, component, technology stack entry, and priority it
 
 ## 7. Real Executed Test Counts Snapshot (2026-12-11)
 
-| Suite | Command / Environment | Passed | Skipped | Failed | Coverage |
+| Suite | Command / Environment | Passed | Skipped | Failed | Coverage / Verification Scope |
 |---|---|---:|---:|---:|---|
 | Workflow Security | Local (`python -m pytest security/workflow/tests`) | **383** | 0 | 0 | **97.46%** (`>=90%` gate) |
-| Secrets Security (Gitleaks CLI) | Local Windows (`gitleaks` absent) / Ubuntu CI (`v8.30.1`) | **23** (local) / **35** (CI) | 12 (local) / **0** (CI) | 0 | n/a |
-| Artifact Hashing Security | Local Windows / Ubuntu CI (POSIX `chmod 0o000`) | **69** (local) / **70** (CI) | 1 (local) / **0** (CI) | 0 | n/a |
-| Incident Response (`Phase B`) | Local (`security/response/tests`) & CI | **24** | 0 | 0 | Verified in suite |
-| Access Control (`Phase C`) | Local (`security/access/tests`) & CI | **14** | 0 | 0 | Verified in suite |
-| Artifact Integrity (`Phase D`) | Local (`security/artifacts/integrity/tests`) & CI Cosign job | **20** (local) / **21** (with CI Cosign) | 1 *(Cosign local)* / **0** (CI Cosign job) | 0 | Verified in suite |
-| Secrets Protection (`Phase E`) | Local (`security/secrets/protection/tests`) & CI Vault job | **21** (local) / **22** (with CI Vault) | 1 *(Docker Vault)* / **0** (CI Vault job) | 0 | Verified in suite |
-| CI Adapters, Telemetry & Vetting (`Phase F`) | Local (`security/ci/tests`) & CI | **20** | 0 | 0 | Verified in suite |
-| G0 Integration Hooks (`Phase G`) | Local (`security/integration/tests`) & CI | **5** | 0 | 0 | `g0_hooks.py` verified |
-| Backend API & G1–G4 Migrations | Local SQLite (`27+1 skipped`) / Ubuntu Postgres 16 CI | **27** (local) / **28** (CI) | 1 (local) / **0** (CI) | 0 | **95.69%** local / **95.89%** CI (`integrations.py` **98%**) |
-| Dashboard Unit Tests (`Vitest`) | Local (`dashboard/`, `npx vitest run`) & CI | **19** (`7` files) | 0 | 0 | n/a |
-| Dashboard Playwright + `axe-core` | Local (`dashboard/`, `npm run audit:visual`) | **88** views + **9** interactive | 0 | 0 | **`0` axe WCAG violations**, **`0` errors** |
+| Secrets Security (Gitleaks CLI) | Local Windows (`gitleaks` absent) / Prior Ubuntu CI (`v8.30.1`) | **23** (local) / **35** (CI) | 12 (local) / **0** (CI) | 0 | `CI-verified` on `blueprint-final` (`48731875122`) |
+| Artifact Hashing Security | Local Windows / Prior Ubuntu CI (POSIX `chmod 0o000`) | **69** (local) / **70** (CI) | 1 (local) / **0** (CI) | 0 | `CI-verified` on `blueprint-final` (`48731875122`) |
+| Incident Response (`Phase B`) | Local (`security/response/tests`) | **24** | 0 | 0 | Verified in suite |
+| Access Control (`Phase C`) | Local (`security/access/tests`) | **14** | 0 | 0 | Verified in suite *(Single-operator API + RBAC middleware; JIT/MFA library-only)* |
+| Artifact Integrity (`Phase D`) | Local (`security/artifacts/integrity/tests`) / Prior CI Cosign | **20** (local) / **21** (CI) | 1 *(Cosign local)* / **0** (CI) | 0 | Live keyed Cosign `CI-verified` (`48731875122`) |
+| Secrets Protection (`Phase E`) | Local (`security/secrets/protection/tests`) / Prior CI Vault | **21** (local) / **22** (CI) | 1 *(Docker Vault)* / **0** (CI) | 0 | Live Vault container `CI-verified` (`48731875122`) |
+| CI Adapters, Telemetry & Vetting (`Phase F`) | Local (`security/ci/tests`) | **20** | 0 | 0 | Verified in suite |
+| G0 Integration Hooks (`Phase G`) | Local (`security/integration/tests`) | **5** | 0 | 0 | `g0_hooks.py` verified |
+| Backend API, G1–G4 & R1–R9 Scans | Local SQLite (`34+1 skipped`) / Prior Postgres 16 CI | **34** (local) / **28** (prior CI) | 1 *(Postgres local)* / **0** (prior CI) | 0 | **92.31%** new/updated modules (`integrations.py` **98%**, `repo_scanner.py` **90%**) |
+| Dashboard Unit Tests (`Vitest`) | Local (`dashboard/`, `npx vitest run`) | **22** (`8` files) | 0 | 0 | `verifyBundleIsolation.mjs`: 15 `/app` chunks clean |
+| Dashboard Playwright + `axe-core` | Local (`verifyRealFindingsPlaywright.mjs` + prior `audit:visual`) | **R9(f) E2E** + **88** views | 0 | 0 | **`0` axe WCAG violations**, **`0` console/page errors** |
