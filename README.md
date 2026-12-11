@@ -247,6 +247,8 @@ The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 
 ## Documentation Index
 
+- [Blueprint Status & Evidence Matrix (`[PRJ-30]`)](./docs/blueprint_status.md)
+- [Feature Flags, Migrations & Live Verification Runbook](./docs/FEATURE_FLAGS_AND_RUNBOOK.md)
 - [Dashboard setup and design tokens](./dashboard/README.md)
 - [Gatehouse design reference](./DESIGN.md)
 - [Dashboard build tracker](./dashboard/docs/BUILD_TRACKER.md)
