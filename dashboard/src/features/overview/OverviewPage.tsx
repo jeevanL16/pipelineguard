@@ -32,13 +32,13 @@ import {
 export function OverviewPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { openConnectDialog } = useOutletContext<DashboardOutletContext>();
+  const { openConnectDialog, selectedPipelineId } = useOutletContext<DashboardOutletContext>();
   const { pushToast } = useToast();
 
-  const eventsQuery = useFindingsQuery();
+  const eventsQuery = useFindingsQuery(selectedPipelineId);
   const pipelinesQuery = usePipelinesQuery();
-  const runsQuery = useRunsQuery();
-  const auditQuery = useAuditLogsQuery();
+  const runsQuery = useRunsQuery(selectedPipelineId);
+  const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
 
   const [metricsDate] = useState(Date.now);
@@ -63,6 +63,17 @@ export function OverviewPage() {
 
   const events = eventsQuery.data ?? [];
   const pipelines = pipelinesQuery.data ?? [];
+  const scopedPipelines = useMemo(
+    () =>
+      selectedPipelineId
+        ? pipelines.filter((p) => p.pipeline_id === selectedPipelineId)
+        : pipelines,
+    [pipelines, selectedPipelineId]
+  );
+  const selectedPipelineMeta = useMemo(
+    () => (selectedPipelineId ? scopedPipelines[0] ?? null : null),
+    [scopedPipelines, selectedPipelineId]
+  );
   const runs = runsQuery.data ?? [];
   const auditLogs = auditQuery.data ?? [];
 
@@ -194,8 +205,8 @@ export function OverviewPage() {
     !(lowCount === 0 && lastNonZeroStart > 80);
 
   const pipelineRiskRows = useMemo(
-    () => groupPipelineRiskSummaries(pipelines, events),
-    [events, pipelines]
+    () => groupPipelineRiskSummaries(scopedPipelines, events),
+    [events, scopedPipelines]
   );
 
   const recentDecisions = useMemo(
@@ -291,7 +302,7 @@ export function OverviewPage() {
               compactIntro
               onSuccess={(id) => {
                 pushToast({
-                  message: `Repository connected (${id}). First scan queued.`,
+                  message: `Repository connected (${id}). Scanning CI workflows…`,
                   tone: "pass",
                 });
                 navigate("/app/pipelines");
@@ -300,12 +311,12 @@ export function OverviewPage() {
 
             <div className="pt-4 border-t border-[var(--pg-line)]">
               <div className="pg-label-sm text-[var(--pg-text-muted)] mb-2">
-                What runs on connect
+                Automated scan pipeline
               </div>
               <ol className="m-0 pl-4 space-y-1 pg-body-sm text-[var(--pg-text-muted)]">
-                <li>Reads workflow files under `.github/workflows`</li>
-                <li>Evaluates workflow rules PG-WF-001 through PG-WF-023</li>
-                <li>Calculates deterministic risk score and writes audit records</li>
+                <li>Resolves your default branch commit SHA via GitHub REST API</li>
+                <li>Scans `.github/workflows/*.yml` and CI configs in memory (never executes code)</li>
+                <li>Records SHA-pinned findings, run risk score, and scan audit status</li>
               </ol>
             </div>
           </div>
@@ -331,6 +342,23 @@ export function OverviewPage() {
         />
       )}
 
+      {selectedPipelineMeta?.last_scan_status === "failed" && selectedPipelineMeta.last_scan_error && (
+        <ErrorPanel
+          message={`Latest scan failed for ${selectedPipelineMeta.pipeline_id}: ${selectedPipelineMeta.last_scan_error}`}
+          onRetry={() => pipelinesQuery.refetch()}
+        />
+      )}
+
+      {selectedPipelineMeta?.last_scan_status === "done" &&
+        (selectedPipelineMeta.last_scan_files ?? 0) === 0 && (
+          <div
+            role="status"
+            className="rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-raised)] px-4 py-3 text-[13px] text-[var(--pg-text-muted)]"
+          >
+            {selectedPipelineMeta.pipeline_id}: No CI files found in `.github/workflows` or supported CI configs.
+          </div>
+        )}
+
       {/* Cardless Posture Block + Full-Width Stacked Severity Bar */}
       <section aria-label="Security posture summary" className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -347,7 +375,19 @@ export function OverviewPage() {
                     1,
                     openPipelinesCount
                   )} pipeline${openPipelinesCount === 1 ? "" : "s"}.`
-                : `All ${pipelines.length} connected pipelines pass workflow checks.`}
+                : selectedPipelineMeta
+                ? selectedPipelineMeta.last_scan_status === "failed"
+                  ? `Latest scan failed for ${selectedPipelineMeta.pipeline_id}.`
+                  : selectedPipelineMeta.last_scan_status === "queued" ||
+                    selectedPipelineMeta.last_scan_status === "running"
+                  ? `Scanning ${selectedPipelineMeta.pipeline_id}…`
+                  : selectedPipelineMeta.last_scan_status === "done" &&
+                    (selectedPipelineMeta.last_scan_files ?? 0) === 0
+                  ? `No CI files found in ${selectedPipelineMeta.pipeline_id}.`
+                  : selectedPipelineMeta.last_scan_status === "never"
+                  ? `${selectedPipelineMeta.pipeline_id} has not been scanned yet.`
+                  : `${selectedPipelineMeta.pipeline_id} passed workflow checks (${selectedPipelineMeta.last_scan_files ?? 0} files scanned).`
+                : `No open findings across ${pipelines.length} connected pipeline${pipelines.length === 1 ? "" : "s"}.`}
             </h2>
             <p className="text-[15px] leading-[1.5] text-[var(--pg-text-muted)] m-0">
               {oldestSentence}
@@ -357,7 +397,7 @@ export function OverviewPage() {
         </div>
         <dl className="pg-kpis" aria-label="Pipeline metrics">
           <OverviewMetric label="Open findings" dates={openEvents.map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
-          <OverviewMetric label="Connected pipelines" dates={pipelines.map((item) => item.created_at)} now={metricsDate} />
+          <OverviewMetric label={selectedPipelineId ? "Selected pipeline" : "Connected pipelines"} dates={scopedPipelines.map((item) => item.created_at)} now={metricsDate} />
           <OverviewMetric label="Recorded runs" dates={runs.map((item) => item.started_at ?? item.created_at)} now={metricsDate} />
           <OverviewMetric label="Open critical" dates={openEvents.filter((item) => item.severity.toUpperCase() === "CRITICAL").map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
         </dl>
@@ -473,7 +513,7 @@ export function OverviewPage() {
               />
             )}
 
-            {pipelines.length > 5 && (
+            {scopedPipelines.length > 5 && (
               <div className="pt-1">
                 <NavLink
                   to="/app/pipelines"

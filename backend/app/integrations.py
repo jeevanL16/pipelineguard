@@ -32,6 +32,13 @@ from app.migrations.g1_additive_columns import (  # noqa: E402
     SECURITY_EVENTS_COLUMNS,
 )
 from app.migrations.g1_additive_columns import upgrade as upgrade_g1_columns  # noqa: E402
+from app.migrations.r2_real_scans_and_demo import (  # noqa: E402
+    AUDIT_LOGS_R2_COLUMNS,
+    PIPELINE_RUNS_R2_COLUMNS,
+    PIPELINES_R2_COLUMNS,
+    SECURITY_EVENTS_R2_COLUMNS,
+)
+from app.migrations.r2_real_scans_and_demo import upgrade as upgrade_r2_columns  # noqa: E402
 from security.access.config import AccessPolicyConfig, load_access_policy_file  # noqa: E402
 from security.access.middleware import AccessControlMiddleware  # noqa: E402
 from security.access.models import AccessPrincipal, Role  # noqa: E402
@@ -45,18 +52,35 @@ _CURRENT_HTTP_SCOPE: ContextVar[Scope | None] = ContextVar("_current_http_scope"
 
 
 def ensure_g1_schema_preflight(bind_engine: Engine) -> None:
-    """Create missing base tables, apply idempotent G1 columns, and verify schema or fail clearly."""
+    """Create missing base tables, apply idempotent G1/R2 columns & demo backfill, and verify schema."""
     try:
         Base.metadata.create_all(bind=bind_engine)
         upgrade_g1_columns(bind_engine, dry_run=False)
         inspector = inspect(bind_engine)
         ev_cols = {c["name"] for c in inspector.get_columns("security_events")}
         run_cols = {c["name"] for c in inspector.get_columns("pipeline_runs")}
-        missing_ev = [name for name, _ in SECURITY_EVENTS_COLUMNS if name not in ev_cols]
-        missing_run = [name for name, _ in PIPELINE_RUNS_COLUMNS if name not in run_cols]
-        if missing_ev or missing_run:
+        missing_ev_g1 = [name for name, _ in SECURITY_EVENTS_COLUMNS if name not in ev_cols]
+        missing_run_g1 = [name for name, _ in PIPELINE_RUNS_COLUMNS if name not in run_cols]
+        if missing_ev_g1 or missing_run_g1:
             raise RuntimeError(
-                f"Missing required G1 columns after migration (security_events={missing_ev}, pipeline_runs={missing_run})"
+                f"Missing required G1 columns after migration (security_events={missing_ev_g1}, pipeline_runs={missing_run_g1})"
+            )
+
+        upgrade_r2_columns(bind_engine, dry_run=False)
+        inspector = inspect(bind_engine)
+        ev_cols = {c["name"] for c in inspector.get_columns("security_events")}
+        run_cols = {c["name"] for c in inspector.get_columns("pipeline_runs")}
+        pipe_cols = {c["name"] for c in inspector.get_columns("pipelines")}
+        audit_cols = {c["name"] for c in inspector.get_columns("audit_logs")}
+        missing_ev_r2 = [name for name, _ in SECURITY_EVENTS_R2_COLUMNS if name not in ev_cols]
+        missing_run_r2 = [name for name, _ in PIPELINE_RUNS_R2_COLUMNS if name not in run_cols]
+        missing_pipe = [name for name, _ in PIPELINES_R2_COLUMNS if name not in pipe_cols]
+        missing_audit = [name for name, _ in AUDIT_LOGS_R2_COLUMNS if name not in audit_cols]
+        if missing_ev_r2 or missing_run_r2 or missing_pipe or missing_audit:
+            raise RuntimeError(
+                "Missing required R2 columns after migration "
+                f"(security_events={missing_ev_r2}, pipeline_runs={missing_run_r2}, "
+                f"pipelines={missing_pipe}, audit_logs={missing_audit})"
             )
     except Exception as exc:
         raise RuntimeError(f"Database G1 schema preflight failed: {exc}") from exc
@@ -122,6 +146,16 @@ def _close_request_db(db: Session, gen: Any | None) -> None:
             return
         return
     db.close()
+
+
+def open_request_db(app: FastAPI) -> tuple[Session, Any | None]:
+    """Public helper for background tasks to open a DB session honoring FastAPI dependency overrides."""
+    return _open_request_db(app)
+
+
+def close_request_db(db: Session, gen: Any | None) -> None:
+    """Public helper closing a DB session opened via open_request_db()."""
+    _close_request_db(db, gen)
 
 
 def mount_access_control(app: FastAPI, settings: Settings) -> None:

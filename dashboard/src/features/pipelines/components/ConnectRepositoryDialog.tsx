@@ -87,15 +87,10 @@ export function ConnectRepositoryDialog({
           }
         }}
         onSuccess={(createdId) => {
-          try {
-            sessionStorage.setItem(RECENT_CONNECTED_KEY, createdId);
-          } catch {
-            // ignore
-          }
           setIsDirty(false);
           onOpenChange(false);
           pushToast({
-            message: "Repository connected. First scan queued.",
+            message: `Repository connected (${createdId}). Scanning CI workflows…`,
             tone: "pass",
           });
           onConnected?.(createdId);

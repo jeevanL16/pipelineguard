@@ -1,6 +1,7 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
@@ -9,12 +10,13 @@ from app.config import get_settings
 from app.integrations import sanitize_code_snippet, scan_and_redact_ingest_log
 from app.models.audit_log import AuditLog
 from app.models.security_event import SecurityEvent
+from app.routes._filters import apply_demo_filter
 from app.schemas.security_event import (
     SecurityEventCreate,
     SecurityEventResponse,
     SecurityEventStatusUpdate,
 )
-from app.schemas.validation import IdentifierPath
+from app.schemas.validation import Identifier, IdentifierPath
 
 router = APIRouter(prefix="/api/events", tags=["Security Events"])
 logger = logging.getLogger("pipelineguard.audit")
@@ -24,12 +26,12 @@ logger = logging.getLogger("pipelineguard.audit")
 def list_events(
     _user: DashboardUser,
     db: Database,
+    pipeline_id: Annotated[Identifier | None, Query()] = None,
 ):
-    return (
-        db.query(SecurityEvent)
-        .order_by(SecurityEvent.id.desc())
-        .all()
-    )
+    query = apply_demo_filter(db.query(SecurityEvent), SecurityEvent, get_settings())
+    if pipeline_id is not None:
+        query = query.filter(SecurityEvent.pipeline_id == pipeline_id)
+    return query.order_by(SecurityEvent.id.desc()).all()
 
 
 @router.post(
@@ -96,7 +98,7 @@ def update_event_status(
     new_status = status_data.status
 
     event = (
-        db.query(SecurityEvent)
+        apply_demo_filter(db.query(SecurityEvent), SecurityEvent, get_settings())
         .filter(SecurityEvent.event_id == event_id)
         .first()
     )
@@ -117,6 +119,7 @@ def update_event_status(
         previous_status=previous_status,
         new_status=new_status,
         actor=user["username"],
+        is_demo=bool(event.is_demo),
     )
     try:
         changed = db.execute(

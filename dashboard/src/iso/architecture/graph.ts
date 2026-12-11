@@ -1,6 +1,6 @@
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
 import { WORKFLOW_RULES } from "../../rules/registry";
-import { SECRET_PATTERN_RULES } from "../../rules/sampleWorkflows";
+import { SECRET_PATTERN_RULES } from "../../rules/secretPolicy";
 import type { IsoToneKind } from "../kit";
 
 export type NodeKind =

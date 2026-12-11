@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
   getCoreRowModel,
@@ -12,6 +13,7 @@ import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../
 import { getSeverityMeta } from "../../rules/severity";
 import { ApiError, type ApiPipelineRun } from "../../services/api";
 import { usePipelinesQuery, useRunsQuery } from "../pipelines/queries";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import { formatIsoDateTime, formatRelativeTimeAgo } from "../findings/utils";
 
 function formatDuration(start?: string | null, end?: string | null): string {
@@ -44,7 +46,8 @@ function RunStatusBadge({ status }: { status?: string | null }) {
 }
 
 export function RunsPage() {
-  const runsQuery = useRunsQuery();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
+  const runsQuery = useRunsQuery(selectedPipelineId);
   const pipelinesQuery = usePipelinesQuery();
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -73,8 +76,13 @@ export function RunsPage() {
                 style={{ backgroundColor: getRunEdgeVar(r.status) }}
               />
               <div className="space-y-0.5 min-w-0">
-                <div className="text-[14px] font-semibold text-[var(--pg-text)] pg-mono">
-                  {r.run_id}
+                <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[var(--pg-text)] pg-mono">
+                  <span>{r.run_id}</span>
+                  {r.is_demo && (
+                    <span className="px-1.5 py-0 rounded-[3px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] text-[12px] font-sans font-medium text-[var(--pg-text-muted)]">
+                      Demo
+                    </span>
+                  )}
                 </div>
                 <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono">
                   {r.branch || "main"}

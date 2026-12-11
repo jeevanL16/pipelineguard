@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { ArrowDownUp } from "lucide-react";
 import { Button, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { ApiError } from "../../services/api";
 import { useAuditLogsQuery } from "../findings/queries";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   formatAuditTransitionSummary,
   formatIsoDateTime,
@@ -13,7 +14,8 @@ import {
 
 export function AuditLogPage() {
   const navigate = useNavigate();
-  const auditQuery = useAuditLogsQuery();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
+  const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const [newestFirst, setNewestFirst] = useState(true);
 
   const records = useMemo(() => {
@@ -88,7 +90,11 @@ export function AuditLogPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        navigate(`/app/findings?finding=${encodeURIComponent(entry.event_id)}`)
+                        navigate(
+                          `/app/findings?finding=${encodeURIComponent(entry.event_id)}${
+                            selectedPipelineId ? `&pipeline=${encodeURIComponent(selectedPipelineId)}` : ""
+                          }`
+                        )
                       }
                       className="w-full px-5 py-3.5 text-left flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--pg-raised)]/50 transition-colors cursor-pointer bg-transparent"
                     >
@@ -105,6 +111,11 @@ export function AuditLogPage() {
                               {summary}
                             </span>
                             <MonoChip>{entry.actor}</MonoChip>
+                            {entry.is_demo && (
+                              <span className="px-1.5 py-0 rounded-[3px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-text-muted)]">
+                                Demo
+                              </span>
+                            )}
                           </div>
                           <div className="text-[12px] pg-mono text-[var(--pg-text-muted)]">
                             Record #{entry.id} · {entry.previous_status || "NEW"} → {entry.new_status}

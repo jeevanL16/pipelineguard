@@ -16,6 +16,7 @@ from app.main import create_app
 from app.migrate import main as migrate_cli_main
 from app.migrations.g1_additive_columns import downgrade as g1_downgrade
 from app.migrations.g1_additive_columns import upgrade as g1_upgrade
+from app.migrations.r2_real_scans_and_demo import downgrade as r2_downgrade
 from app.models.pipeline import Pipeline
 from app.models.pipeline_run import PipelineRun
 from app.models.security_event import SecurityEvent
@@ -72,12 +73,21 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
     return client, engine, password, scanner_token
 
 
-def _prepare_pre_g1_sqlite_db(dst_path: Path) -> None:
-    """Copy real backend/pipelineguard.db when present locally, or seed an identical pre-G1 SQLite DB in CI."""
+def _prepare_pre_g1_sqlite_db(dst_path: Path) -> bool:
+    """Copy real backend/pipelineguard.db when present locally (normalized back to pre-G1 on the copy), else seed pre-G1 SQLite.
+
+    Returns True when seeded from real backend/pipelineguard.db.
+    """
     real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
     if real_db.is_file():
         shutil.copy2(real_db, dst_path)
-        return
+        tmp_eng = create_engine(f"sqlite:///{dst_path.as_posix()}")
+        try:
+            r2_downgrade(tmp_eng, dry_run=False)
+            g1_downgrade(tmp_eng, dry_run=False)
+        finally:
+            tmp_eng.dispose()
+        return True
 
     conn = sqlite3.connect(dst_path)
     try:
@@ -145,6 +155,7 @@ def _prepare_pre_g1_sqlite_db(dst_path: Path) -> None:
         conn.commit()
     finally:
         conn.close()
+    return False
 
 
 def test_real_sqlite_db_copy_migration_idempotency_and_downgrade(tmp_path: Path) -> None:
@@ -224,7 +235,7 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
     from sqlalchemy.orm import sessionmaker
 
     db_copy = tmp_path / "startup_pre_mig.db"
-    _prepare_pre_g1_sqlite_db(db_copy)
+    used_real_db = _prepare_pre_g1_sqlite_db(db_copy)
 
     password = secrets.token_urlsafe(24)
     for k, v in {
@@ -267,10 +278,23 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
             runs_resp = client.get("/api/runs")
             assert events_resp.status_code == 200
             assert runs_resp.status_code == 200
-            assert len(events_resp.json()) == 4
-            assert len(runs_resp.json()) == 4
-            assert all(row["file_path"] is None for row in events_resp.json())
-            assert all(row["risk_score"] is None for row in runs_resp.json())
+            if used_real_db:
+                # Real backend/pipelineguard.db rows are seed.py demo rows (hidden until PIPELINEGUARD_DEMO_MODE=true)
+                assert len(events_resp.json()) == 0
+                assert len(runs_resp.json()) == 0
+                monkeypatch.setenv("PIPELINEGUARD_DEMO_MODE", "true")
+                get_settings.cache_clear()
+                demo_events = client.get("/api/events")
+                demo_runs = client.get("/api/runs")
+                assert demo_events.status_code == 200 and len(demo_events.json()) == 4
+                assert demo_runs.status_code == 200 and len(demo_runs.json()) == 4
+                assert all(row["file_path"] is None for row in demo_events.json())
+                assert all(row["risk_score"] is None for row in demo_runs.json())
+            else:
+                assert len(events_resp.json()) == 4
+                assert len(runs_resp.json()) == 4
+                assert all(row["file_path"] is None for row in events_resp.json())
+                assert all(row["risk_score"] is None for row in runs_resp.json())
 
         # Preflight raises clear RuntimeError when schema upgrade cannot succeed
         bad_engine = create_engine("sqlite://")

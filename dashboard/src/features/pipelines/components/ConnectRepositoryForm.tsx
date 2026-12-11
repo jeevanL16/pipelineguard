@@ -8,6 +8,7 @@ import {
   createPipeline,
   getOperatorSession,
   getPipelines,
+  RepositoryLookupError,
   resolveRepositoryUrl,
   type RepositoryResolution,
 } from "../../../services/api";
@@ -54,6 +55,7 @@ export function ConnectRepositoryForm({
 
   const [resolving, setResolving] = useState(false);
   const [resolution, setResolution] = useState<RepositoryResolution | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [revealedFields, setRevealedFields] = useState(false);
 
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
@@ -124,6 +126,7 @@ export function ConnectRepositoryForm({
     if (key === "repositoryUrl") {
       setRepositoryUrl(nextVal);
       if (resolution) setResolution(null);
+      if (lookupError) setLookupError(null);
     }
     if (key === "pipelineId") setPipelineId(nextVal);
     if (key === "branch") setBranch(nextVal);
@@ -146,6 +149,7 @@ export function ConnectRepositoryForm({
     }
 
     setResolving(true);
+    setLookupError(null);
     try {
       const res = await resolveRepositoryUrl(urlToCheck);
       setResolution(res);
@@ -153,6 +157,15 @@ export function ConnectRepositoryForm({
       setPipelineId((prev) => prev || res.suggestedId);
       setBranch((prev) => (prev === "main" && res.defaultBranch ? res.defaultBranch : prev));
       return res;
+    } catch (err) {
+      const msg =
+        err instanceof RepositoryLookupError || err instanceof Error
+          ? err.message
+          : "Unable to inspect repository metadata on GitHub.";
+      setLookupError(msg);
+      setResolution(null);
+      setRevealedFields(false);
+      return null;
     } finally {
       setResolving(false);
     }
@@ -171,8 +184,10 @@ export function ConnectRepositoryForm({
           requestAnimationFrame(() => urlRef.current?.focus());
           return { submitError: null, fieldErrors: { repositoryUrl: urlErr } };
         }
-        await runResolve(repositoryUrl);
-        requestAnimationFrame(() => idRef.current?.focus());
+        const resolved = await runResolve(repositoryUrl);
+        if (resolved) {
+          requestAnimationFrame(() => idRef.current?.focus());
+        }
         return { submitError: null, fieldErrors: {} };
       }
 
@@ -328,7 +343,7 @@ export function ConnectRepositoryForm({
         autoComplete="url"
         spellCheck={false}
         disabled={isPending}
-        placeholder="https://github.com/org/payments-api"
+        placeholder="https://github.com/owner/repo"
         value={repositoryUrl}
         error={fieldErrors.repositoryUrl}
         onChange={(e) => handleFieldChange("repositoryUrl", e.target.value)}
@@ -346,6 +361,16 @@ export function ConnectRepositoryForm({
         <div className="flex items-center gap-2 pg-body-sm text-[var(--pg-text-muted)]">
           <Loader2 size={14} strokeWidth={1.5} className="motion-safe:animate-spin text-[var(--pg-primary)]" />
           <span>Checking repository metadata…</span>
+        </div>
+      )}
+
+      {/* Explicit GitHub lookup error state (403/404/429/timeout) */}
+      {!resolving && lookupError && (
+        <div
+          role="alert"
+          className="rounded-[8px] border border-[var(--pg-critical)] bg-[var(--pg-critical-tint)] px-3.5 py-2.5 pg-body-sm text-[var(--pg-text)]"
+        >
+          {lookupError}
         </div>
       )}
 
@@ -410,7 +435,7 @@ export function ConnectRepositoryForm({
             name="pipelineId"
             label="Pipeline ID"
             hint="Lowercase letters, digits, and hyphens, 3 to 48 characters."
-            placeholder="pipe-payments-api"
+            placeholder="pipe-my-service"
             autoCapitalize="off"
             spellCheck={false}
             disabled={isPending}

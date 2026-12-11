@@ -185,11 +185,11 @@ export function CommandPalette({
                     key={pipe.pipeline_id}
                     value={`${pipe.pipeline_id} ${pipe.name} ${pipe.repository ?? ""} ${pipe.branch ?? ""}`}
                     onSelect={() =>
-                      go(`/app/pipelines?highlight=${encodeURIComponent(pipe.pipeline_id)}`, {
+                      go(`/app/findings?pipeline=${encodeURIComponent(pipe.pipeline_id)}`, {
                         id: pipe.pipeline_id,
                         label: pipe.name || pipe.pipeline_id,
                         meta: pipe.branch || "main",
-                        to: `/app/pipelines`,
+                        to: `/app/findings?pipeline=${encodeURIComponent(pipe.pipeline_id)}`,
                       })
                     }
                     className="flex items-center justify-between gap-3 px-3 py-2 rounded-[8px] pg-body-sm cursor-pointer aria-selected:bg-[var(--pg-raised)]"

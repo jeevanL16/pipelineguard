@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { Copy } from "lucide-react";
 import { z } from "zod";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   Badge,
   Button,
@@ -73,7 +74,8 @@ async function computeBufferSha256(buf: ArrayBuffer): Promise<string> {
 
 export function ArtifactsPage() {
   const navigate = useNavigate();
-  const eventsQuery = useFindingsQuery();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
+  const eventsQuery = useFindingsQuery(selectedPipelineId);
   const artifactFindings = useMemo(() => {
     const events = eventsQuery.data ?? [];
     return events.filter(

@@ -8,17 +8,17 @@ import {
 import { SEVERITY_META } from "../../rules/severity";
 import type { FindingStatus } from "../../rules/schemas";
 
-export function useFindingsQuery() {
+export function useFindingsQuery(pipelineId?: string | null) {
   return useQuery({
-    queryKey: ["events"],
-    queryFn: getSecurityEvents,
+    queryKey: ["events", pipelineId || "all"],
+    queryFn: () => getSecurityEvents(pipelineId),
   });
 }
 
-export function useAuditLogsQuery() {
+export function useAuditLogsQuery(pipelineId?: string | null) {
   return useQuery({
-    queryKey: ["auditLogs"],
-    queryFn: getAuditLogs,
+    queryKey: ["auditLogs", pipelineId || "all"],
+    queryFn: () => getAuditLogs(pipelineId),
   });
 }
 
@@ -38,20 +38,21 @@ export function useUpdateFindingStatusMutation() {
     },
     onMutate: async ({ eventId, status }) => {
       await queryClient.cancelQueries({ queryKey: ["events"] });
-      const previous = queryClient.getQueryData<ApiSecurityEvent[]>(["events"]);
-      if (previous) {
+      const snapshots = queryClient.getQueriesData<ApiSecurityEvent[]>({ queryKey: ["events"] });
+      for (const [key, data] of snapshots) {
+        if (!data) continue;
         queryClient.setQueryData<ApiSecurityEvent[]>(
-          ["events"],
-          previous.map((evt) =>
-            evt.event_id === eventId ? { ...evt, status } : evt
-          )
+          key,
+          data.map((evt) => (evt.event_id === eventId ? { ...evt, status } : evt))
         );
       }
-      return { previous };
+      return { snapshots };
     },
     onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) {
-        queryClient.setQueryData(["events"], ctx.previous);
+      if (ctx?.snapshots) {
+        for (const [key, data] of ctx.snapshots) {
+          queryClient.setQueryData(key, data);
+        }
       }
     },
     onSettled: () => {

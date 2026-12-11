@@ -54,5 +54,8 @@ class SecurityEventResponse(BaseModel):
     file_path: str | None = None
     line_number: int | None = None
     code_snippet: str | None = None
+    fingerprint: str | None = None
+    commit_sha: str | None = None
+    is_demo: bool | None = False
     timestamp: datetime | None
     created_at: datetime

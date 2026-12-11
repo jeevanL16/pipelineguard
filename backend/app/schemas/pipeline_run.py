@@ -35,6 +35,7 @@ class PipelineRunResponse(BaseModel):
     branch: str | None
     status: str
     risk_score: int | None = None
+    is_demo: bool | None = False
     started_at: datetime | None
     completed_at: datetime | None
     created_at: datetime

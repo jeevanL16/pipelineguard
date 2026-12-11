@@ -1,35 +1,63 @@
 import React, { useMemo, useState } from "react";
 import { NavLink, useOutletContext } from "react-router-dom";
-import { GitBranch, GitFork, Globe } from "lucide-react";
-import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
+import { AlertTriangle, GitBranch, GitFork, Globe, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Badge, Button, Dialog, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton, useToast } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
 import { getSeverityMeta } from "../../rules/severity";
-import { ApiError } from "../../services/api";
+import { ApiError, type ApiPipeline } from "../../services/api";
 import { useFindingsQuery } from "../findings/queries";
-import { formatIsoDate, groupPipelineRiskSummaries } from "../findings/utils";
-import { usePipelinesQuery } from "./queries";
+import {
+  formatIsoDate,
+  formatRelativeTimeAgo,
+  groupPipelineRiskSummaries,
+  normalizeRepoKey,
+} from "../findings/utils";
+import {
+  useDeletePipelineMutation,
+  usePipelinesQuery,
+  useScanPipelineMutation,
+} from "./queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
-import { RECENT_CONNECTED_KEY } from "./components/ConnectRepositoryDialog";
 
-const FIRST_SCAN_STEPS = [
-  "Queued",
-  "Reading workflows",
-  "Applying rules",
-  "Recorded",
-] as const;
+function ScanStatusBadge({ pipeline }: { pipeline?: ApiPipeline }) {
+  const status = (pipeline?.last_scan_status || "never").toLowerCase();
+  if (status === "queued" || status === "running") {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-primary)]">
+        <Loader2 size={12} strokeWidth={1.5} className="motion-safe:animate-spin" />
+        {status === "queued" ? "Queued" : "Scanning"}
+      </span>
+    );
+  }
+  if (status === "failed") {
+    return <Badge severity="CRITICAL" label="Scan failed" />;
+  }
+  if (status === "done") {
+    const files = pipeline?.last_scan_files ?? 0;
+    return (
+      <Badge
+        severity={files === 0 ? "MEDIUM" : "PASS"}
+        label={files === 0 ? "No CI files" : `${files} file${files === 1 ? "" : "s"} scanned`}
+      />
+    );
+  }
+  return (
+    <span className="px-2 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-raised)] text-[12px] text-[var(--pg-text-muted)]">
+      Not scanned
+    </span>
+  );
+}
 
 export function PipelinesPage() {
   const { openConnectDialog } = useOutletContext<DashboardOutletContext>();
+  const { pushToast } = useToast();
   const pipelinesQuery = usePipelinesQuery();
   const eventsQuery = useFindingsQuery();
-  const [recentConnectedId] = useState<string | null>(() => {
-    try {
-      return sessionStorage.getItem(RECENT_CONNECTED_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const scanMutation = useScanPipelineMutation();
+  const deleteMutation = useDeletePipelineMutation();
+  const [confirmDelete, setConfirmDelete] = useState<ApiPipeline | null>(null);
+  const [scanningId, setScanningId] = useState<string | null>(null);
 
   const pipelines = pipelinesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
@@ -39,26 +67,85 @@ export function PipelinesPage() {
     [pipelines]
   );
 
+  // Detect duplicate (repository + branch) connections among active pipelines (R7)
+  const duplicateMap = useMemo(() => {
+    const byRepoKey = new Map<string, string[]>();
+    for (const p of pipelines) {
+      if (p.is_demo) continue;
+      const key = normalizeRepoKey(p.repository, p.branch);
+      if (!key) continue;
+      const group = byRepoKey.get(key) ?? [];
+      group.push(p.pipeline_id);
+      byRepoKey.set(key, group);
+    }
+    const result = new Map<string, string[]>();
+    for (const ids of byRepoKey.values()) {
+      if (ids.length > 1) {
+        for (const id of ids) {
+          result.set(id, ids.filter((other) => other !== id));
+        }
+      }
+    }
+    return result;
+  }, [pipelines]);
+
   const riskRows = useMemo(
     () => groupPipelineRiskSummaries(pipelines, events),
     [events, pipelines]
   );
 
+  const handleRescan = async (pipelineId: string) => {
+    setScanningId(pipelineId);
+    try {
+      await scanMutation.mutateAsync(pipelineId);
+      pushToast({ message: `Scan queued for ${pipelineId}.`, tone: "pass" });
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : `Failed to trigger scan for ${pipelineId}.`,
+        tone: "critical",
+      });
+    } finally {
+      setScanningId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    const targetId = confirmDelete.pipeline_id;
+    try {
+      await deleteMutation.mutateAsync(targetId);
+      pushToast({ message: `Removed pipeline ${targetId}.`, tone: "neutral" });
+      setConfirmDelete(null);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : `Failed to remove ${targetId}.`,
+        tone: "critical",
+      });
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {pipelinesQuery.isError && (
+      {(pipelinesQuery.isError || eventsQuery.isError) && (
         <ErrorPanel
           message={
             pipelinesQuery.error instanceof Error
               ? pipelinesQuery.error.message
+              : eventsQuery.error instanceof Error
+              ? eventsQuery.error.message
               : "Failed to load pipelines."
           }
           requestId={
             pipelinesQuery.error instanceof ApiError
               ? pipelinesQuery.error.requestId
+              : eventsQuery.error instanceof ApiError
+              ? eventsQuery.error.requestId
               : null
           }
-          onRetry={() => pipelinesQuery.refetch()}
+          onRetry={() => {
+            pipelinesQuery.refetch();
+            eventsQuery.refetch();
+          }}
         />
       )}
 
@@ -74,8 +161,8 @@ export function PipelinesPage() {
         </div>
       ) : pipelines.length === 0 ? (
         <EmptyState
-          title="No pipelines yet"
-          description="No pipelines yet. Connect a repository to start scanning its workflows."
+          title="No pipelines connected"
+          description="Connect a GitHub repository to scan workflow files, secrets, and CI configuration."
           actionLabel="Connect repository"
           onAction={() => openConnectDialog(document.activeElement instanceof HTMLElement ? document.activeElement : null)}
         />
@@ -88,12 +175,14 @@ export function PipelinesPage() {
               ? getSeverityMeta("PASS")
               : getSeverityMeta(summary.worstSeverity);
             const barPct = isClean ? 0 : Math.min(100, Math.max(2, summary.maxScore));
-            const repoText = pipe?.repository || "Local repository";
+            const repoText = pipe?.repository || "Local / manually registered";
+            const scanStatus = (pipe?.last_scan_status || "never").toLowerCase();
+            const isBusy = scanStatus === "queued" || scanStatus === "running" || scanningId === summary.pipelineId;
+            const duplicates = duplicateMap.get(summary.pipelineId);
 
             return (
               <div key={summary.pipelineId}>
                 <Panel padding="none" className="h-full overflow-hidden flex">
-                  {/* 3px severity / pass edge */}
                   <div
                     aria-hidden="true"
                     className="w-[3px] shrink-0"
@@ -103,13 +192,27 @@ export function PipelinesPage() {
                   <div className="flex-1 min-w-0 p-5 flex flex-col justify-between gap-4">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex items-center gap-2">
+                        <div className="min-w-0 flex flex-wrap items-center gap-1.5">
                           <GitBranch
                             size={15}
                             strokeWidth={1.5}
                             className="text-[var(--pg-text-muted)] shrink-0"
                           />
                           <MonoChip title={summary.pipelineId}>{summary.pipelineId}</MonoChip>
+                          {pipe?.is_demo && (
+                            <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-text-muted)]">
+                              Demo
+                            </span>
+                          )}
+                          {duplicates && (
+                            <span
+                              title={`Duplicate repo + branch with: ${duplicates.join(", ")}`}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-[var(--pg-high)] bg-[var(--pg-high-tint)] text-[12px] font-medium text-[var(--pg-high)]"
+                            >
+                              <AlertTriangle size={11} strokeWidth={1.5} />
+                              Duplicate
+                            </span>
+                          )}
                         </div>
 
                         {isClean ? (
@@ -161,35 +264,64 @@ export function PipelinesPage() {
                         </div>
                       </div>
 
-                      {recentConnectedId === summary.pipelineId && (
-                        <div className="pt-2 border-t border-[var(--pg-line)] flex flex-wrap gap-2">
-                          {FIRST_SCAN_STEPS.map((step) => (
-                            <span
-                              key={step}
-                              className="inline-flex items-center gap-1 pg-label-sm text-[var(--pg-pass)]"
-                            >
-                              <SeverityShapeIcon shape="check" />
-                              {step}
-                            </span>
-                          ))}
+                      {/* Real Scan Telemetry Status */}
+                      <div className="pt-2.5 border-t border-[var(--pg-line)] space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <ScanStatusBadge pipeline={pipe} />
+                          <span className="text-[12px] pg-mono text-[var(--pg-text-muted)] pg-tnum">
+                            {pipe?.last_scan_ref ? pipe.last_scan_ref.slice(0, 7) : "—"}
+                            {pipe?.last_scan_at ? ` · ${formatRelativeTimeAgo(pipe.last_scan_at)}` : ""}
+                          </span>
                         </div>
-                      )}
+
+                        {scanStatus === "failed" && pipe?.last_scan_error && (
+                          <div
+                            role="status"
+                            className="rounded-[6px] border border-[var(--pg-critical)] bg-[var(--pg-critical-tint)] px-2.5 py-1.5 text-[12px] text-[var(--pg-text)] break-words"
+                          >
+                            {pipe.last_scan_error}
+                          </div>
+                        )}
+                        {scanStatus === "done" && (pipe?.last_scan_files ?? 0) === 0 && (
+                          <div className="text-[12px] text-[var(--pg-text-muted)]">
+                            {pipe?.last_scan_error || "No CI files found"}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="pt-3 border-t border-[var(--pg-line)] flex items-center justify-between gap-2 text-[12px] text-[var(--pg-text-muted)]">
+                    <div className="pt-3 border-t border-[var(--pg-line)] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--pg-text-muted)]">
                       <span className="inline-flex items-center gap-1.5 pg-mono">
                         <GitFork size={14} strokeWidth={1.5} />
                         {pipe?.branch || "main"}
                       </span>
-                      <div className="flex items-center gap-3">
-                        <span className="pg-tnum">{formatIsoDate(pipe?.created_at)}</span>
-                        {!isClean && (
-                          <NavLink
-                            to="/app/findings"
-                            className="font-medium text-[var(--pg-primary)] hover:underline no-underline"
+                      <div className="flex flex-wrap items-center gap-2">
+                        {pipe?.repository && (
+                          <Button
+                            variant="secondary"
+                            size="compact"
+                            disabled={isBusy}
+                            onClick={() => handleRescan(summary.pipelineId)}
                           >
-                            View findings
-                          </NavLink>
+                            <RefreshCw size={12} strokeWidth={1.5} className={isBusy ? "motion-safe:animate-spin" : ""} />
+                            {scanStatus === "never" ? "Scan" : "Rescan"}
+                          </Button>
+                        )}
+                        <NavLink
+                          to={`/app/findings?pipeline=${encodeURIComponent(summary.pipelineId)}`}
+                          className="font-medium text-[var(--pg-primary)] hover:underline no-underline px-1"
+                        >
+                          View findings
+                        </NavLink>
+                        {pipe && (
+                          <button
+                            type="button"
+                            aria-label={`Delete pipeline ${summary.pipelineId}`}
+                            onClick={() => setConfirmDelete(pipe)}
+                            className="p-1 rounded-[4px] text-[var(--pg-text-muted)] hover:text-[var(--pg-critical)] hover:bg-[var(--pg-critical-tint)] cursor-pointer bg-transparent"
+                          >
+                            <Trash2 size={14} strokeWidth={1.5} />
+                          </button>
                         )}
                       </div>
                     </div>
@@ -200,6 +332,40 @@ export function PipelinesPage() {
           })}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setConfirmDelete(null);
+        }}
+        title="Delete pipeline connection"
+        description={`Remove ${confirmDelete?.pipeline_id ?? ""} and all scan findings and run history stored for it?`}
+      >
+        <div className="space-y-4">
+          {confirmDelete?.repository && (
+            <div className="rounded-[6px] border border-[var(--pg-line)] bg-[var(--pg-raised)] px-3 py-2 text-[13px] pg-mono text-[var(--pg-text)] break-all">
+              {confirmDelete.repository} ({confirmDelete.branch || "main"})
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-3">
+            <Button
+              variant="secondary"
+              disabled={deleteMutation.isPending}
+              onClick={() => setConfirmDelete(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              pending={deleteMutation.isPending}
+              pendingText="Deleting…"
+              onClick={handleConfirmDelete}
+            >
+              Delete pipeline
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import React, { useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
-import { SECRET_PATTERN_RULES } from "../../rules/sampleWorkflows";
+import { useOutletContext, useSearchParams } from "react-router-dom";
+import { SECRET_PATTERN_RULES } from "../../rules/secretPolicy";
 import { getSeverityMeta } from "../../rules/severity";
 import { Badge, ErrorPanel, MonoChip, Panel } from "../../ui";
 import { ApiError, type ApiSecurityEvent } from "../../services/api";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   useAuditLogsQuery,
   useFindingsQuery,
@@ -23,8 +24,9 @@ export function isSecretSecurityEvent(evt: ApiSecurityEvent): boolean {
 
 export function SecretsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const eventsQuery = useFindingsQuery();
-  const auditQuery = useAuditLogsQuery();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
+  const eventsQuery = useFindingsQuery(selectedPipelineId);
+  const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
 
   const drawerId = searchParams.get("finding");

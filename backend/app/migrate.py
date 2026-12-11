@@ -24,7 +24,7 @@ for _path_entry in (str(_REPO_ROOT), str(_BACKEND_DIR)):
         sys.path.insert(0, _path_entry)
 
 from app.config import get_settings  # noqa: E402
-from app.migrations import g1_additive_columns  # noqa: E402
+from app.migrations import g1_additive_columns, r2_real_scans_and_demo  # noqa: E402
 from security.access.migrations import (  # noqa: E402
     m001_jit_grants,
     m002_mfa_enrollments,
@@ -70,12 +70,33 @@ def run_migrations(
     dry_run: bool = False,
     yes: bool = False,
 ) -> list[dict[str, Any]]:
-    """Run all additive migrations idempotently in upgrade or reverse downgrade order."""
-    if direction not in {"upgrade", "downgrade"}:
+    """Run all additive migrations idempotently in upgrade, downgrade, or purge-demo order."""
+    if direction not in {"upgrade", "downgrade", "purge-demo"}:
         raise ValueError(f"Unsupported migration direction: {direction!r}")
 
     existing_tables = set(inspect(engine).get_table_names())
     report: list[dict[str, Any]] = []
+
+    if direction == "purge-demo":
+        demo_counts = r2_real_scans_and_demo.count_demo_rows(engine)
+        for tbl, cnt in demo_counts.items():
+            sys.stdout.write(f"[purge-demo] table '{tbl}' demo rows: {cnt}\n")
+        if not dry_run and not yes:
+            raise ValueError(
+                "Destructive purge-demo refused without --yes confirmation "
+                f"(demo rows found: {demo_counts})"
+            )
+        deleted_counts = r2_real_scans_and_demo.purge_demo_rows(engine, dry_run=dry_run)
+        report.append(
+            {
+                "name": "purge_demo_rows",
+                "action": "purge-demo",
+                "dry_run": dry_run,
+                "found_counts": demo_counts,
+                "deleted_counts": deleted_counts,
+            }
+        )
+        return report
 
     if direction == "upgrade":
         g1_steps = g1_additive_columns.upgrade(engine, dry_run=dry_run)
@@ -87,6 +108,18 @@ def run_migrations(
                 "steps": [
                     {"table": s.table, "column": s.column, "sql": s.sql, "applied": s.applied}
                     for s in g1_steps
+                ],
+            }
+        )
+        r2_steps = r2_real_scans_and_demo.upgrade(engine, dry_run=dry_run)
+        report.append(
+            {
+                "name": "r2_real_scans_and_demo",
+                "action": "upgrade",
+                "dry_run": dry_run,
+                "steps": [
+                    {"table": s.table, "column": s.column, "action": s.action, "sql": s.sql, "applied": s.applied}
+                    for s in r2_steps
                 ],
             }
         )
@@ -127,6 +160,18 @@ def run_migrations(
                     "applied": bool(present) and not dry_run,
                 }
             )
+        r2_steps = r2_real_scans_and_demo.downgrade(engine, dry_run=dry_run)
+        report.append(
+            {
+                "name": "r2_real_scans_and_demo",
+                "action": "downgrade",
+                "dry_run": dry_run,
+                "steps": [
+                    {"table": s.table, "column": s.column, "action": s.action, "sql": s.sql, "applied": s.applied}
+                    for s in r2_steps
+                ],
+            }
+        )
         g1_steps = g1_additive_columns.downgrade(engine, dry_run=dry_run)
         report.append(
             {
@@ -147,10 +192,15 @@ def build_parser() -> argparse.ArgumentParser:
         prog="python -m backend.app.migrate",
         description="Idempotent PipelineGuard additive DB migration runner",
     )
-    parser.add_argument("direction", choices=["upgrade", "downgrade"], nargs="?", default="upgrade")
+    parser.add_argument(
+        "direction",
+        choices=["upgrade", "downgrade", "purge-demo"],
+        nargs="?",
+        default="upgrade",
+    )
     parser.add_argument("--database-url", default=None, help="SQLAlchemy DB URL (defaults to settings)")
     parser.add_argument("--dry-run", action="store_true", help="Inspect and print planned DDL without executing")
-    parser.add_argument("--yes", action="store_true", help="Confirm destructive downgrade operation")
+    parser.add_argument("--yes", action="store_true", help="Confirm destructive downgrade or purge-demo operation")
     parser.add_argument("--json", action="store_true", help="Print structured JSON summary")
     return parser
 

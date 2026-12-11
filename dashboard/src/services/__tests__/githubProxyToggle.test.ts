@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveRepositoryUrl } from "../api";
+import { RepositoryLookupError, resolveRepositoryUrl } from "../api";
 
 describe("G2 resolveRepositoryUrl proxy flag behavior", () => {
   afterEach(() => {
@@ -54,5 +54,43 @@ describe("G2 resolveRepositoryUrl proxy flag behavior", () => {
     expect(calledUrls).toEqual([
       "/api/integrations/github/repository?owner=acme&repo=pipelineguard",
     ]);
+  });
+
+  it("R7: surfaces GitHub 403, 404, 429, and timeout errors instead of silent synthetic fallback", async () => {
+    for (const [status, regex] of [
+      [403, /403|denied/i],
+      [404, /404|not found/i],
+      [429, /429|rate limit/i],
+    ] as const) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ message: "fail" }), { status }))
+      );
+      await expect(
+        resolveRepositoryUrl("https://github.com/acme/private-repo")
+      ).rejects.toThrowError(RepositoryLookupError);
+      await expect(
+        resolveRepositoryUrl("https://github.com/acme/private-repo")
+      ).rejects.toThrow(regex);
+    }
+
+    const timeoutErr = new DOMException("Timed out", "TimeoutError");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw timeoutErr;
+      })
+    );
+    await expect(
+      resolveRepositoryUrl("https://github.com/acme/timeout-repo")
+    ).rejects.toThrow(/timed out/i);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ detail: "Upstream rate limited" }), { status: 429 }))
+    );
+    await expect(
+      resolveRepositoryUrl("https://github.com/acme/rate-limited", { useBackendProxy: true })
+    ).rejects.toThrow(/rate limited/i);
   });
 });

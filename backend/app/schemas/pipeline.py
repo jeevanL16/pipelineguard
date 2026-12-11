@@ -40,4 +40,15 @@ class PipelineResponse(BaseModel):
     repository: str | None
     branch: str | None
     status: str
+    is_demo: bool | None = False
+    last_scan_at: datetime | None = None
+    last_scan_status: str | None = "never"
+    last_scan_ref: str | None = None
+    last_scan_error: str | None = None
+    last_scan_files: int | None = None
     created_at: datetime | None
+
+    @field_validator("last_scan_status", mode="before")
+    @classmethod
+    def default_scan_status(cls, value: str | None) -> str:
+        return value or "never"

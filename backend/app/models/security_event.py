@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
 from sqlalchemy.sql import func
 
 from app.database import Base
@@ -19,6 +19,9 @@ class SecurityEvent(Base):
     file_path = Column(String(500), nullable=True)
     line_number = Column(Integer, nullable=True)
     code_snippet = Column(Text, nullable=True)
+    fingerprint = Column(String(128), nullable=True, index=True)
+    commit_sha = Column(String(64), nullable=True)
+    is_demo = Column(Boolean, nullable=True, default=False)
     timestamp = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(
         DateTime(timezone=True),

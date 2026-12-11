@@ -3,6 +3,7 @@ import { Badge, Button, EvidenceCodePanel, MonoChip } from "../../../ui";
 import { getSeverityMeta } from "../../../rules/severity";
 import type { ApiSecurityEvent } from "../../../services/api";
 import {
+  extractOffendingEvidence,
   formatOpenDurationPhrase,
   inferRuleForEvent,
   splitFindingDescription,
@@ -35,6 +36,7 @@ export function FeaturedFindingCard({
   const rule = inferRuleForEvent(finding);
   const meta = getSeverityMeta(finding.severity);
   const split = splitFindingDescription(finding);
+  const structuredEvidence = extractOffendingEvidence(finding);
 
   return (
     <div
@@ -55,6 +57,11 @@ export function FeaturedFindingCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <Badge severity={finding.severity} className="bg-[var(--pg-panel)]" />
+            {finding.is_demo && (
+              <span className="px-2 py-0.5 rounded-[4px] border border-[var(--pg-line-strong)] bg-[var(--pg-panel)] pg-label-sm text-[var(--pg-text-muted)]">
+                Demo
+              </span>
+            )}
             <span className="pg-code-sm text-[13px] font-medium text-[var(--pg-text-muted)]">
               {rule?.id ?? finding.event_id}
             </span>
@@ -68,8 +75,19 @@ export function FeaturedFindingCard({
           {split.headline}
         </Heading>
 
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <MonoChip>{finding.pipeline_id || "global"}</MonoChip>
+          {finding.file_path && (
+            <span className="pg-code-sm text-[var(--pg-text-muted)]">
+              {finding.file_path}
+              {finding.line_number != null ? `:${finding.line_number}` : ""}
+            </span>
+          )}
+          {structuredEvidence?.fromDescription && (
+            <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-panel)] text-[12px] text-[var(--pg-text-muted)]">
+              extracted from description
+            </span>
+          )}
         </div>
 
         {split.snippet && (

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const SESSION_QUERY_KEY = ["operator-session"] as const;
 
+export const ScanStatusSchema = z.enum(["never", "queued", "running", "done", "failed"]);
+export type ScanStatus = z.infer<typeof ScanStatusSchema>;
+
 export const ApiPipelineSchema = z.object({
   id: z.number(),
   pipeline_id: z.string(),
@@ -9,6 +12,12 @@ export const ApiPipelineSchema = z.object({
   repository: z.string().nullable().optional(),
   branch: z.string().nullable().optional(),
   status: z.string(),
+  is_demo: z.boolean().nullable().optional(),
+  last_scan_at: z.string().nullable().optional(),
+  last_scan_status: z.string().nullable().optional(),
+  last_scan_ref: z.string().nullable().optional(),
+  last_scan_error: z.string().nullable().optional(),
+  last_scan_files: z.number().nullable().optional(),
   created_at: z.string().nullable().optional(),
 });
 export type ApiPipeline = z.infer<typeof ApiPipelineSchema>;
@@ -20,6 +29,7 @@ export const ApiPipelineRunSchema = z.object({
   branch: z.string().nullable().optional(),
   status: z.string(),
   risk_score: z.number().nullable().optional(),
+  is_demo: z.boolean().nullable().optional(),
   started_at: z.string().nullable().optional(),
   completed_at: z.string().nullable().optional(),
   created_at: z.string(),
@@ -39,6 +49,9 @@ export const ApiSecurityEventSchema = z.object({
   file_path: z.string().nullable().optional(),
   line_number: z.number().nullable().optional(),
   code_snippet: z.string().nullable().optional(),
+  fingerprint: z.string().nullable().optional(),
+  commit_sha: z.string().nullable().optional(),
+  is_demo: z.boolean().nullable().optional(),
   timestamp: z.string().nullable().optional(),
   created_at: z.string(),
 });
@@ -50,6 +63,8 @@ export const ApiAuditLogSchema = z.object({
   previous_status: z.string().nullable().optional(),
   new_status: z.string(),
   actor: z.string(),
+  reason: z.string().nullable().optional(),
+  is_demo: z.boolean().nullable().optional(),
   changed_at: z.string().nullable().optional(),
 });
 export type ApiAuditLog = z.infer<typeof ApiAuditLogSchema>;
@@ -161,19 +176,37 @@ export async function createPipeline(payload: {
   return data;
 }
 
-export async function getRuns(): Promise<ApiPipelineRun[]> {
-  const { data } = await apiRequestWithMeta<ApiPipelineRun[]>("/api/runs");
+export async function getRuns(pipelineId?: string | null): Promise<ApiPipelineRun[]> {
+  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
+  const { data } = await apiRequestWithMeta<ApiPipelineRun[]>(`/api/runs${qs}`);
   if (import.meta.env.DEV) {
     z.array(ApiPipelineRunSchema).parse(data);
   }
   return data;
 }
 
-export async function getSecurityEvents(): Promise<ApiSecurityEvent[]> {
-  const { data } = await apiRequestWithMeta<ApiSecurityEvent[]>("/api/events");
+export async function getSecurityEvents(pipelineId?: string | null): Promise<ApiSecurityEvent[]> {
+  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
+  const { data } = await apiRequestWithMeta<ApiSecurityEvent[]>(`/api/events${qs}`);
   if (import.meta.env.DEV) {
     z.array(ApiSecurityEventSchema).parse(data);
   }
+  return data;
+}
+
+export async function triggerPipelineScan(pipelineId: string): Promise<ApiPipeline> {
+  const { data } = await apiRequestWithMeta<ApiPipeline>(
+    `/api/pipelines/${encodeURIComponent(pipelineId)}/scan`,
+    { method: "POST" }
+  );
+  return data;
+}
+
+export async function deletePipeline(pipelineId: string): Promise<{ deleted: string }> {
+  const { data } = await apiRequestWithMeta<{ deleted: string }>(
+    `/api/pipelines/${encodeURIComponent(pipelineId)}`,
+    { method: "DELETE" }
+  );
   return data;
 }
 
@@ -191,12 +224,22 @@ export async function updateSecurityEventStatus(
   return data;
 }
 
-export async function getAuditLogs(): Promise<ApiAuditLog[]> {
-  const { data } = await apiRequestWithMeta<ApiAuditLog[]>("/api/audit-logs");
+export async function getAuditLogs(pipelineId?: string | null): Promise<ApiAuditLog[]> {
+  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
+  const { data } = await apiRequestWithMeta<ApiAuditLog[]>(`/api/audit-logs${qs}`);
   if (import.meta.env.DEV) {
     z.array(ApiAuditLogSchema).parse(data);
   }
   return data;
+}
+
+export class RepositoryLookupError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export interface RepositoryResolution {
@@ -206,7 +249,7 @@ export interface RepositoryResolution {
   defaultBranch: string;
   branches: string[];
   workflows: string[];
-  source: "github-public" | "github-proxy" | "fallback";
+  source: "github-public" | "github-proxy";
   notFoundOrEmpty?: boolean;
 }
 
@@ -232,94 +275,125 @@ export function suggestPipelineId(repoName: string): string {
   return candidate.slice(0, 48);
 }
 
-/** Resolve GitHub metadata directly or via backend proxy when VITE_USE_BACKEND_GITHUB_PROXY=true. */
+/** Resolve GitHub metadata directly or via backend proxy; surfaces 403/404/429/timeout explicitly. */
 export async function resolveRepositoryUrl(
   rawUrl: string,
   options?: { useBackendProxy?: boolean }
 ): Promise<RepositoryResolution> {
   const parsed = parseGitHubOwnerRepo(rawUrl);
-  const fallbackName = parsed?.repo || "repository";
-  const suggestedId = suggestPipelineId(fallbackName);
+  if (!parsed) {
+    throw new RepositoryLookupError("Enter a valid https://github.com/owner/repo URL.", 400);
+  }
+  const suggestedId = suggestPipelineId(parsed.repo);
   const useProxy =
     options?.useBackendProxy ??
     import.meta.env?.VITE_USE_BACKEND_GITHUB_PROXY === "true";
 
-  if (parsed && useProxy) {
+  if (useProxy) {
+    let proxyRes: Response;
     try {
-      const proxyRes = await fetch(
+      proxyRes = await fetch(
         `/api/integrations/github/repository?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}`,
         {
           headers: { Accept: "application/json" },
           credentials: "same-origin",
         }
       );
-      if (proxyRes.ok) {
-        return (await proxyRes.json()) as RepositoryResolution;
-      }
     } catch {
-      // Fall back gracefully to manual fields if proxy is unavailable
+      throw new RepositoryLookupError("Unable to reach the backend GitHub proxy endpoint.", 502);
+    }
+    if (!proxyRes.ok) {
+      const errBody = (await proxyRes.json().catch(() => ({}))) as { detail?: unknown };
+      const detail = typeof errBody.detail === "string" ? errBody.detail : null;
+      if (proxyRes.status === 429) {
+        throw new RepositoryLookupError(detail || "GitHub proxy rate limit exceeded (HTTP 429).", 429);
+      }
+      if (proxyRes.status === 403) {
+        throw new RepositoryLookupError(detail || "GitHub repository access forbidden or rate-limited (HTTP 403).", 403);
+      }
+      if (proxyRes.status === 404) {
+        throw new RepositoryLookupError(detail || "GitHub repository not found (HTTP 404).", 404);
+      }
+      if (proxyRes.status === 504) {
+        throw new RepositoryLookupError(detail || "Upstream GitHub lookup timed out (HTTP 504).", 504);
+      }
+      throw new RepositoryLookupError(detail || `GitHub proxy failed with status ${proxyRes.status}.`, proxyRes.status);
+    }
+    return (await proxyRes.json()) as RepositoryResolution;
+  }
+
+  let repoRes: Response;
+  try {
+    repoRes = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,
+      { headers: { Accept: "application/vnd.github+json" } }
+    );
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "TimeoutError";
+    throw new RepositoryLookupError(
+      isTimeout
+        ? "GitHub API request timed out while inspecting repository."
+        : "Network failure while contacting GitHub API.",
+      isTimeout ? 504 : 502
+    );
+  }
+
+  if (repoRes.status === 429) {
+    throw new RepositoryLookupError("GitHub API rate limit exceeded (HTTP 429). Retry shortly or use backend GITHUB_TOKEN.", 429);
+  }
+  if (repoRes.status === 403) {
+    throw new RepositoryLookupError("GitHub access denied or rate-limited (HTTP 403). Private repositories require backend proxy with GITHUB_TOKEN.", 403);
+  }
+  if (repoRes.status === 404) {
+    throw new RepositoryLookupError("Repository not found on GitHub (HTTP 404). If private, enable backend GitHub proxy with GITHUB_TOKEN.", 404);
+  }
+  if (!repoRes.ok) {
+    throw new RepositoryLookupError(`GitHub API error while reading repository (HTTP ${repoRes.status}).`, repoRes.status);
+  }
+
+  const repoJson = (await repoRes.json()) as { default_branch?: string };
+  const defaultBranch = repoJson.default_branch || "main";
+
+  const wfRes = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/contents/.github/workflows?ref=${encodeURIComponent(defaultBranch)}`,
+    { headers: { Accept: "application/vnd.github+json" } }
+  );
+  if (wfRes.status === 403 || wfRes.status === 429) {
+    throw new RepositoryLookupError(
+      `GitHub API ${wfRes.status === 429 ? "rate limit" : "access restriction"} while listing workflows (HTTP ${wfRes.status}).`,
+      wfRes.status
+    );
+  }
+  let workflows: string[] = [];
+  if (wfRes.ok) {
+    const items = (await wfRes.json()) as Array<{ name?: string; type?: string }>;
+    if (Array.isArray(items)) {
+      workflows = items
+        .filter((i) => i.type === "file" && i.name && /\.ya?ml$/i.test(i.name))
+        .map((i) => i.name as string);
     }
   }
 
-  // Inspect public GitHub repository metadata without credentials (default path when flag OFF).
-  if (parsed && !useProxy) {
-    try {
-      const repoRes = await fetch(
-        `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,
-        { headers: { Accept: "application/vnd.github+json" } }
-      );
-      if (repoRes.ok) {
-        const repoJson = (await repoRes.json()) as { default_branch?: string };
-        const defaultBranch = repoJson.default_branch || "main";
-        const wfRes = await fetch(
-          `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/contents/.github/workflows?ref=${encodeURIComponent(defaultBranch)}`,
-          { headers: { Accept: "application/vnd.github+json" } }
-        );
-        let workflows: string[] = [];
-        if (wfRes.ok) {
-          const items = (await wfRes.json()) as Array<{ name?: string; type?: string }>;
-          if (Array.isArray(items)) {
-            workflows = items
-              .filter((i) => i.type === "file" && i.name && /\.ya?ml$/i.test(i.name))
-              .map((i) => i.name as string);
-          }
-        }
-        const branchesRes = await fetch(
-          `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/branches?per_page=10`,
-          { headers: { Accept: "application/vnd.github+json" } }
-        );
-        let branches = [defaultBranch];
-        if (branchesRes.ok) {
-          const brJson = (await branchesRes.json()) as Array<{ name?: string }>;
-          if (Array.isArray(brJson) && brJson.length > 0) {
-            const names = brJson.map((b) => b.name).filter(Boolean) as string[];
-            branches = Array.from(new Set([defaultBranch, ...names]));
-          }
-        }
-        return {
-          owner: parsed.owner,
-          repo: parsed.repo,
-          suggestedId,
-          defaultBranch,
-          branches,
-          workflows,
-          source: "github-public",
-          notFoundOrEmpty: workflows.length === 0,
-        };
-      }
-    } catch {
-      // Offline / private / rate-limited -> fall back gracefully to manual 3-field completion
+  const branchesRes = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/branches?per_page=10`,
+    { headers: { Accept: "application/vnd.github+json" } }
+  );
+  let branches = [defaultBranch];
+  if (branchesRes.ok) {
+    const brJson = (await branchesRes.json()) as Array<{ name?: string }>;
+    if (Array.isArray(brJson) && brJson.length > 0) {
+      const names = brJson.map((b) => b.name).filter(Boolean) as string[];
+      branches = Array.from(new Set([defaultBranch, ...names]));
     }
   }
-
   return {
-    owner: parsed?.owner || "repository",
-    repo: parsed?.repo || "pipeline",
+    owner: parsed.owner,
+    repo: parsed.repo,
     suggestedId,
-    defaultBranch: "main",
-    branches: ["main", "develop", "production"],
-    workflows: [],
-    source: "fallback",
-    notFoundOrEmpty: false,
+    defaultBranch,
+    branches,
+    workflows,
+    source: "github-public",
+    notFoundOrEmpty: workflows.length === 0,
   };
 }

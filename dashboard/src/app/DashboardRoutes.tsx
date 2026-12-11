@@ -78,6 +78,9 @@ function DashboardRoutesWrapper() {
             openerEl={openerEl}
             onConnected={() => {
               queryClient.invalidateQueries({ queryKey: ["pipelines"] });
+              queryClient.invalidateQueries({ queryKey: ["events"] });
+              queryClient.invalidateQueries({ queryKey: ["runs"] });
+              queryClient.invalidateQueries({ queryKey: ["auditLogs"] });
               navigate("/app/pipelines");
             }}
           />

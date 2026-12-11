@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { BrandWordmark, Button, Panel, Skeleton, Tooltip } from "../../ui";
@@ -24,6 +24,15 @@ import { syncCriticalFavicon } from "../../app/theme";
 import { runViewTransition } from "../../motion/motion";
 
 const COLLAPSED_KEY = "pg-sidebar-collapsed";
+const SCOPED_NAV_IDS = new Set([
+  "overview",
+  "findings",
+  "incidents",
+  "secrets",
+  "artifacts",
+  "runs",
+  "audit",
+]);
 const PAGE_DESCRIPTIONS: Record<string, string> = {
   overview: "Pipeline activity, open risk, and recent decisions.",
   findings: "Investigate workflow, secret, and artifact findings.",
@@ -39,6 +48,8 @@ const PAGE_DESCRIPTIONS: Record<string, string> = {
 
 export interface DashboardOutletContext {
   openConnectDialog: (openerEl?: HTMLElement | null) => void;
+  selectedPipelineId: string | null;
+  setSelectedPipelineId: (pipelineId: string | null) => void;
 }
 
 export function DashboardShell({
@@ -47,7 +58,19 @@ export function DashboardShell({
   onOpenConnect: (openerEl?: HTMLElement | null) => void;
 }) {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const selectedPipelineId = searchParams.get("pipeline")?.trim() || null;
+
+  const setSelectedPipelineId = (nextId: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextId) {
+      next.set("pipeline", nextId);
+    } else {
+      next.delete("pipeline");
+    }
+    setSearchParams(next, { replace: true });
+  };
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(COLLAPSED_KEY) === "1";
@@ -91,9 +114,9 @@ export function DashboardShell({
   });
 
   const eventsQuery = useQuery({
-    queryKey: ["events"],
+    queryKey: ["events", selectedPipelineId || "all"],
     queryFn: async () => {
-      const data = await getSecurityEvents();
+      const data = await getSecurityEvents(selectedPipelineId);
       setLastUpdatedAt(Date.now());
       return data;
     },
@@ -105,13 +128,33 @@ export function DashboardShell({
   const pipelinesQuery = useQuery({
     queryKey: ["pipelines"],
     queryFn: getPipelines,
-    refetchInterval: 15_000,
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      if (data?.some((p) => p.last_scan_status === "queued" || p.last_scan_status === "running")) {
+        return 2_000;
+      }
+      return 15_000;
+    },
     refetchIntervalInBackground: false,
     enabled: hasAccess,
   });
 
   const events = eventsQuery.data ?? [];
   const pipelines = pipelinesQuery.data ?? [];
+  const hasDemoRows = pipelines.some((p) => Boolean(p.is_demo)) || events.some((e) => Boolean(e.is_demo));
+
+  const wasScanningRef = useRef(false);
+  useEffect(() => {
+    const isScanning = pipelines.some(
+      (p) => p.last_scan_status === "queued" || p.last_scan_status === "running"
+    );
+    if (wasScanningRef.current && !isScanning) {
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["runs"] });
+      queryClient.invalidateQueries({ queryKey: ["auditLogs"] });
+    }
+    wasScanningRef.current = isScanning;
+  }, [pipelines, queryClient]);
 
   const openEventsCount = events.filter(
     (e) => e.status === "OPEN" || e.status === "INVESTIGATING"
@@ -206,10 +249,15 @@ export function DashboardShell({
                 const badgeCount =
                   item.badgeKey === "openFindings" ? openEventsCount : 0;
 
+                const targetTo =
+                  selectedPipelineId && SCOPED_NAV_IDS.has(item.id)
+                    ? `${item.to}?pipeline=${encodeURIComponent(selectedPipelineId)}`
+                    : item.to;
+
                 const linkEl = (
                   <NavLink
                     key={item.id}
-                    to={item.to}
+                    to={targetTo}
                     end={item.to === "/app"}
                     aria-label={isCompactRail ? item.label : undefined}
                     onClick={() => onItemClick?.()}
@@ -372,10 +420,42 @@ export function DashboardShell({
               <h1 className="pg-headline-lg">{activeConfig.label}</h1>
               <p className="pg-body-md pg-muted">{PAGE_DESCRIPTIONS[activeConfig.id]}</p>
             </div>
-            {hasAccess && ["overview", "pipelines"].includes(activeConfig.id) && (
-              <Button onClick={(event) => onOpenConnect(event.currentTarget)}>Connect repository</Button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {hasAccess && pipelines.length > 0 && SCOPED_NAV_IDS.has(activeConfig.id) && (
+                <div className="flex items-center gap-2">
+                  <label htmlFor="pipeline-scope-select" className="pg-label-sm text-[var(--pg-text-muted)]">
+                    Pipeline
+                  </label>
+                  <select
+                    id="pipeline-scope-select"
+                    aria-label="Filter by pipeline"
+                    value={selectedPipelineId || ""}
+                    onChange={(e) => setSelectedPipelineId(e.target.value || null)}
+                    className="h-9 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] px-2.5 text-[13px] text-[var(--pg-text)] max-w-[240px]"
+                  >
+                    <option value="">All pipelines ({pipelines.length})</option>
+                    {pipelines.map((pipe) => (
+                      <option key={pipe.pipeline_id} value={pipe.pipeline_id}>
+                        {pipe.pipeline_id}
+                        {pipe.is_demo ? " (Demo)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {hasAccess && ["overview", "pipelines"].includes(activeConfig.id) && (
+                <Button onClick={(event) => onOpenConnect(event.currentTarget)}>Connect repository</Button>
+              )}
+            </div>
           </header>
+          {hasAccess && hasDemoRows && (
+            <div
+              role="status"
+              className="mb-4 rounded-[8px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] px-3.5 py-2 text-[13px] text-[var(--pg-text-muted)]"
+            >
+              Demo mode enabled (PIPELINEGUARD_DEMO_MODE=true): sample records are labeled <strong>Demo</strong>.
+            </div>
+          )}
           <div key={location.pathname} className="pg-route-enter">
             {session.isPending && !isSettings ? (
               <Panel><Skeleton width="65%" /></Panel>
@@ -388,7 +468,15 @@ export function DashboardShell({
                 <NavLink className={buttonClasses("primary")} to="/app/settings">Go to sign in</NavLink>
               </Panel>
             ) : (
-              <Outlet context={{ openConnectDialog: onOpenConnect } satisfies DashboardOutletContext} />
+              <Outlet
+                context={
+                  {
+                    openConnectDialog: onOpenConnect,
+                    selectedPipelineId,
+                    setSelectedPipelineId,
+                  } satisfies DashboardOutletContext
+                }
+              />
             )}
           </div>
         </main>

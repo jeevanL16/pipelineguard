@@ -69,6 +69,12 @@ class Settings:
         self.github_proxy_rate_limit_per_min = int(
             os.getenv("PIPELINEGUARD_GITHUB_PROXY_RATE_LIMIT", "30")
         )
+        self.demo_mode = os.getenv("PIPELINEGUARD_DEMO_MODE", "false").lower() == "true"
+        self.scan_on_connect = os.getenv("PIPELINEGUARD_SCAN_ON_CONNECT", "true").lower() == "true"
+        self.scan_max_files = int(os.getenv("PIPELINEGUARD_SCAN_MAX_FILES", "25"))
+        self.scan_max_file_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_FILE_BYTES", str(256 * 1024)))
+        self.scan_max_total_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES", str(1024 * 1024)))
+        self.scan_rate_limit_per_min = int(os.getenv("PIPELINEGUARD_SCAN_RATE_LIMIT", "20"))
         self.metrics_enabled = os.getenv("PIPELINEGUARD_METRICS_ENABLED", "false").lower() == "true"
         self.metrics_token = os.getenv("PIPELINEGUARD_METRICS_TOKEN", "")
         self.json_logging_enabled = (
@@ -82,6 +88,10 @@ class Settings:
             raise RuntimeError("Invalid GitHub proxy timeout or max bytes configuration")
         if self.github_proxy_rate_limit_per_min < 1:
             raise RuntimeError("PIPELINEGUARD_GITHUB_PROXY_RATE_LIMIT must be >= 1")
+        if self.scan_max_files < 1 or self.scan_max_file_bytes < 1024 or self.scan_max_total_bytes < self.scan_max_file_bytes:
+            raise RuntimeError("Invalid scan file count or byte budget configuration")
+        if self.scan_rate_limit_per_min < 1:
+            raise RuntimeError("PIPELINEGUARD_SCAN_RATE_LIMIT must be >= 1")
         if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):
             raise RuntimeError("PIPELINEGUARD_ALLOWED_HOSTS must list trusted hostnames")
         for origin in self.origins:

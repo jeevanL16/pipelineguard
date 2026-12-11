@@ -2,7 +2,7 @@ name: PipelineGuard CI
 
 on:
   push:
-    branches: [main, feature/**, feat/**]
+    branches: [main, feature/**, feat/**, fix/**]
   pull_request:
     branches: [main]
 
@@ -239,16 +239,16 @@ jobs:
       - name: Zero-byte file guard and Ruff linter
         run: |
           python scripts/check_zero_byte_files.py
-          ruff check scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py security/integration/tests backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py
+          ruff check scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py security/integration/tests backend/app backend/seed.py backend/tests/test_real_findings_and_scans.py
 
       - name: Mypy strict type checking
         run: |
           python -m mypy --strict security/ci security/access security/response security/secrets/protection security/artifacts/integrity
-          python -m mypy --strict --follow-imports=silent scripts/check_zero_byte_files.py security/integration/__init__.py security/integration/g0_hooks.py security/integration/tests security/workflow/api.py security/workflow/__main__.py security/artifacts/artifact_cli.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py
+          python -m mypy --strict --follow-imports=silent scripts/check_zero_byte_files.py security/integration/__init__.py security/integration/g0_hooks.py security/integration/tests security/workflow/api.py security/workflow/__main__.py security/artifacts/artifact_cli.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py backend/app/routes/_filters.py backend/app/services/github_client.py backend/app/services/repo_scanner.py
 
       - name: Bandit security scan
         run: |
-          bandit -r scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes/github_proxy.py -x security/ci/tests,security/access/tests,security/response/tests,security/secrets/protection/tests,security/artifacts/integrity/tests,security/integration/tests
+          bandit -r scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py backend/app/migrations backend/app/migrate.py backend/app/integrations.py backend/app/observability.py backend/app/routes backend/app/services/github_client.py backend/app/services/repo_scanner.py -x security/ci/tests,security/access/tests,security/response/tests,security/secrets/protection/tests,security/artifacts/integrity/tests,security/integration/tests
 
       - name: Run extended security test suites
         run: |

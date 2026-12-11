@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { Chip, ErrorPanel, useToast } from "../../ui";
 import { ApiError, type ApiSecurityEvent } from "../../services/api";
 import type { FindingStatus, Severity } from "../../rules/schemas";
 import { STATUS_LABELS } from "../../rules/severity";
+import { usePipelinesQuery } from "../pipelines/queries";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   rankNeedsAttention,
   useAuditLogsQuery,
@@ -24,11 +26,17 @@ const STATUS_FILTERS: readonly FindingStatus[] = [
 
 export function FindingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
   const { pushToast } = useToast();
-  const eventsQuery = useFindingsQuery();
-  const auditQuery = useAuditLogsQuery();
+  const pipelinesQuery = usePipelinesQuery();
+  const eventsQuery = useFindingsQuery(selectedPipelineId);
+  const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const selectedPipelineMeta = useMemo(
+    () => (pipelinesQuery.data ?? []).find((p) => p.pipeline_id === selectedPipelineId) ?? null,
+    [pipelinesQuery.data, selectedPipelineId]
+  );
 
   const selectedSevs = (searchParams.get("severity") || "")
     .split(",")
@@ -153,6 +161,22 @@ export function FindingsPage() {
           ))}
         </div>
       </div>
+
+      {selectedPipelineMeta?.last_scan_status === "failed" && selectedPipelineMeta.last_scan_error && (
+        <ErrorPanel
+          message={`Latest scan for ${selectedPipelineMeta.pipeline_id} failed: ${selectedPipelineMeta.last_scan_error}`}
+          onRetry={() => pipelinesQuery.refetch()}
+        />
+      )}
+
+      {selectedPipelineMeta?.last_scan_status === "done" &&
+        (selectedPipelineMeta.last_scan_files ?? 0) === 0 &&
+        events.length === 0 &&
+        !eventsQuery.isLoading && (
+          <div className="rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-raised)] px-4 py-3 text-[13px] text-[var(--pg-text-muted)]">
+            {selectedPipelineMeta.pipeline_id}: No CI files found during the latest scan.
+          </div>
+        )}
 
       {eventsQuery.isError && (
         <ErrorPanel

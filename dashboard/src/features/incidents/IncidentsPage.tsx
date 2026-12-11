@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { ErrorPanel, useToast } from "../../ui";
 import { ApiError, type ApiSecurityEvent } from "../../services/api";
 import type { FindingStatus } from "../../rules/schemas";
+import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   rankNeedsAttention,
   useAuditLogsQuery,
@@ -15,9 +16,10 @@ import { FindingDrawer } from "../findings/components/FindingDrawer";
 
 export function IncidentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
   const { pushToast } = useToast();
-  const eventsQuery = useFindingsQuery();
-  const auditQuery = useAuditLogsQuery();
+  const eventsQuery = useFindingsQuery(selectedPipelineId);
+  const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 

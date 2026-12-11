@@ -23,6 +23,11 @@ export interface OffendingLine {
   lineText: string;
 }
 
+export interface OffendingEvidence extends OffendingLine {
+  filePath?: string | null;
+  fromDescription: boolean;
+}
+
 export interface PipelineRiskSummary {
   pipelineId: string;
   name: string;
@@ -50,11 +55,26 @@ export function inferRuleForEvent(evt: ApiSecurityEvent): Rule | null {
  * Returns null whenever no real line or snippet exists (never invents sample YAML).
  */
 export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | null {
+  const ev = extractOffendingEvidence(evt);
+  if (!ev) return null;
+  return {
+    ...(ev.lineNumber != null ? { lineNumber: ev.lineNumber } : {}),
+    lineText: ev.lineText,
+  };
+}
+
+/**
+ * Resolves offending snippet and explicitly tracks whether it came from structured
+ * columns (file_path / line_number / code_snippet) vs heuristic extraction from description.
+ */
+export function extractOffendingEvidence(evt: ApiSecurityEvent): OffendingEvidence | null {
   const structuredSnippet = (evt.code_snippet || "").trim();
   if (structuredSnippet) {
     return {
       ...(evt.line_number != null ? { lineNumber: evt.line_number } : {}),
+      ...(evt.file_path ? { filePath: evt.file_path } : {}),
       lineText: structuredSnippet,
+      fromDescription: false,
     };
   }
 
@@ -67,6 +87,7 @@ export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | nul
     return {
       lineNumber: Number(lineColonMatch[1]),
       lineText: lineColonMatch[2].trim(),
+      fromDescription: true,
     };
   }
 
@@ -76,6 +97,7 @@ export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | nul
     return {
       lineNumber: Number(fileLineMatch[1]),
       lineText: fileLineMatch[2].trim(),
+      fromDescription: true,
     };
   }
 
@@ -84,15 +106,19 @@ export function extractOffendingLine(evt: ApiSecurityEvent): OffendingLine | nul
   if (lines.length >= 2) {
     const linePrefix = /^L?(\d+)[:\s]+(.+)$/.exec(lines[1]);
     if (linePrefix) {
-      return { lineNumber: Number(linePrefix[1]), lineText: linePrefix[2].trim() };
+      return {
+        lineNumber: Number(linePrefix[1]),
+        lineText: linePrefix[2].trim(),
+        fromDescription: true,
+      };
     }
-    return { lineText: lines[1] };
+    return { lineText: lines[1], fromDescription: true };
   }
 
   // Inline YAML / command fragment marker (e.g. "run: ...", "uses: ...", "ref: ...", "permissions: ...")
   const yamlInline = /\b(run|uses|ref|permissions|with|env)\s*:\s*(.+)$/i.exec(desc);
   if (yamlInline) {
-    return { lineText: `${yamlInline[1]}: ${yamlInline[2].trim()}` };
+    return { lineText: `${yamlInline[1]}: ${yamlInline[2].trim()}`, fromDescription: true };
   }
 
   return null;
@@ -136,39 +162,29 @@ export function splitFindingDescription(evt: ApiSecurityEvent): {
   return { headline: desc, snippet };
 }
 
-export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent, rule: Rule | null): {
+export function buildEvidenceYamlForEvent(evt: ApiSecurityEvent): {
   code: string;
   flaggedLine: number;
-  fixDiffRemoved: string;
-  fixDiffAdded: string;
-} {
-  const realSnippet = extractOffendingLine(evt);
-  if (realSnippet) {
-    const fileLabel = evt.file_path ? ` | File: ${evt.file_path}` : "";
-    const code = [
-      `# Source: ${evt.source} | Pipeline: ${evt.pipeline_id || "global"}${fileLabel}`,
-      realSnippet.lineNumber
-        ? `# Flagged line ${realSnippet.lineNumber}`
-        : `# Evidence snippet`,
-      realSnippet.lineText,
-    ].join("\n");
-    return {
-      code,
-      flaggedLine: 3,
-      fixDiffRemoved: `- ${realSnippet.lineText}`,
-      fixDiffAdded: `+ ${rule?.fixSummary ?? "Apply rule remediation and re-run workflow scan"}`,
-    };
-  }
-
+  fromDescription: boolean;
+  filePath?: string | null;
+  lineNumber?: number;
+} | null {
+  const realSnippet = extractOffendingEvidence(evt);
+  if (!realSnippet) return null;
+  const fileLabel = evt.file_path ? ` | File: ${evt.file_path}` : "";
+  const code = [
+    `# Source: ${evt.source} | Pipeline: ${evt.pipeline_id || "global"}${fileLabel}`,
+    realSnippet.lineNumber
+      ? `# Flagged line ${realSnippet.lineNumber}`
+      : `# Evidence snippet`,
+    realSnippet.lineText,
+  ].join("\n");
   return {
-    code: [
-      `# Event ${evt.event_id} (${evt.source})`,
-      `# Type: ${evt.event_type}`,
-      evt.description,
-    ].join("\n"),
+    code,
     flaggedLine: 3,
-    fixDiffRemoved: `- ${evt.event_type} detected in ${evt.pipeline_id || "workflow"}`,
-    fixDiffAdded: `+ ${rule?.fixSummary ?? "Remediate source finding and re-run inspection"}`,
+    fromDescription: realSnippet.fromDescription,
+    filePath: evt.file_path,
+    lineNumber: realSnippet.lineNumber,
   };
 }
 
@@ -292,18 +308,31 @@ export function groupPipelineRiskSummaries(
   });
 }
 
+export function normalizeRepoKey(repository?: string | null, branch?: string | null): string | null {
+  if (!repository) return null;
+  try {
+    const u = new URL(repository.trim());
+    const path = u.pathname.replace(/\/+$/, "").replace(/\.git$/i, "").toLowerCase();
+    const effBranch = (branch || "main").trim().toLowerCase();
+    return `${u.protocol.toLowerCase()}//${u.host.toLowerCase()}${path}#${effBranch}`;
+  } catch {
+    return `${repository.trim().toLowerCase()}#${(branch || "main").trim().toLowerCase()}`;
+  }
+}
+
 export function formatAuditTransitionSummary(entry: ApiAuditLog): string {
   const next = (entry.new_status || "").toUpperCase();
+  let summary: string;
   if (!entry.previous_status && next === "OPEN") {
-    return `${entry.event_id} opened`;
+    summary = `${entry.event_id} opened`;
+  } else if (next === "RESOLVED") {
+    summary = `${entry.event_id} marked resolved`;
+  } else if (next === "FALSE_POSITIVE") {
+    summary = `${entry.event_id} marked false positive`;
+  } else {
+    summary = `${entry.event_id} set to ${next.toLowerCase().replace(/_/g, " ")}`;
   }
-  if (next === "RESOLVED") {
-    return `${entry.event_id} marked resolved`;
-  }
-  if (next === "FALSE_POSITIVE") {
-    return `${entry.event_id} marked false positive`;
-  }
-  return `${entry.event_id} set to ${next.toLowerCase().replace(/_/g, " ")}`;
+  return entry.reason ? `${summary} (${entry.reason})` : summary;
 }
 
 export function formatIsoDate(iso?: string | null): string {

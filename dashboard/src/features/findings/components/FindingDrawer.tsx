@@ -5,7 +5,6 @@ import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiAuditLog, ApiSecurityEvent } from "../../../services/api";
 import {
   buildEvidenceYamlForEvent,
-  extractOffendingLine,
   formatIsoDateTime,
   inferRuleForEvent,
 } from "../utils";
@@ -42,8 +41,7 @@ export function FindingDrawer({
 
   const rule = inferRuleForEvent(finding);
   const severity = normalizeSeverity(finding.severity);
-  const offendingLine = extractOffendingLine(finding);
-  const evidence = offendingLine ? buildEvidenceYamlForEvent(finding, rule) : null;
+  const evidence = buildEvidenceYamlForEvent(finding);
   const relatedLogs = auditLogs.filter((l) => l.event_id === finding.event_id);
 
   const handleChange = async (next: string) => {
@@ -81,8 +79,13 @@ export function FindingDrawer({
       <div className="space-y-6">
         {/* Summary & Status Control */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--pg-line)]">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Badge severity={severity} />
+            {finding.is_demo && (
+              <span className="px-2 py-0.5 rounded-[4px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] pg-label-sm text-[var(--pg-text-muted)]">
+                Demo
+              </span>
+            )}
             <span className="pg-data-md text-[var(--pg-text)]">
               Risk {finding.risk_score}/100
             </span>
@@ -118,37 +121,75 @@ export function FindingDrawer({
               <dt className="text-[var(--pg-text-muted)]">Source</dt>
               <dd className="pg-code-sm text-[var(--pg-text)] m-0">{finding.source}</dd>
             </div>
+            {(finding.file_path || finding.commit_sha) && (
+              <>
+                <div>
+                  <dt className="text-[var(--pg-text-muted)]">Location</dt>
+                  <dd className="pg-code-sm text-[var(--pg-text)] m-0 break-all">
+                    {finding.file_path || "—"}
+                    {finding.line_number != null ? `:${finding.line_number}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--pg-text-muted)]">Commit SHA</dt>
+                  <dd className="pg-code-sm text-[var(--pg-text)] m-0">
+                    {finding.commit_sha ? finding.commit_sha.slice(0, 12) : "—"}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
 
-        {/* Offending lines — strictly omitted when finding has no real offending line */}
-        {evidence && (
+        {/* Repository code evidence */}
+        {evidence ? (
           <div className="space-y-2">
-            <h3 className="pg-label-md text-[var(--pg-text)] m-0">Offending line</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="pg-label-md text-[var(--pg-text)] m-0">Repository evidence</h3>
+              <span className="px-2 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-text-muted)]">
+                {evidence.fromDescription
+                  ? "extracted from description"
+                  : `${evidence.filePath || "workflow"}${evidence.lineNumber != null ? `:${evidence.lineNumber}` : ""}`}
+              </span>
+            </div>
             <CodePanel
-              title={rule ? `${rule.id} · ${finding.source}` : finding.source}
+              title={
+                evidence.fromDescription
+                  ? `${finding.source} · extracted from description`
+                  : `${evidence.filePath || finding.source}${evidence.lineNumber != null ? `:${evidence.lineNumber}` : ""}`
+              }
               code={evidence.code}
               lineAnnotations={{
                 [evidence.flaggedLine]: { severity },
               }}
             />
           </div>
+        ) : (
+          <div className="space-y-1.5">
+            <h3 className="pg-label-md text-[var(--pg-text)] m-0">Repository evidence</h3>
+            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+              No offending line snippet was recorded with this finding.
+            </p>
+          </div>
         )}
 
-        {/* Suggested Fix */}
-        <div className="space-y-2">
-          <h3 className="pg-label-md text-[var(--pg-text)] m-0">Suggested remediation</h3>
-          <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-            {rule ? rule.remediation : "Verify workflow configuration and rotate exposed credentials."}
-          </p>
-          {evidence && (
-            <CodePanel
-              code={`${evidence.fixDiffRemoved}\n${evidence.fixDiffAdded}`}
-              lineAnnotations={{
-                1: { diff: "removed" },
-                2: { diff: "added" },
-              }}
-            />
+        {/* Separated static Rule Guidance — never blended as repo code */}
+        <div className="space-y-2.5 pt-3 border-t border-[var(--pg-line)]">
+          <h3 className="pg-label-md text-[var(--pg-text)] m-0">
+            Rule guidance (not your code)
+          </h3>
+          {rule ? (
+            <div className="space-y-2">
+              <p className="pg-body-sm text-[var(--pg-text)] m-0">{rule.description}</p>
+              <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">{rule.remediation}</p>
+              <div className="rounded-[6px] border border-[var(--pg-line)] bg-[var(--pg-raised)] px-3 py-2 pg-code-sm text-[var(--pg-text)]">
+                Pattern example: {rule.fixSummary}
+              </div>
+            </div>
+          ) : (
+            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
+              Verify the flagged configuration and rotate any exposed credentials immediately.
+            </p>
           )}
         </div>
 
@@ -166,9 +207,16 @@ export function FindingDrawer({
                   key={log.id}
                   className="flex items-center justify-between gap-3 py-1.5 border-b border-[var(--pg-line)] last:border-b-0 pg-body-sm"
                 >
-                  <span className="pg-code-sm text-[var(--pg-text)]">
-                    {log.previous_status || "OPEN"} → {log.new_status}
-                  </span>
+                  <div className="space-y-0.5">
+                    <span className="pg-code-sm text-[var(--pg-text)]">
+                      {log.previous_status || "OPEN"} → {log.new_status}
+                    </span>
+                    {log.reason && (
+                      <div className="text-[12px] text-[var(--pg-text-muted)]">
+                        {log.reason}
+                      </div>
+                    )}
+                  </div>
                   <span className="text-[var(--pg-text-muted)] pg-data-md">
                     {log.actor} · {formatIsoDateTime(log.changed_at)}
                   </span>

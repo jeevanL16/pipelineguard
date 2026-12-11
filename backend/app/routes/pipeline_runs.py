@@ -1,16 +1,19 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import DashboardUser, Database
+from app.config import get_settings
 from app.models.pipeline import Pipeline
 from app.models.pipeline_run import PipelineRun
+from app.routes._filters import apply_demo_filter
 from app.schemas.pipeline_run import (
     PipelineRunCreate,
     PipelineRunResponse,
 )
-from app.schemas.validation import IdentifierPath
+from app.schemas.validation import Identifier, IdentifierPath
 
 router = APIRouter(prefix="/api/runs", tags=["Pipeline Runs"])
 logger = logging.getLogger("pipelineguard.audit")
@@ -20,12 +23,15 @@ logger = logging.getLogger("pipelineguard.audit")
 def list_runs(
     _user: DashboardUser,
     db: Database,
+    pipeline_id: Annotated[Identifier | None, Query()] = None,
 ):
-    return (
-        db.query(PipelineRun)
-        .order_by(PipelineRun.id.desc())
-        .all()
-    )
+    settings = get_settings()
+    query = apply_demo_filter(db.query(PipelineRun), PipelineRun, settings)
+    if pipeline_id is not None:
+        query = query.join(Pipeline, PipelineRun.pipeline_id == Pipeline.id)
+        query = apply_demo_filter(query, Pipeline, settings)
+        query = query.filter(Pipeline.pipeline_id == pipeline_id)
+    return query.order_by(PipelineRun.id.desc()).all()
 
 
 @router.post(
@@ -86,7 +92,7 @@ def get_run(
     db: Database,
 ):
     run = (
-        db.query(PipelineRun)
+        apply_demo_filter(db.query(PipelineRun), PipelineRun, get_settings())
         .filter(PipelineRun.run_id == run_id)
         .first()
     )

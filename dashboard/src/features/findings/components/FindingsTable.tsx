@@ -180,11 +180,18 @@ export function FindingsTable({
                   {split.headline}
                 </div>
                 {density !== "compact" && (
-                  <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono pg-tnum truncate">
-                    {secondaryId}
-                    {displayId}
-                    {" · "}
-                    {evt.source}
+                  <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono pg-tnum truncate flex items-center gap-1.5">
+                    {evt.is_demo && (
+                      <span className="px-1.5 py-0 rounded-[3px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] text-[12px] font-sans text-[var(--pg-text-muted)] shrink-0">
+                        Demo
+                      </span>
+                    )}
+                    <span className="truncate">
+                      {secondaryId}
+                      {displayId}
+                      {" · "}
+                      {evt.source}
+                    </span>
                   </div>
                 )}
               </div>
