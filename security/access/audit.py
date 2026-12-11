@@ -106,7 +106,7 @@ class AccessAuditLogger:
             bind = session.get_bind()
             names = set(inspect(bind).get_table_names())
             if self._auto_migrate and ACCESS_AUDIT_LOGS_TABLE_NAME not in names:
-                ensure_access_audit_table(bind)  # type: ignore[arg-type]
+                ensure_access_audit_table(bind)
                 names.add(ACCESS_AUDIT_LOGS_TABLE_NAME)
 
             meta = MetaData()

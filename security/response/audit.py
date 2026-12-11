@@ -197,7 +197,7 @@ class ResponseAuditLogger:
         with self._session_factory() as session:
             bind = session.get_bind()
             if self._auto_migrate and RESPONSE_ACTION_LOGS_TABLE_NAME not in inspect(bind).get_table_names():
-                ensure_response_table(bind)  # type: ignore[arg-type]
+                ensure_response_table(bind)
 
             events_tbl, audit_tbl, action_tbl = _reflect_existing_tables(session)
             target_event_id: str | None = None

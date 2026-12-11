@@ -63,6 +63,22 @@ disallow_untyped_defs = true
 disallow_incomplete_defs = true
 check_untyped_defs = true
 
+[[tool.mypy.overrides]]
+module = [
+    "sqlalchemy",
+    "sqlalchemy.*",
+    "httpx",
+    "httpx.*",
+    "pyotp",
+    "cryptography",
+    "cryptography.*",
+    "fastapi",
+    "fastapi.*",
+    "starlette",
+    "starlette.*",
+]
+ignore_missing_imports = true
+
 [tool.bandit]
 targets = ["security"]
 exclude_dirs = ["security/workflow/tests"]

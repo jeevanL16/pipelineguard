@@ -85,6 +85,8 @@ def _generate_ed25519_pair(tmp_path: Path, name: str = "id") -> tuple[Path, Path
     priv_path = tmp_path / f"{name}_priv.pem"
     pub_path = tmp_path / f"{name}_pub.pem"
     priv_path.write_bytes(priv_pem)
+    if os.name == "posix":
+        os.chmod(priv_path, 0o600)
     pub_path.write_bytes(pub_pem)
     return priv_path, pub_path
 

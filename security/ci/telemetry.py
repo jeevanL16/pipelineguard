@@ -204,7 +204,7 @@ class GitHubTelemetryClient:
             resp = client.get(url, headers=headers)
             resp.raise_for_status()
             content = resp.content[: self._config.max_log_bytes]
-            return content.decode("utf-8", errors="replace")
+            return str(content.decode("utf-8", errors="replace"))
 
 
 def _extract_hosts(log_text: str, explicit_hosts: Iterable[str]) -> tuple[str, ...]:

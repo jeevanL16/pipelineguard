@@ -72,13 +72,85 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
     return client, engine, password, scanner_token
 
 
-def test_real_sqlite_db_copy_migration_idempotency_and_downgrade(tmp_path: Path) -> None:
-    """Exercise G1 + Phase B/C/E unified migrations against a copy of real backend/pipelineguard.db."""
+def _prepare_pre_g1_sqlite_db(dst_path: Path) -> None:
+    """Copy real backend/pipelineguard.db when present locally, or seed an identical pre-G1 SQLite DB in CI."""
     real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
-    assert real_db.is_file(), f"Missing real DB at {real_db}"
+    if real_db.is_file():
+        shutil.copy2(real_db, dst_path)
+        return
 
+    conn = sqlite3.connect(dst_path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE pipelines (
+                id INTEGER NOT NULL PRIMARY KEY,
+                pipeline_id VARCHAR(100) NOT NULL UNIQUE,
+                name VARCHAR(255) NOT NULL,
+                repository VARCHAR(500),
+                branch VARCHAR(255),
+                status VARCHAR(50) NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE security_events (
+                id INTEGER NOT NULL PRIMARY KEY,
+                event_id VARCHAR(100) NOT NULL UNIQUE,
+                pipeline_id VARCHAR(100),
+                source VARCHAR(100) NOT NULL,
+                event_type VARCHAR(100) NOT NULL,
+                severity VARCHAR(20) NOT NULL,
+                risk_score INTEGER NOT NULL,
+                status VARCHAR(30) NOT NULL,
+                description TEXT NOT NULL,
+                timestamp DATETIME,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+            );
+            CREATE TABLE pipeline_runs (
+                id INTEGER NOT NULL PRIMARY KEY,
+                run_id VARCHAR(100) NOT NULL UNIQUE,
+                pipeline_id INTEGER NOT NULL REFERENCES pipelines(id) ON DELETE CASCADE,
+                branch VARCHAR(255),
+                status VARCHAR(50) NOT NULL,
+                started_at DATETIME,
+                completed_at DATETIME,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+            );
+            CREATE TABLE audit_logs (
+                id INTEGER NOT NULL PRIMARY KEY,
+                event_id VARCHAR(100) NOT NULL REFERENCES security_events(event_id),
+                previous_status VARCHAR(30) NOT NULL,
+                new_status VARCHAR(30) NOT NULL,
+                actor VARCHAR(100) NOT NULL,
+                changed_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+            );
+            """
+        )
+        for idx in range(1, 5):
+            conn.execute(
+                "INSERT INTO pipelines (id, pipeline_id, name, repository, branch, status) VALUES (?, ?, ?, ?, ?, ?)",
+                (idx, f"pipe-{idx}", f"Pipeline {idx}", f"org/repo-{idx}", "main", "PASS"),
+            )
+            conn.execute(
+                "INSERT INTO pipeline_runs (id, run_id, pipeline_id, branch, status) VALUES (?, ?, ?, ?, ?)",
+                (idx, f"run-{idx}", idx, "main", "SUCCESS"),
+            )
+            conn.execute(
+                "INSERT INTO security_events (id, event_id, pipeline_id, source, event_type, severity, risk_score, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (idx, f"evt-pre-{idx}", f"pipe-{idx}", "workflow-security", "WORKFLOW_RISK", "HIGH", 75, "OPEN", f"Pre-G1 finding {idx}"),
+            )
+            conn.execute(
+                "INSERT INTO audit_logs (id, event_id, previous_status, new_status, actor) VALUES (?, ?, ?, ?, ?)",
+                (idx, f"evt-pre-{idx}", "OPEN", "OPEN", "scanner"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_real_sqlite_db_copy_migration_idempotency_and_downgrade(tmp_path: Path) -> None:
+    """Exercise G1 + Phase B/C/E unified migrations against a pre-G1 SQLite DB."""
     db_copy = tmp_path / "pipelineguard_copy.db"
-    shutil.copy2(real_db, db_copy)
+    _prepare_pre_g1_sqlite_db(db_copy)
 
     def _snapshot(path: Path) -> tuple[dict[str, int], set[str], set[str]]:
         conn = sqlite3.connect(path)
@@ -151,9 +223,8 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
     import app.main as main_mod
     from sqlalchemy.orm import sessionmaker
 
-    real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
     db_copy = tmp_path / "startup_pre_mig.db"
-    shutil.copy2(real_db, db_copy)
+    _prepare_pre_g1_sqlite_db(db_copy)
 
     password = secrets.token_urlsafe(24)
     for k, v in {

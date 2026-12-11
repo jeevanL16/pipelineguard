@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import (
     Boolean,
     Column,
+    Connection,
     DateTime,
     Engine,
     Integer,
@@ -47,14 +48,14 @@ def build_response_action_logs_table(metadata: MetaData) -> Table:
     )
 
 
-def upgrade(engine: Engine) -> None:
+def upgrade(engine: Engine | Connection) -> None:
     """Create the additive response_action_logs table if missing."""
     metadata = MetaData()
     table = build_response_action_logs_table(metadata)
     table.create(bind=engine, checkfirst=True)
 
 
-def downgrade(engine: Engine) -> None:
+def downgrade(engine: Engine | Connection) -> None:
     """Drop the additive response_action_logs table cleanly."""
     metadata = MetaData()
     table = build_response_action_logs_table(metadata)

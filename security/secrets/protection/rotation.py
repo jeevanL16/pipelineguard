@@ -188,7 +188,7 @@ class RotationOrchestrator:
             bind = session.get_bind()
             names = set(inspect(bind).get_table_names())
             if self._auto_migrate and ROTATION_LOGS_TABLE_NAME not in names:
-                ensure_rotation_table(bind)  # type: ignore[arg-type]
+                ensure_rotation_table(bind)
                 names.add(ROTATION_LOGS_TABLE_NAME)
             meta = MetaData()
 

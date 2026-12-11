@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import (
     Boolean,
     Column,
+    Connection,
     DateTime,
     Engine,
     Integer,
@@ -43,13 +44,13 @@ def build_access_audit_logs_table(metadata: MetaData) -> Table:
     )
 
 
-def upgrade(engine: Engine) -> None:
+def upgrade(engine: Engine | Connection) -> None:
     """Create access_audit_logs table if missing."""
     metadata = MetaData()
     build_access_audit_logs_table(metadata).create(bind=engine, checkfirst=True)
 
 
-def downgrade(engine: Engine) -> None:
+def downgrade(engine: Engine | Connection) -> None:
     """Drop access_audit_logs table cleanly."""
     metadata = MetaData()
     build_access_audit_logs_table(metadata).drop(bind=engine, checkfirst=True)
