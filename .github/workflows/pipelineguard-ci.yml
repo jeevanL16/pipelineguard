@@ -358,3 +358,85 @@ jobs:
           docker logs pg-backend-smoke
           docker logs pg-dashboard-smoke
           exit 1
+
+  vault-integration:
+    name: HashiCorp Vault Dev Container Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      vault:
+        image: hashicorp/vault:1.18.3@sha256:8f1ba670da547c6af67be55609bd285c3ee3d8b73f88021adbfc43c82ca409e8
+        env:
+          VAULT_DEV_ROOT_TOKEN_ID: ci_ephemeral_vault_root_token
+          VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+          VAULT_ADDR: http://127.0.0.1:8200
+        ports:
+          - 8200:8200
+        options: >-
+          --health-cmd="vault status"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Vault adapter dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r security/workflow/requirements.txt pytest==9.1.1
+
+      - name: Run live HashiCorp Vault dev adapter suite
+        env:
+          PIPELINEGUARD_VAULT_DEV_ADDR: http://127.0.0.1:8200
+          PIPELINEGUARD_VAULT_DEV_TOKEN: ci_ephemeral_vault_root_token
+        run: |
+          python -m pytest security/secrets/protection/tests/test_backends.py -k vault_dev_container -rs -v -o "addopts=" -o "pythonpath=."
+
+  cosign-integration:
+    name: Sigstore Cosign Live Keyed Sign & Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Cosign binary and Python dependencies
+        env:
+          COSIGN_VERSION: "v2.4.1"
+          COSIGN_SHA256: "8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b"
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64" -o /tmp/cosign
+          echo "${COSIGN_SHA256}  /tmp/cosign" | sha256sum -c -
+          install -m 0755 /tmp/cosign "$HOME/.local/bin/cosign"
+          rm -f /tmp/cosign
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r security/workflow/requirements.txt pytest==9.1.1
+
+      - name: Run live Cosign keyed sign/verify test
+        env:
+          PIPELINEGUARD_TEST_LIVE_COSIGN: "1"
+          COSIGN_PASSWORD: ""
+        run: |
+          cosign version
+          python -m pytest security/artifacts/integrity/tests/test_signing.py -k test_optional_live_cosign -rs -v -o "addopts=" -o "pythonpath=."

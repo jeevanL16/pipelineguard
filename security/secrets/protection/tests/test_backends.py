@@ -202,5 +202,16 @@ def test_optional_vault_dev_container_integration() -> None:
             allow_insecure_http=True,
         )
     )
-    res = backend.read_metadata("pipelineguard/smoke")
-    assert res.backend == "hashicorp-vault"
+    ref = "pipelineguard/smoke"
+    rot1 = backend.rotate(ref, new_value="ci-ephemeral-secret-v1", dry_run=False)
+    assert rot1.ok is True and rot1.backend == "hashicorp-vault"
+    meta1 = backend.read_metadata(ref)
+    assert meta1.ok is True and meta1.metadata is not None
+    assert meta1.metadata.version == "1"
+    rot2 = backend.rotate(ref, dry_run=False)
+    assert rot2.ok is True
+    meta2 = backend.read_metadata(ref)
+    assert meta2.ok is True and meta2.metadata is not None
+    assert meta2.metadata.version == "2"
+    rev = backend.revoke(ref, dry_run=False)
+    assert rev.ok is True

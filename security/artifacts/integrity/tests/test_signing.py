@@ -253,3 +253,39 @@ def test_cosign_signer_fake_binary_keyless_keyed_missing_and_timeout(
     monkeypatch.setattr(subprocess, "run", fake_timeout)
     res_to = keyless.verify(art, sig)
     assert res_to.verified is False and "timed out" in res_to.message.lower()
+
+
+@pytest.mark.skipif(
+    os.getenv("PIPELINEGUARD_TEST_LIVE_COSIGN") != "1",
+    reason="Optional live cosign CLI keyed integration test (runs in CI cosign-integration job)",
+)
+def test_optional_live_cosign_keyed_sign_verify_and_tamper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COSIGN_PASSWORD", "")
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["cosign", "generate-key-pair"], check=True)  # noqa: S603,S607
+
+    priv_key = tmp_path / "cosign.key"
+    pub_key = tmp_path / "cosign.pub"
+    assert priv_key.is_file() and pub_key.is_file()
+
+    art = tmp_path / "release-ci.bin"
+    art.write_bytes(b"pipelineguard-live-cosign-smoke-payload")
+    sig = tmp_path / "release-ci.bin.sig"
+
+    signer = CosignSigner(
+        CosignConfig(enabled=True, binary_path="cosign", mode="keyed", key_ref=str(priv_key))
+    )
+    signed = signer.sign(art, sig)
+    assert signed.ok is True and signed.verified is True, signed.message
+
+    verifier = CosignSigner(
+        CosignConfig(enabled=True, binary_path="cosign", mode="keyed", key_ref=str(pub_key))
+    )
+    verified = verifier.verify(art, sig)
+    assert verified.ok is True and verified.verified is True, verified.message
+
+    art.write_bytes(b"pipelineguard-tampered-payload")
+    tampered = verifier.verify(art, sig)
+    assert tampered.verified is False
