@@ -536,6 +536,94 @@ def test_dev_role_header_denial_and_loopback_allow(
         # Malformed JWT and non-Bearer authorization header fail closed (401)
         assert loopback_client.post("/api/pipelines", headers={**local_csrf, "Authorization": "Bearer bad.jwt"}).status_code == 401
         assert loopback_client.post("/api/pipelines", headers={**local_csrf, "Authorization": "Basic abc"}).status_code == 401
+        # Invalid dev role header also fails closed (401)
+        assert (
+            loopback_client.post(
+                "/api/pipelines",
+                headers={**local_csrf, "X-PipelineGuard-Role": "nonexistent_role"},
+                json={"pipeline_id": "p-dev-badrole", "name": "n"},
+            ).status_code
+            == 401
+        )
     finally:
         c2.close()
         e2.dispose()
+
+
+def test_integrations_helper_edges_and_jwt_rbac_binding(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Cover integrations helper edge paths (loopback parsing, snippet None, preflight missing cols, JWT + default SessionLocal)."""
+    import app.integrations as integ_mod
+    from app.auth import create_access_token
+    from app.integrations import (
+        _close_request_db,
+        _is_loopback_client,
+        _open_request_db,
+        ensure_g1_schema_preflight,
+        sanitize_code_snippet,
+    )
+    from fastapi import FastAPI
+
+    assert sanitize_code_snippet(None) is None
+    assert sanitize_code_snippet("echo ok") == "echo ok"
+    assert _is_loopback_client(None) is False
+    assert _is_loopback_client({"type": "http"}) is False
+    assert _is_loopback_client({"type": "http", "client": ("not-an-ip", 1234)}) is False
+    assert _is_loopback_client({"type": "http", "client": ("127.0.0.1", 1234)}) is True
+
+    # Preflight raises clear error if columns remain missing even after upgrade hook
+    eng = create_engine("sqlite://")
+    with eng.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE security_events (id INTEGER PRIMARY KEY)")
+        conn.exec_driver_sql("CREATE TABLE pipeline_runs (id INTEGER PRIMARY KEY)")
+    monkeypatch.setattr(integ_mod, "upgrade_g1_columns", lambda _e, dry_run=False: [])
+    with pytest.raises(RuntimeError, match="Missing required G1 columns"):
+        ensure_g1_schema_preflight(eng)
+    eng.dispose()
+    monkeypatch.undo()
+
+    # Non-overridden _open_request_db / _close_request_db branch
+    closed = {"called": False}
+
+    class _DummySession:
+        def close(self) -> None:
+            closed["called"] = True
+
+    monkeypatch.setattr(integ_mod, "SessionLocal", lambda: _DummySession())
+    db_obj, gen = _open_request_db(FastAPI())
+    assert gen is None
+    _close_request_db(db_obj, None)
+    assert closed["called"] is True
+
+    # Valid dashboard JWT bearer token resolves through RBAC extractor
+    policy = tmp_path / "jwt_rbac_policy.yml"
+    policy.write_text(
+        "enabled: true\n"
+        "fail_closed_unmapped: false\n"
+        "operations:\n"
+        "  'pipelines:create':\n"
+        "    min_role: operator\n"
+        "route_operations:\n"
+        "  'POST /api/pipelines': 'pipelines:create'\n",
+        encoding="utf-8",
+    )
+    client, db_eng, _, _ = _setup_client(
+        monkeypatch,
+        {
+            "PIPELINEGUARD_ACCESS_ENABLED": "true",
+            "PIPELINEGUARD_ACCESS_POLICY": str(policy),
+        },
+    )
+    try:
+        token = create_access_token("operator")
+        res = client.post(
+            "/api/pipelines",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"pipeline_id": "p-jwt-rbac", "name": "JWT RBAC"},
+        )
+        assert res.status_code == 201
+    finally:
+        client.close()
+        db_eng.dispose()
+
