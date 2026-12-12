@@ -170,7 +170,7 @@ export async function exerciseMotion(browser, base, destination, ready) {
           assert.equal(await grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length), 1);
         }
         await incident.screenshot({ path: join(destination, "flow-mobile.png"), animations: "disabled" });
-        await page.locator("footer").scrollIntoViewIfNeeded();
+        await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
         const mobileNav = page.getByRole("button", { name: "Open navigation", exact: true });
         await byKeyboard(page, mobileNav);
         await page.getByRole("dialog", { name: "Navigation" }).waitFor();

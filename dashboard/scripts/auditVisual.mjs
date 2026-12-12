@@ -94,7 +94,7 @@ async function capture(browser, engine, width, height, theme, reduced = "reduce"
         }),
       }));
       if (!skipAxe) await page.addScriptTag({ content: axe.source });
-      const review = skipAxe ? [] : await page.evaluate(async () => {
+      const scanAccessibility = () => page.evaluate(async () => {
         const { violations } = await window.axe.run(document, {
           iframes: false,
           runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] },
@@ -103,8 +103,19 @@ async function capture(browser, engine, width, height, theme, reduced = "reduce"
           id, impact, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
         }));
       });
+      let review = skipAxe ? [] : await scanAccessibility();
+      let initialLandmarkReview;
+      if (engine === "WebKit" && review.length && review.every(({ id }) =>
+        id === "landmark-one-main" || id === "page-has-heading-one")) {
+        // WebKit sometimes returns both findings despite exposing the visible landmarks.
+        // Confirm the rendered landmark and preserve the first report beside the second scan.
+        await page.getByRole("main").getByRole("heading", { level: 1 }).first().waitFor();
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        initialLandmarkReview = review;
+        review = await scanAccessibility();
+      }
       await page.screenshot({ path: join(folder, name + ".png"), fullPage: true, animations: "disabled" });
-      results.push({ name, path, ...layout, overflow: layout.width > width, errors, warnings, external: [...new Set(external)], axeAudited: !skipAxe, violations: review });
+      results.push({ name, path, ...layout, overflow: layout.width > width, errors, warnings, external: [...new Set(external)], axeAudited: !skipAxe, violations: review, initialLandmarkReview });
       if (releaseMatrix && width === 1440 && theme === "dark" && name === "landing") {
         const evidence = join(destination, "evidence");
         await mkdir(evidence, { recursive: true });
