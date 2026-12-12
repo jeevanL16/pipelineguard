@@ -259,7 +259,9 @@ async function exerciseComponents(browser) {
 
       await ready(page, "/app/pipelines");
       await page.getByRole("button", { name: `Delete pipeline ${pipelineId}` }).click();
-      await page.getByRole("dialog", { name: "Delete pipeline connection" }).getByRole("button", { name: "Delete pipeline", exact: true }).click();
+      const deleteDialog = page.getByRole("dialog", { name: "Delete pipeline connection" });
+      await deleteDialog.getByRole("button", { name: "Delete pipeline", exact: true }).click();
+      await deleteDialog.waitFor({ state: "hidden" });
       await page.getByRole("button", { name: `Delete pipeline ${pipelineId}` }).waitFor({ state: "detached" });
       assert.ok(!(await api("events")).some((row) => row.pipeline_id === pipelineId));
       assert.ok(!(await api("runs")).some((row) => row.pipeline_id === pipeline.id));
