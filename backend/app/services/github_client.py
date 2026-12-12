@@ -218,16 +218,30 @@ def bounded_json_get(
         raise GitHubClientError(502, "Upstream redirect refused")
     if len(resp.content) > max_bytes:
         raise GitHubClientError(502, "Upstream response exceeded max size")
+    if resp.status_code == 429 or (
+        resp.status_code in {401, 403}
+        and (resp.headers.get("x-ratelimit-remaining", "") or "").strip() == "0"
+    ):
+        raise GitHubClientError(
+            429,
+            format_github_access_error(resp.status_code, headers=resp.headers, has_token=has_token),
+        )
     if resp.status_code in {401, 403, 404}:
         return resp.status_code, None, resp.headers
-    if resp.status_code == 429:
-        raise GitHubClientError(429, "Upstream GitHub rate limit exceeded; retry shortly")
     if resp.status_code >= 400:
         raise GitHubClientError(502, f"Upstream GitHub API error (status {resp.status_code})")
     try:
         return resp.status_code, resp.json(), resp.headers
     except ValueError as exc:
         raise GitHubClientError(502, "Invalid JSON from upstream GitHub API") from exc
+
+
+def is_rate_limit_error(status_code: int | None = None, error_text: str | None = None) -> bool:
+    """Return True when a GitHub response or scan error reflects an upstream API rate limit."""
+    if status_code == 429:
+        return True
+    lower = (error_text or "").lower()
+    return "http 429" in lower or "rate limit" in lower
 
 
 def format_github_access_error(
@@ -240,7 +254,12 @@ def format_github_access_error(
     """Produce a clear, non-secret-bearing error message for GitHub API failures."""
     remaining = (headers.get("x-ratelimit-remaining", "") if headers else "").strip()
     if status_code == 429 or (status_code in {401, 403} and remaining == "0"):
-        return "GitHub API rate limit exceeded; retry shortly or configure GITHUB_TOKEN on the server."
+        if not has_token:
+            return (
+                "GitHub API rate limit exceeded (HTTP 429; unauthenticated requests are capped at 60/hour). "
+                "Configure a fine-grained read-only GITHUB_TOKEN on the server or retry later."
+            )
+        return "GitHub API rate limit exceeded (HTTP 429); retry shortly."
     if status_code in {401, 403}:
         return (
             f"GitHub {context} access was denied (HTTP {status_code}). "

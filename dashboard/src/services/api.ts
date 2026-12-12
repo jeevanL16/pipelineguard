@@ -202,6 +202,33 @@ export async function triggerPipelineScan(pipelineId: string): Promise<ApiPipeli
   return data;
 }
 
+export interface ApiScanConfigStatus {
+  github_token_configured: boolean;
+  token_env_var: string;
+  unauthenticated_limit_per_hour: number;
+  unscanned_count: number;
+}
+
+export interface ApiScanAllResponse {
+  queued_count: number;
+  skipped_count: number;
+  queued_pipeline_ids: string[];
+  github_token_configured: boolean;
+  message: string;
+}
+
+export async function getScanConfigStatus(): Promise<ApiScanConfigStatus> {
+  const { data } = await apiRequestWithMeta<ApiScanConfigStatus>("/api/pipelines/scan-config");
+  return data;
+}
+
+export async function triggerScanAllPipelines(): Promise<ApiScanAllResponse> {
+  const { data } = await apiRequestWithMeta<ApiScanAllResponse>("/api/pipelines/scan-all", {
+    method: "POST",
+  });
+  return data;
+}
+
 export async function deletePipeline(pipelineId: string): Promise<{ deleted: string }> {
   const { data } = await apiRequestWithMeta<{ deleted: string }>(
     `/api/pipelines/${encodeURIComponent(pipelineId)}`,

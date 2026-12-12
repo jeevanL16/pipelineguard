@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import logging
 import re
+import time
 import uuid
 from collections import deque
 from collections.abc import Callable
@@ -32,6 +33,7 @@ from app.services.github_client import (
     enforce_rate_limit,
     format_github_access_error,
     get_github_token,
+    is_rate_limit_error,
     make_github_client,
     parse_github_repo_url,
     validate_upstream_base_url,
@@ -51,6 +53,7 @@ from security.workflow.risk import calculate_risk
 logger = logging.getLogger("pipelineguard.scanner")
 
 _SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
+_BATCH_SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
 _SCAN_TRANSPORT_OVERRIDE: httpx.BaseTransport | None = None
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
@@ -119,6 +122,7 @@ def set_scan_transport_for_tests(transport: httpx.BaseTransport | None) -> None:
 def reset_scan_rate_limit_for_tests() -> None:
     """Clear per-actor scan trigger rate-limit buckets for test isolation."""
     _SCAN_RATE_BUCKETS.clear()
+    _BATCH_SCAN_RATE_BUCKETS.clear()
 
 
 def enforce_scan_rate_limit(actor: str, settings: Settings) -> None:
@@ -128,6 +132,17 @@ def enforce_scan_rate_limit(actor: str, settings: Settings) -> None:
         actor,
         settings.scan_rate_limit_per_min,
         detail="Scan trigger rate limit exceeded",
+    )
+
+
+def enforce_batch_scan_rate_limit(actor: str, settings: Settings) -> None:
+    """Apply cooldown limiting on Scan All batch triggers."""
+    limit = max(1, min(3, settings.scan_rate_limit_per_min))
+    enforce_rate_limit(
+        _BATCH_SCAN_RATE_BUCKETS,
+        actor,
+        limit,
+        detail="Batch scan trigger rate limit exceeded; wait before re-running Scan All",
     )
 
 
@@ -739,6 +754,26 @@ def run_pipeline_scan_sync(
         return failed_pipe
 
 
+def recover_stale_pipeline_scans(db: Session) -> int:
+    """Mark any scans left queued/running across a server restart as failed so they can rescan."""
+    stale = (
+        db.query(Pipeline)
+        .filter(Pipeline.last_scan_status.in_(("queued", "running")))
+        .all()
+    )
+    if not stale:
+        return 0
+    now = datetime.now(timezone.utc)
+    for item in stale:
+        pipe_any: Any = item
+        pipe_any.last_scan_status = "failed"
+        pipe_any.last_scan_error = "Scan interrupted by restart. Click Rescan to run again."
+        pipe_any.last_scan_at = now
+    db.commit()
+    logger.warning("stale_pipeline_scans_recovered", extra={"count": len(stale)})
+    return len(stale)
+
+
 def execute_pipeline_scan_task(
     db_opener: Callable[[], tuple[Session, Any | None]],
     db_closer: Callable[[Session, Any | None], None],
@@ -748,5 +783,87 @@ def execute_pipeline_scan_task(
     db, gen = db_opener()
     try:
         run_pipeline_scan_sync(db, pipeline_id)
+    finally:
+        db_closer(db, gen)
+
+
+def scan_all_pipelines_sync(
+    db: Session,
+    pipeline_ids: list[str],
+    *,
+    settings: Settings | None = None,
+    transport_override: httpx.BaseTransport | None = None,
+    delay_seconds: float | None = None,
+) -> dict[str, Any]:
+    """Scan queued pipelines sequentially with a delay, stopping cleanly on GitHub HTTP 429."""
+    cfg = settings or get_settings()
+    pause = cfg.scan_all_delay_seconds if delay_seconds is None else max(0.0, float(delay_seconds))
+    scanned = 0
+    failed = 0
+    stopped_at: str | None = None
+    remaining_failed = 0
+
+    for idx, pid in enumerate(pipeline_ids):
+        if idx > 0 and pause > 0:
+            time.sleep(pause)
+        result = run_pipeline_scan_sync(
+            db,
+            pid,
+            settings=cfg,
+            transport_override=transport_override,
+        )
+        if result is None:
+            continue
+        status_val = str(cast(str | None, result.last_scan_status) or "")
+        err_val = str(cast(str | None, result.last_scan_error) or "")
+        if status_val == "done":
+            scanned += 1
+            continue
+        failed += 1
+        if is_rate_limit_error(None, err_val):
+            stopped_at = pid
+            now = datetime.now(timezone.utc)
+            stop_msg = (
+                "Stopped Scan All cleanly after GitHub API rate limit (HTTP 429). "
+                "Configure a fine-grained read-only GITHUB_TOKEN or retry later."
+            )
+            rem_ids = pipeline_ids[idx + 1 :]
+            if rem_ids:
+                pending_rows = (
+                    db.query(Pipeline)
+                    .filter(
+                        Pipeline.pipeline_id.in_(rem_ids),
+                        Pipeline.last_scan_status.in_(("queued", "running")),
+                    )
+                    .all()
+                )
+                for row in pending_rows:
+                    row_any: Any = row
+                    row_any.last_scan_status = "failed"
+                    row_any.last_scan_error = stop_msg
+                    row_any.last_scan_at = now
+                    remaining_failed += 1
+                db.commit()
+            logger.warning("pipeline_scan_all_stopped_rate_limit", extra={"stopped_at": pid, "remaining": remaining_failed})
+            break
+
+    return {
+        "scanned": scanned,
+        "failed": failed,
+        "stopped_rate_limit": stopped_at is not None,
+        "stopped_at": stopped_at,
+        "remaining_marked_failed": remaining_failed,
+    }
+
+
+def execute_scan_all_pipelines_task(
+    db_opener: Callable[[], tuple[Session, Any | None]],
+    db_closer: Callable[[Session, Any | None], None],
+    pipeline_ids: list[str],
+) -> None:
+    """FastAPI BackgroundTasks entrypoint running sequential Scan All cleanly."""
+    db, gen = db_opener()
+    try:
+        scan_all_pipelines_sync(db, pipeline_ids)
     finally:
         db_closer(db, gen)

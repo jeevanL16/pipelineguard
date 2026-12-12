@@ -1,12 +1,14 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../../ui";
-import type { ApiSecurityEvent } from "../../../services/api";
+import type { ApiPipeline, ApiSecurityEvent } from "../../../services/api";
 import { FeaturedFindingCard } from "../components/FeaturedFindingCard";
 import { FindingsTable } from "../components/FindingsTable";
 import { buildEvidenceYamlForEvent, extractOffendingEvidence } from "../utils";
+import { PipelinesPage } from "../../pipelines/PipelinesPage";
 
 describe("R1/R6 findings UI attribution, Demo badge, and evidence separation", () => {
   it("R6: tracks structured file:line vs description fallback without generating generic fake diffs", () => {
@@ -105,5 +107,49 @@ describe("R1/R6 findings UI attribution, Demo badge, and evidence separation", (
       </MemoryRouter>
     );
     expect(tableHtml).toContain(">Demo<");
+  });
+
+  it("2b/2c: PipelinesPage renders Scan all button, missing GITHUB_TOKEN warning, and 429 stop banner", () => {
+    const qc = new QueryClient();
+    const rateLimitedPipe: ApiPipeline = {
+      id: 1,
+      pipeline_id: "pipe-ratelimited",
+      name: "Rate Limited Repo",
+      repository: "https://github.com/acme/repo-one",
+      branch: "main",
+      status: "ACTIVE",
+      is_demo: false,
+      last_scan_status: "failed",
+      last_scan_error:
+        "Stopped Scan All cleanly after GitHub API rate limit (HTTP 429). Configure a fine-grained read-only GITHUB_TOKEN or retry later.",
+      last_scan_files: 0,
+      created_at: "2026-12-12T00:00:00Z",
+    };
+    qc.setQueryData(["pipelines"], [rateLimitedPipe]);
+    qc.setQueryData(["events", "all"], []);
+    qc.setQueryData(["scanConfig"], {
+      github_token_configured: false,
+      token_env_var: "GITHUB_TOKEN",
+      unauthenticated_limit_per_hour: 60,
+      unscanned_count: 0,
+    });
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/app/pipelines"]}>
+          <ToastProvider>
+            <Routes>
+              <Route element={<Outlet context={{ openConnectDialog: vi.fn() }} />}>
+                <Route path="/app/pipelines" element={<PipelinesPage />} />
+              </Route>
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(html).toContain("Scan all pipelines");
+    expect(html).toContain("60 req/hr GitHub limit");
+    expect(html).toContain("GitHub API rate limit (HTTP 429) reached");
+    expect(html).toContain("Stopped Scan All cleanly");
   });
 });

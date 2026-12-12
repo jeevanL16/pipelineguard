@@ -16,6 +16,8 @@ import {
 import {
   useDeletePipelineMutation,
   usePipelinesQuery,
+  useScanAllPipelinesMutation,
+  useScanConfigQuery,
   useScanPipelineMutation,
 } from "./queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
@@ -53,14 +55,34 @@ export function PipelinesPage() {
   const { openConnectDialog } = useOutletContext<DashboardOutletContext>();
   const { pushToast } = useToast();
   const pipelinesQuery = usePipelinesQuery();
+  const scanConfigQuery = useScanConfigQuery();
   const eventsQuery = useFindingsQuery();
   const scanMutation = useScanPipelineMutation();
+  const scanAllMutation = useScanAllPipelinesMutation();
   const deleteMutation = useDeletePipelineMutation();
   const [confirmDelete, setConfirmDelete] = useState<ApiPipeline | null>(null);
   const [scanningId, setScanningId] = useState<string | null>(null);
 
   const pipelines = pipelinesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
+  const hasTokenConfigured =
+    scanConfigQuery.data && typeof scanConfigQuery.data.github_token_configured === "boolean"
+      ? scanConfigQuery.data.github_token_configured
+      : null;
+  const anyBatchActive = pipelines.some(
+    (p) => p.last_scan_status === "queued" || p.last_scan_status === "running"
+  );
+  const scannableCount = pipelines.filter((p) => Boolean(p.repository)).length;
+  const unscannedCount = pipelines.filter(
+    (p) => Boolean(p.repository) && (!p.last_scan_status || p.last_scan_status === "never")
+  ).length;
+  const rateLimitedPipeline = pipelines.find(
+    (p) =>
+      p.last_scan_status === "failed" &&
+      Boolean(p.last_scan_error) &&
+      (p.last_scan_error!.toLowerCase().includes("429") ||
+        p.last_scan_error!.toLowerCase().includes("rate limit"))
+  );
 
   const pipelineById = useMemo(
     () => new Map(pipelines.map((p) => [p.pipeline_id, p])),
@@ -109,6 +131,21 @@ export function PipelinesPage() {
     }
   };
 
+  const handleScanAll = async () => {
+    try {
+      const res = await scanAllMutation.mutateAsync();
+      pushToast({
+        message: res.message || `Queued scan for ${res.queued_count} pipeline(s).`,
+        tone: res.queued_count > 0 ? "pass" : "neutral",
+      });
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : "Failed to start Scan All.",
+        tone: "critical",
+      });
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return;
     const targetId = confirmDelete.pipeline_id;
@@ -147,6 +184,56 @@ export function PipelinesPage() {
             eventsQuery.refetch();
           }}
         />
+      )}
+
+      {hasTokenConfigured === false && pipelines.length > 0 && (
+        <div
+          role="status"
+          className="rounded-[8px] border border-[var(--pg-high)] bg-[var(--pg-high-tint)] px-4 py-3 text-[13px] text-[var(--pg-text)] flex flex-wrap items-start gap-2.5"
+        >
+          <AlertTriangle size={16} strokeWidth={1.6} className="shrink-0 mt-0.5 text-[var(--pg-high)]" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              Server {scanConfigQuery.data?.token_env_var || "GITHUB_TOKEN"} is not configured (60 req/hr GitHub limit)
+            </div>
+            <div className="text-[var(--pg-text-muted)]">
+              Unauthenticated GitHub requests are capped at 60/hour and batch scans may hit HTTP 429 limits. Set a fine-grained read-only token (Metadata + Contents read-only) in <span className="pg-mono text-[var(--pg-text)]">{scanConfigQuery.data?.token_env_var || "GITHUB_TOKEN"}</span>.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rateLimitedPipeline && (
+        <div
+          role="alert"
+          className="rounded-[8px] border border-[var(--pg-critical)] bg-[var(--pg-critical-tint)] px-4 py-3 text-[13px] text-[var(--pg-text)]"
+        >
+          <div className="font-semibold">GitHub API rate limit (HTTP 429) reached</div>
+          <div className="text-[var(--pg-text-muted)] mt-0.5">
+            {rateLimitedPipeline.last_scan_error}
+          </div>
+        </div>
+      )}
+
+      {pipelines.length > 0 && scannableCount > 0 && (
+        <Panel padding="none" className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[13px] text-[var(--pg-text-muted)]">
+            <span className="font-medium text-[var(--pg-text)] pg-tnum">{scannableCount}</span>{" "}
+            connected GitHub {scannableCount === 1 ? "repository" : "repositories"}
+            {unscannedCount > 0 ? ` · ${unscannedCount} never scanned` : ""}
+          </div>
+          <Button
+            variant="secondary"
+            size="compact"
+            pending={scanAllMutation.isPending}
+            pendingText="Queueing…"
+            disabled={anyBatchActive || scanAllMutation.isPending}
+            onClick={handleScanAll}
+          >
+            <RefreshCw size={13} strokeWidth={1.5} className={anyBatchActive ? "motion-safe:animate-spin" : ""} />
+            Scan all pipelines
+          </Button>
+        </Panel>
       )}
 
       {pipelinesQuery.isLoading ? (

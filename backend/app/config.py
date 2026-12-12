@@ -32,8 +32,14 @@ class Settings:
         if mode not in {"development", "production"}:
             raise RuntimeError("PIPELINEGUARD_ENV must be development or production")
         self.production = mode == "production"
-        self.loopback_access = (
-            not self.production and os.getenv("PIPELINEGUARD_LOOPBACK_ACCESS", "false").lower() == "true"
+        raw_loopback = os.getenv("PIPELINEGUARD_LOOPBACK_ACCESS", "false").lower() == "true"
+        self._loopback_env_enabled = raw_loopback
+        self.loopback_access = not self.production and raw_loopback
+        raw_cookie_secure = os.getenv("PIPELINEGUARD_COOKIE_SECURE", "").strip().lower()
+        if raw_cookie_secure not in {"", "true", "false"}:
+            raise RuntimeError("PIPELINEGUARD_COOKIE_SECURE must be true or false")
+        self.cookie_secure = (
+            raw_cookie_secure == "true" if raw_cookie_secure else self.production
         )
         self.serve_dashboard = os.getenv("PIPELINEGUARD_SERVE_DASHBOARD", "false").lower() == "true"
         self.allowed_hosts = _list_setting("PIPELINEGUARD_ALLOWED_HOSTS", () if self.production else LOCAL_HOSTS)
@@ -75,6 +81,9 @@ class Settings:
         self.scan_max_file_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_FILE_BYTES", str(256 * 1024)))
         self.scan_max_total_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES", str(1024 * 1024)))
         self.scan_rate_limit_per_min = int(os.getenv("PIPELINEGUARD_SCAN_RATE_LIMIT", "20"))
+        self.scan_all_delay_seconds = float(
+            os.getenv("PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS", "0.35")
+        )
         self.metrics_enabled = os.getenv("PIPELINEGUARD_METRICS_ENABLED", "false").lower() == "true"
         self.metrics_token = os.getenv("PIPELINEGUARD_METRICS_TOKEN", "")
         self.json_logging_enabled = (
@@ -92,6 +101,8 @@ class Settings:
             raise RuntimeError("Invalid scan file count or byte budget configuration")
         if self.scan_rate_limit_per_min < 1:
             raise RuntimeError("PIPELINEGUARD_SCAN_RATE_LIMIT must be >= 1")
+        if self.scan_all_delay_seconds < 0:
+            raise RuntimeError("PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS must be >= 0")
         if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):
             raise RuntimeError("PIPELINEGUARD_ALLOWED_HOSTS must list trusted hostnames")
         for origin in self.origins:
@@ -104,19 +115,30 @@ class Settings:
                 raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS must list exact origins")
         if not self.production:
             return
+        if self._loopback_env_enabled:
+            raise RuntimeError("PIPELINEGUARD_LOOPBACK_ACCESS must be false in production")
+        if self.demo_mode:
+            raise RuntimeError("PIPELINEGUARD_DEMO_MODE must be false in production")
+        if not self.cookie_secure:
+            raise RuntimeError("PIPELINEGUARD_COOKIE_SECURE must be true in production")
         if not self.database_url:
             raise RuntimeError("DATABASE_URL is required in production")
-        if self.serve_dashboard and not self.origins:
-            raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS is required for the dashboard")
+        if not self.origins:
+            raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS must list explicit HTTPS origins in production")
         self.validate_auth()
 
     def validate_auth(self) -> None:
+        weak_defaults = {"changeme", "default", "secret", "password", "pipelineguard"}
+        jwt_lower = self.jwt_secret.strip().lower()
+        scanner_lower = self.scanner_api_token.strip().lower()
         if (
             not 1 <= len(self.dashboard_username) <= 100
             or not self.dashboard_password_hash.startswith("$argon2id$")
             or len(self.jwt_secret.encode()) < 32
             or len(self.scanner_api_token.encode()) < 32
             or self.jwt_secret == self.scanner_api_token
+            or jwt_lower in weak_defaults
+            or scanner_lower in weak_defaults
             or self.jwt_secret.startswith("pipelineguard_secret_")
             or self.scanner_api_token.startswith("pipelineguard_scanner_")
         ):

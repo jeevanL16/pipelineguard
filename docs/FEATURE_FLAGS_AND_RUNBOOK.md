@@ -69,6 +69,8 @@ Every Phase B–G capability ships **OFF by default** (`false` / `dry_run: true`
 | `PIPELINEGUARD_SCAN_MAX_FILE_BYTES` | `"262144"` | Maximum decoded byte size per CI file (`256 KiB`) | Must be `>= 1024`; decoded & scanned strictly in memory (`yaml.safe_load`) |
 | `PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES` | `"1048576"` | Maximum total byte budget across all CI files per scan (`1 MiB`) | Fails scan cleanly if exceeded |
 | `PIPELINEGUARD_SCAN_RATE_LIMIT` | `"20"` | Rate limit (`requests / minute`) on manual scan triggers (`>= 1`) | Shared per-operator sliding window on `POST /api/pipelines/{id}/scan` |
+| `PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS` | `"0.35"` | Sequential delay (`seconds`) between repos in `"Scan all pipelines"` (`>= 0`) | Honors GitHub limits and stops batch cleanly on HTTP `429` |
+| `PIPELINEGUARD_COOKIE_SECURE` | `"true"` in prod; `"false"` in dev | Forces `Secure` flag on operator session cookies | Production startup refuses `"false"` |
 
 > **Single-Operator Scope Note (`R5`):** PipelineGuard authenticates a single operator account (`DashboardUser`) plus CI scanner bearer tokens; per-user ownership / multi-tenant isolation columns are intentionally omitted at this stage. All API list queries filter cleanly by `pipeline_id` and `is_demo`.
 

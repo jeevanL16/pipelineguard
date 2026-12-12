@@ -25,7 +25,7 @@ def console(monkeypatch):
     scanner_token = secrets.token_urlsafe(32)
     for name, value in {
         "PIPELINEGUARD_ENV": "production",
-        "PIPELINEGUARD_LOOPBACK_ACCESS": "true",
+        "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
         "PIPELINEGUARD_SERVE_DASHBOARD": "false",
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,

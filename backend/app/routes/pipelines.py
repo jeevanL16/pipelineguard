@@ -11,10 +11,24 @@ from app.models.pipeline import Pipeline
 from app.models.pipeline_run import PipelineRun
 from app.models.security_event import SecurityEvent
 from app.routes._filters import apply_demo_filter
-from app.schemas.pipeline import PipelineCreate, PipelineResponse
+from app.schemas.pipeline import (
+    PipelineCreate,
+    PipelineResponse,
+    ScanAllResponse,
+    ScanConfigStatusResponse,
+)
 from app.schemas.validation import IdentifierPath
-from app.services.github_client import normalize_repository_url, parse_github_repo_url
-from app.services.repo_scanner import enforce_scan_rate_limit, execute_pipeline_scan_task
+from app.services.github_client import (
+    get_github_token,
+    normalize_repository_url,
+    parse_github_repo_url,
+)
+from app.services.repo_scanner import (
+    enforce_batch_scan_rate_limit,
+    enforce_scan_rate_limit,
+    execute_pipeline_scan_task,
+    execute_scan_all_pipelines_task,
+)
 
 router = APIRouter(prefix="/api/pipelines", tags=["Pipelines"])
 logger = logging.getLogger("pipelineguard.audit")
@@ -130,6 +144,98 @@ def create_pipeline(
 
     logger.info("pipeline_registered")
     return pipeline
+
+
+@router.get("/scan-config", response_model=ScanConfigStatusResponse)
+def get_scan_config_status(
+    _user: DashboardUser,
+    db: Database,
+):
+    settings = get_settings()
+    rows = apply_demo_filter(db.query(Pipeline), Pipeline, settings).all()
+    unscanned = sum(
+        1
+        for p in rows
+        if p.repository
+        and parse_github_repo_url(str(p.repository), settings) is not None
+        and (p.last_scan_status is None or str(p.last_scan_status).lower() == "never")
+    )
+    return ScanConfigStatusResponse(
+        github_token_configured=bool(get_github_token(settings)),
+        token_env_var=settings.github_proxy_token_env or "GITHUB_TOKEN",
+        unauthenticated_limit_per_hour=60,
+        unscanned_count=unscanned,
+    )
+
+
+@router.post(
+    "/scan-all",
+    response_model=ScanAllResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def trigger_scan_all_pipelines(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: DashboardUser,
+    db: Database,
+):
+    settings = get_settings()
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_batch_scan_rate_limit(f"{user.get('username', 'op')}:{client_ip}", settings)
+
+    rows = (
+        apply_demo_filter(db.query(Pipeline), Pipeline, settings)
+        .order_by(Pipeline.id.asc())
+        .all()
+    )
+    unscanned_first = sorted(
+        rows,
+        key=lambda p: (0 if (p.last_scan_status is None or p.last_scan_status == "never") else 1, p.id),
+    )
+
+    queued_ids: list[str] = []
+    skipped_count = 0
+    for pipe in unscanned_first:
+        cur_status = str(pipe.last_scan_status or "never").lower()
+        if not pipe.repository or parse_github_repo_url(str(pipe.repository), settings) is None:
+            skipped_count += 1
+            continue
+        if cur_status in {"queued", "running"}:
+            skipped_count += 1
+            continue
+        pipe.last_scan_status = "queued"
+        pipe.last_scan_error = None
+        queued_ids.append(str(pipe.pipeline_id))
+
+    if queued_ids:
+        db.commit()
+        app_ref = request.app
+        background_tasks.add_task(
+            execute_scan_all_pipelines_task,
+            lambda: open_request_db(app_ref),
+            close_request_db,
+            queued_ids,
+        )
+        logger.info("pipeline_scan_all_queued", extra={"count": len(queued_ids)})
+
+    has_token = bool(get_github_token(settings))
+    if not queued_ids:
+        msg = "No eligible idle GitHub pipelines available to scan."
+    elif has_token:
+        msg = f"Queued sequential scan for {len(queued_ids)} pipeline(s)."
+    else:
+        msg = (
+            f"Queued sequential scan for {len(queued_ids)} pipeline(s) without GITHUB_TOKEN "
+            "(60 req/hr unauthenticated GitHub limit applies)."
+        )
+
+    return ScanAllResponse(
+        queued_count=len(queued_ids),
+        skipped_count=skipped_count,
+        queued_pipeline_ids=queued_ids,
+        github_token_configured=has_token,
+        message=msg,
+    )
 
 
 @router.get("/{pipeline_id}", response_model=PipelineResponse)

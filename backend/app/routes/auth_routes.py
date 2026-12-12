@@ -54,7 +54,7 @@ def login(credentials: LoginRequest, request: Request, response: Response, db: D
         token = create_session(request, db)
         response.set_cookie(
             SESSION_COOKIE, token, max_age=expires_in, path="/api",
-            httponly=True, secure=settings.production, samesite="strict",
+            httponly=True, secure=settings.cookie_secure, samesite="strict",
         )
         result = LoginResponse(token_type=COOKIE_AUTH_SCHEME, expires_in=expires_in)
     else:
@@ -84,6 +84,6 @@ def logout(request: Request, response: Response, db: Database):
         logger.info("operator_logout_succeeded")
     response.delete_cookie(
         SESSION_COOKIE, path="/api", httponly=True,
-        secure=get_settings().production, samesite="strict",
+        secure=get_settings().cookie_secure, samesite="strict",
     )
     return {"authenticated": False}

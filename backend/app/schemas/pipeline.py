@@ -52,3 +52,18 @@ class PipelineResponse(BaseModel):
     @classmethod
     def default_scan_status(cls, value: str | None) -> str:
         return value or "never"
+
+
+class ScanAllResponse(BaseModel):
+    queued_count: int
+    skipped_count: int
+    queued_pipeline_ids: list[str]
+    github_token_configured: bool
+    message: str
+
+
+class ScanConfigStatusResponse(BaseModel):
+    github_token_configured: bool
+    token_env_var: str
+    unauthenticated_limit_per_hour: int
+    unscanned_count: int

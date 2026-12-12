@@ -4,7 +4,9 @@ import {
   deletePipeline,
   getPipelines,
   getRuns,
+  getScanConfigStatus,
   triggerPipelineScan,
+  triggerScanAllPipelines,
   type ApiPipeline,
 } from "../../services/api";
 
@@ -56,6 +58,28 @@ export function useScanPipelineMutation() {
         prev ? prev.map((p) => (p.pipeline_id === updated.pipeline_id ? updated : p)) : [updated]
       );
       queryClient.invalidateQueries({ queryKey: ["pipelines"] });
+      queryClient.invalidateQueries({ queryKey: ["scanConfig"] });
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["runs"] });
+      queryClient.invalidateQueries({ queryKey: ["auditLogs"] });
+    },
+  });
+}
+
+export function useScanConfigQuery() {
+  return useQuery({
+    queryKey: ["scanConfig"],
+    queryFn: getScanConfigStatus,
+  });
+}
+
+export function useScanAllPipelinesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: triggerScanAllPipelines,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pipelines"] });
+      queryClient.invalidateQueries({ queryKey: ["scanConfig"] });
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["runs"] });
       queryClient.invalidateQueries({ queryKey: ["auditLogs"] });

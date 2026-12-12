@@ -43,7 +43,7 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
     scanner_token = secrets.token_urlsafe(32)
     env = {
         "PIPELINEGUARD_ENV": "production",
-        "PIPELINEGUARD_LOOPBACK_ACCESS": "true",
+        "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
         "PIPELINEGUARD_SERVE_DASHBOARD": "false",
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
@@ -282,6 +282,8 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
                 # Real backend/pipelineguard.db rows are seed.py demo rows (hidden until PIPELINEGUARD_DEMO_MODE=true)
                 assert len(events_resp.json()) == 0
                 assert len(runs_resp.json()) == 0
+                # Demo mode ON is strictly a non-production setting (production refuses DEMO_MODE=true)
+                monkeypatch.setenv("PIPELINEGUARD_ENV", "development")
                 monkeypatch.setenv("PIPELINEGUARD_DEMO_MODE", "true")
                 get_settings.cache_clear()
                 demo_events = client.get("/api/events")

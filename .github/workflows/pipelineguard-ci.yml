@@ -239,7 +239,7 @@ jobs:
       - name: Zero-byte file guard and Ruff linter
         run: |
           python scripts/check_zero_byte_files.py
-          ruff check scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py security/integration/tests backend/app backend/seed.py backend/tests/test_real_findings_and_scans.py
+          ruff check scripts/check_zero_byte_files.py security/ci security/access security/response security/secrets/protection security/artifacts/integrity security/integration/g0_hooks.py security/integration/tests backend/app backend/seed.py backend/tests/test_real_findings_and_scans.py backend/tests/test_production_config.py
 
       - name: Mypy strict type checking
         run: |
@@ -294,7 +294,7 @@ jobs:
         env:
           PIPELINEGUARD_TEST_POSTGRES_URL: postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_test
         run: |
-          python -m pytest backend/tests -rs -v -o "addopts=" -o "pythonpath=backend ." --cov=app.migrate --cov=app.migrations --cov=app.integrations --cov=app.observability --cov=app.routes.github_proxy --cov-fail-under=90 --cov-report=term-missing
+          python -m pytest backend/tests -rs -v -o "addopts=" -o "pythonpath=backend ." --cov=app.migrate --cov=app.migrations --cov=app.integrations --cov=app.observability --cov=app.routes.github_proxy --cov=app.services.github_client --cov=app.services.repo_scanner --cov-fail-under=90 --cov-report=term-missing
 
   containers-and-k8s:
     name: Container Lint, Compose, Kubeconform & Smoke Tests
@@ -342,22 +342,169 @@ jobs:
           GF_SECURITY_ADMIN_PASSWORD: ci_dummy_grafana_password
         run: docker compose -f deploy/docker/docker-compose.yml config --quiet
 
-      - name: Build images and run container health smoke tests
+      - name: Build images and run fresh-DB production container smoke test
+        env:
+          SMOKE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker build -f deploy/docker/Dockerfile.backend -t pipelineguard-backend:ci .
           docker build -f deploy/docker/Dockerfile.dashboard -t pipelineguard-dashboard:ci .
-          docker run -d --name pg-backend-smoke -p 127.0.0.1:18000:8000 -e PIPELINEGUARD_ENV=development -e PIPELINEGUARD_ALLOWED_HOSTS=localhost,127.0.0.1 pipelineguard-backend:ci
-          docker run -d --name pg-dashboard-smoke -p 127.0.0.1:18080:8080 pipelineguard-dashboard:ci
-          trap 'docker rm -f pg-backend-smoke pg-dashboard-smoke >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 20); do
-            if curl -fsS http://localhost:18000/api/health && curl -fsS http://localhost:18080/healthz; then
-              exit 0
+
+          SMOKE_PG_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(20))')"
+          SMOKE_JWT="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          SMOKE_SCANNER="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          SMOKE_OP_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          SMOKE_HASH="$(docker run --rm -e OP_PASS="$SMOKE_OP_PASS" pipelineguard-backend:ci python -c 'import os; from app.auth import hash_password; print(hash_password(os.environ["OP_PASS"]))')"
+          SMOKE_DB_URL="postgresql+psycopg2://pguser:${SMOKE_PG_PASS}@pg-smoke-db:5432/pipelineguard_smoke"
+
+          cleanup() {
+            docker rm -f pg-dashboard-smoke backend pg-smoke-db >/dev/null 2>&1 || true
+            docker network rm pg-smoke-net >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker network create pg-smoke-net
+          docker run -d --name pg-smoke-db --network pg-smoke-net \
+            -e POSTGRES_DB=pipelineguard_smoke \
+            -e POSTGRES_USER=pguser \
+            -e POSTGRES_PASSWORD="$SMOKE_PG_PASS" \
+            postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+
+          for i in $(seq 1 30); do
+            if docker exec pg-smoke-db pg_isready -U pguser -d pipelineguard_smoke >/dev/null 2>&1; then
+              break
             fi
             sleep 1
           done
-          docker logs pg-backend-smoke
-          docker logs pg-dashboard-smoke
-          exit 1
+
+          # Fail-closed check: container MUST refuse startup if demo mode is enabled in production
+          if docker run --rm --network pg-smoke-net \
+            -e PIPELINEGUARD_ENV=production \
+            -e DATABASE_URL="$SMOKE_DB_URL" \
+            -e PIPELINEGUARD_ALLOWED_HOSTS=localhost,127.0.0.1,localhost:18080,backend \
+            -e PIPELINEGUARD_ALLOWED_ORIGINS=https://localhost:18080 \
+            -e PIPELINEGUARD_DASHBOARD_USERNAME=operator \
+            -e PIPELINEGUARD_DASHBOARD_PASSWORD_HASH="$SMOKE_HASH" \
+            -e PIPELINEGUARD_JWT_SECRET="$SMOKE_JWT" \
+            -e PIPELINEGUARD_SCANNER_API_TOKEN="$SMOKE_SCANNER" \
+            -e PIPELINEGUARD_DEMO_MODE=true \
+            pipelineguard-backend:ci python -c "import app.main" >/dev/null 2>&1; then
+            echo "ERROR: production backend started with PIPELINEGUARD_DEMO_MODE=true"
+            exit 1
+          fi
+
+          # Apply fresh Postgres schema migration cleanly
+          docker run --rm --network pg-smoke-net \
+            -e PIPELINEGUARD_ENV=production \
+            -e DATABASE_URL="$SMOKE_DB_URL" \
+            -e PIPELINEGUARD_ALLOWED_HOSTS=localhost,127.0.0.1,localhost:18080,backend \
+            -e PIPELINEGUARD_ALLOWED_ORIGINS=https://localhost:18080 \
+            -e PIPELINEGUARD_DASHBOARD_USERNAME=operator \
+            -e PIPELINEGUARD_DASHBOARD_PASSWORD_HASH="$SMOKE_HASH" \
+            -e PIPELINEGUARD_JWT_SECRET="$SMOKE_JWT" \
+            -e PIPELINEGUARD_SCANNER_API_TOKEN="$SMOKE_SCANNER" \
+            pipelineguard-backend:ci python -m backend.app.migrate upgrade --json
+
+          docker run -d --name backend --network pg-smoke-net -p 127.0.0.1:18000:8000 \
+            -e PIPELINEGUARD_ENV=production \
+            -e DATABASE_URL="$SMOKE_DB_URL" \
+            -e PIPELINEGUARD_ALLOWED_HOSTS=localhost,127.0.0.1,localhost:18080,backend \
+            -e PIPELINEGUARD_ALLOWED_ORIGINS=https://localhost:18080 \
+            -e PIPELINEGUARD_DASHBOARD_USERNAME=operator \
+            -e PIPELINEGUARD_DASHBOARD_PASSWORD_HASH="$SMOKE_HASH" \
+            -e PIPELINEGUARD_JWT_SECRET="$SMOKE_JWT" \
+            -e PIPELINEGUARD_SCANNER_API_TOKEN="$SMOKE_SCANNER" \
+            -e PIPELINEGUARD_DEMO_MODE=false \
+            -e PIPELINEGUARD_LOOPBACK_ACCESS=false \
+            -e PIPELINEGUARD_COOKIE_SECURE=true \
+            -e GITHUB_TOKEN="$SMOKE_GITHUB_TOKEN" \
+            pipelineguard-backend:ci
+
+          docker run -d --name pg-dashboard-smoke --network pg-smoke-net -p 127.0.0.1:18080:8080 pipelineguard-dashboard:ci
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:18000/api/health && curl -fsS http://localhost:18080/healthz; then
+              break
+            fi
+            sleep 1
+          done
+
+          SMOKE_OP_PASS="$SMOKE_OP_PASS" python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          EDGE = "http://localhost:18080"
+          ORIGIN = "https://localhost:18080"
+
+          # 1. Verify dashboard HTML serves and unauthenticated /api/pipelines rejects (401)
+          assert urllib.request.urlopen(f"{EDGE}/app", timeout=5).status == 200
+          try:
+              urllib.request.urlopen(f"{EDGE}/api/pipelines", timeout=5)
+              raise AssertionError("Expected 401 on unauthenticated /api/pipelines")
+          except urllib.error.HTTPError as exc:
+              assert exc.code == 401
+
+          # 2. Verify browser cookie login issues Secure + HttpOnly + SameSite=strict
+          cookie_req = urllib.request.Request(
+              f"{EDGE}/api/auth/login",
+              data=json.dumps({"username": "operator", "password": os.environ["SMOKE_OP_PASS"], "browser_session": True}).encode(),
+              headers={"Content-Type": "application/json", "Origin": ORIGIN, "X-PipelineGuard-CSRF": "1"},
+              method="POST",
+          )
+          with urllib.request.urlopen(cookie_req, timeout=10) as resp:
+              set_cookie = resp.headers.get("Set-Cookie", "").lower()
+              assert "httponly" in set_cookie and "secure" in set_cookie and "samesite=strict" in set_cookie
+
+          # 3. Log in with bearer JWT via Nginx -> FastAPI
+          login_req = urllib.request.Request(
+              f"{EDGE}/api/auth/login",
+              data=json.dumps({"username": "operator", "password": os.environ["SMOKE_OP_PASS"], "browser_session": False}).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(login_req, timeout=10) as resp:
+              token = json.loads(resp.read().decode())["access_token"]
+          auth_hdr = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+          # 4. Fresh DB starts empty (no seeded/demo rows)
+          with urllib.request.urlopen(urllib.request.Request(f"{EDGE}/api/pipelines", headers=auth_hdr), timeout=10) as resp:
+              assert json.loads(resp.read().decode()) == []
+
+          # 5. Connect real public repo (actions/checkout) and wait for real scan findings
+          conn_req = urllib.request.Request(
+              f"{EDGE}/api/pipelines",
+              data=json.dumps({
+                  "pipeline_id": "pipe-smoke-checkout",
+                  "name": "Actions Checkout",
+                  "repository": "https://github.com/actions/checkout",
+                  "branch": "main",
+              }).encode(),
+              headers=auth_hdr,
+              method="POST",
+          )
+          with urllib.request.urlopen(conn_req, timeout=10) as resp:
+              assert resp.status == 201
+
+          done_pipe = None
+          for _ in range(40):
+              with urllib.request.urlopen(urllib.request.Request(f"{EDGE}/api/pipelines/pipe-smoke-checkout", headers=auth_hdr), timeout=10) as resp:
+                  p = json.loads(resp.read().decode())
+              if p.get("last_scan_status") in {"done", "failed"}:
+                  done_pipe = p
+                  break
+              time.sleep(0.5)
+          assert done_pipe is not None and done_pipe["last_scan_status"] == "done", f"Unexpected scan result: {done_pipe}"
+          assert (done_pipe.get("last_scan_files") or 0) >= 1
+          assert done_pipe.get("is_demo") is False
+
+          with urllib.request.urlopen(urllib.request.Request(f"{EDGE}/api/events?pipeline_id=pipe-smoke-checkout", headers=auth_hdr), timeout=10) as resp:
+              events = json.loads(resp.read().decode())
+          assert len(events) >= 1, "Expected real workflow findings from actions/checkout"
+          assert all(e.get("pipeline_id") == "pipe-smoke-checkout" and e.get("is_demo") is False and e.get("file_path") for e in events)
+          print(f"CONTAINER_SMOKE_OK: files={done_pipe['last_scan_files']}, real_findings={len(events)}")
+          PY
 
   vault-integration:
     name: HashiCorp Vault Dev Container Integration
