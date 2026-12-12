@@ -195,7 +195,7 @@ Breakpoints: `sm` below 640px (single column, drawer navigation), `md` 640 to 10
 
 ## Elevation & Depth
 
-Depth comes from tonal layers: canvas, then panel, then raised. Separation is a 1px `line`, not a shadow. Only overlays (dialog, drawer, command palette, toast) get a shadow, `0 12px 40px rgba(0,0,0,0.45)` in dark and `0 12px 40px rgba(16,32,31,0.18)` in light, over a flat `scrim`. No backdrop blur on cards, no glow, no gradient washes, no noise textures. Illustrations may use a flat, hard-edged contact polygon at 7% ink opacity under plates. No blur, no glow, no lights.
+Depth comes from tonal layers: canvas, then panel, then raised. Separation is a 1px `line`, not a shadow. Only overlays (dialog, drawer, command palette, toast) get a shadow, `0 4px 12px #0005` in dark and `0 4px 12px #10201f26` in light, over a flat `scrim`. No backdrop blur on cards, no glow, no gradient washes, no noise textures. Illustrations may use a flat, hard-edged contact polygon at 7% ink opacity under plates. No blur, no glow, no lights.
 
 ## Shapes
 

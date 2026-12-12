@@ -89,6 +89,7 @@ async function main() {
   const server = await startPreviewServer();
   const browser = await chromium.launch({ executablePath, headless: true });
 
+  const evidenceDir = process.env.PG_RELEASE_EVIDENCE_DIR;
   const nowIso = new Date().toISOString();
   const state = {
     pipelines: [],
@@ -99,8 +100,10 @@ async function main() {
   };
 
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await ctx.addInitScript(() => localStorage.setItem("pg-theme", "dark"));
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 912 }, deviceScaleFactor: evidenceDir ? 2 : 1 });
+    await ctx.addInitScript(() => {
+      if (!localStorage.getItem("pg-theme")) localStorage.setItem("pg-theme", "dark");
+    });
     const page = await ctx.newPage();
 
     const pageErrors = [];
@@ -342,6 +345,8 @@ async function main() {
     await page.waitForSelector("text=Rule guidance (not your code)", { timeout: 5000 });
     await page.getByRole("dialog").getByRole("definition").filter({ hasText: ".github/workflows/pr.yml:12" }).waitFor();
     await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.waitForURL((url) => !url.searchParams.has("finding"));
 
     // 6. Switch selector to clean-repo -> empty findings; then back to vuln-repo
     await page.selectOption("#pipeline-scope-select", "pipe-clean-repo");
@@ -360,22 +365,31 @@ async function main() {
     });
     await page.goto(`${BASE_URL}/app?pipeline=pipe-vuln-repo`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("text=Untrusted issue body passed into shell run block", { timeout: 5000 });
+    await page.locator("html[data-theme=light]").waitFor();
     await runAxe(page, "/app?pipeline=pipe-vuln-repo (light)");
 
     await page.goto(`${BASE_URL}/app`);
     const gates = page.getByRole("list", { name: "Gate status across pipelines" });
     await gates.getByRole("listitem").filter({ hasText: "pipe-vuln-repo" }).getByText("BLOCK", { exact: true }).waitFor();
     await gates.getByRole("listitem").filter({ hasText: "pipe-clean-repo" }).getByText("PASS", { exact: true }).waitFor();
-    const evidenceDir = process.env.PG_RELEASE_EVIDENCE_DIR;
     if (evidenceDir) {
       fs.mkdirSync(evidenceDir, { recursive: true });
-      await page.screenshot({ path: path.join(evidenceDir, "overview-recorded-scan.png") });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => localStorage.setItem("pg-theme", value), theme);
+        await page.reload();
+        await page.locator(`html[data-theme=${theme}]`).waitFor();
+        await gates.getByText("BLOCK", { exact: true }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: path.join(evidenceDir, `preview-${theme}.png`), animations: "disabled" });
+      }
+      await page.screenshot({ path: path.join(evidenceDir, "overview-recorded-scan.png"), scale: "css",
+        clip: { x: 0, y: 0, width: 1440, height: 900 } });
       await page.goto(`${BASE_URL}/app/findings?pipeline=pipe-vuln-repo`);
       await page.getByRole("row").filter({ hasText: ".github/workflows/pr.yml:12" }).waitFor();
-      await page.screenshot({ path: path.join(evidenceDir, "findings-recorded-scan.png") });
+      await page.screenshot({ path: path.join(evidenceDir, "findings-recorded-scan.png"), scale: "css", clip: { x: 0, y: 0, width: 1440, height: 900 } });
       await page.getByRole("row").filter({ hasText: ".github/workflows/pr.yml:12" }).click();
       await page.getByRole("dialog").waitFor();
-      await page.screenshot({ path: path.join(evidenceDir, "findings-evidence.png"), animations: "disabled" });
+      await page.screenshot({ path: path.join(evidenceDir, "findings-evidence.png"), scale: "css", clip: { x: 0, y: 0, width: 1440, height: 900 }, animations: "disabled" });
     }
 
     // 8. Delete pipe-failed-repo cleanly via dialog confirmation
