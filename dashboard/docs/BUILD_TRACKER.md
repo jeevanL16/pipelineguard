@@ -38,12 +38,12 @@
 - **Goal:** Compare the existing frontend (`dashboard/src/`, `dashboard/index.html`, `dashboard/eslint.config.js`, `dashboard/vite.config.js`) against `DESIGN.md` across tokens, typography/fonts, shape, motion rules, copy/terminology, data honesty, forms, landing structure, and architecture, without making any source code changes.
 - **Files changed:** `dashboard/docs/BUILD_TRACKER.md` only (zero application code edits in Phase A).
 - **Baseline commands run (PASS / FAIL):**
-  - `cd d:\pipelineguard\dashboard; npx tsc --noEmit` -> **PASS** (`exit 0`)
-  - `cd d:\pipelineguard\dashboard; npm run lint` -> **PASS** (`exit 0`; note gap A15 below: `eslint.config.js` only globs `**/*.{js,jsx}`)
-  - `cd d:\pipelineguard\dashboard; npm run build` -> **PASS** (`exit 0`, Vite v8.3.1, 3267 modules, `LandingPage` 95.64 kB / 27.08 kB gz, `OverviewPage` 364.72 kB / 105.54 kB gz, `index` 266.03 kB / 84.59 kB gz)
-  - `cd d:\pipelineguard\dashboard; npx --yes esbuild scripts\verifyRules.ts --bundle --platform=node --format=esm | node --input-type=module -` -> **PASS** (`exit 0`, `ALL RULE ENGINE FIXTURE TESTS PASSED`, hero broken 7 findings, hero fixed 0 findings / score 0 grade A)
-  - `cd d:\pipelineguard; git diff --stat -- backend security` -> **PASS** (empty, `exit 0`)
-  - `cd d:\pipelineguard; npx --yes --package=@google/design.md designmd lint DESIGN.md` -> **PASS** (`exit 0`, `0 errors, 25 warnings, 1 info`; see Assumptions for bare `npx @google/design.md` exit 1 note)
+  - `cd dashboard; npx tsc --noEmit` -> **PASS** (`exit 0`)
+  - `cd dashboard; npm run lint` -> **PASS** (`exit 0`; note gap A15 below: `eslint.config.js` only globs `**/*.{js,jsx}`)
+  - `cd dashboard; npm run build` -> **PASS** (`exit 0`, Vite v8.3.1, 3267 modules, `LandingPage` 95.64 kB / 27.08 kB gz, `OverviewPage` 364.72 kB / 105.54 kB gz, `index` 266.03 kB / 84.59 kB gz)
+  - `cd dashboard; npx --yes esbuild scripts\verifyRules.ts --bundle --platform=node --format=esm | node --input-type=module -` -> **PASS** (`exit 0`, `ALL RULE ENGINE FIXTURE TESTS PASSED`, hero broken 7 findings, hero fixed 0 findings / score 0 grade A)
+  - `cd <repo-root>; git diff --stat -- backend security` -> **PASS** (empty, `exit 0`)
+  - `cd <repo-root>; npx --yes --package=@google/design.md designmd lint DESIGN.md` -> **PASS** (`exit 0`, `0 errors, 25 warnings, 1 info`; see Assumptions for bare `npx @google/design.md` exit 1 note)
 - **Measurements:**
   - `dist/index.html`: 1.90 kB (0.80 kB gz)
   - `dist/assets/index-*.css`: 36.22 kB (7.75 kB gz)
@@ -84,13 +84,13 @@
   - `dashboard/src/features/pipelines/components/{ConnectRepositoryForm,ConnectRepositoryDialog}.tsx` (`motion-safe:animate-spin`, honest step CTA `Check repository` -> `Connect repository`, inline discard banner replacing native `window.confirm`).
   - `dashboard/src/features/settings/SettingsPage.tsx` (per-field `error` / `aria-invalid` validation & invalid input focus) & `dashboard/src/features/findings/components/FindingsTable.tsx` (normalized radius + `tabIndex={0}` / `Enter` / `Space` keyboard row activation).
 - **Commands run (PASS / FAIL):**
-  - `cd d:\pipelineguard\dashboard; npx tsc --noEmit` -> **PASS** (`TSC=0`)
-  - `cd d:\pipelineguard\dashboard; npm run lint` -> **PASS** (`LINT=0`)
-  - `cd d:\pipelineguard\dashboard; npm run build` -> **PASS** (`BUILD=0`, 3267 modules, 1.40s; `LandingPage` 96.23 kB / 27.39 kB gz, `OverviewPage` 365.24 kB / 105.73 kB gz, `index` 266.03 kB / 84.59 kB gz, `index.css` 40.24 kB / 8.30 kB gz)
-  - `cd d:\pipelineguard\dashboard; npx --yes esbuild scripts\verifyRules.ts --bundle --platform=node --format=esm | node --input-type=module -` -> **PASS** (`VERIFY_RULES=0`, `ALL RULE ENGINE FIXTURE TESTS PASSED`)
+  - `cd dashboard; npx tsc --noEmit` -> **PASS** (`TSC=0`)
+  - `cd dashboard; npm run lint` -> **PASS** (`LINT=0`)
+  - `cd dashboard; npm run build` -> **PASS** (`BUILD=0`, 3267 modules, 1.40s; `LandingPage` 96.23 kB / 27.39 kB gz, `OverviewPage` 365.24 kB / 105.73 kB gz, `index` 266.03 kB / 84.59 kB gz, `index.css` 40.24 kB / 8.30 kB gz)
+  - `cd dashboard; npx --yes esbuild scripts\verifyRules.ts --bundle --platform=node --format=esm | node --input-type=module -` -> **PASS** (`VERIFY_RULES=0`, `ALL RULE ENGINE FIXTURE TESTS PASSED`)
   - Static Gatehouse compliance check (banned styles, unsafe `animate-spin`, non-spec radii, `"hero"` copy) -> **PASS** (`SCAN_DONE`, 0 hits)
-  - `cd d:\pipelineguard; git diff --stat -- backend security` -> **PASS** (empty, `BACKEND_SEC=0`)
-  - `cd d:\pipelineguard; npx --yes --package=@google/design.md designmd lint DESIGN.md` -> **PASS** (`DESIGN_LINT=0`, `0 errors, 25 warnings, 1 info`)
+  - `cd <repo-root>; git diff --stat -- backend security` -> **PASS** (empty, `BACKEND_SEC=0`)
+  - `cd <repo-root>; npx --yes --package=@google/design.md designmd lint DESIGN.md` -> **PASS** (`DESIGN_LINT=0`, `0 errors, 25 warnings, 1 info`)
 - **Measurements:** Preloaded primary WOFF2 font weights 400 (16,860 B) + 600 (17,408 B) = 34,268 B (within DESIGN.md ~40 KB target). Landing chunk gzip: 27.39 kB.
 - **Deviations from spec:** Gap A14 (`eslint.config.js` TS/TSX coverage) deferred cleanly: `typescript-eslint@8.74.0` peer dependency is `typescript <6.1.0` whereas this repo uses `typescript@7.0.2`, so strict type/hygiene checking remains enforced by `tsc --noEmit` (`typescript@7.0.2`).
 - **Open questions:** None.
@@ -106,9 +106,9 @@
   - `dashboard/scripts/checkManifest3D.mjs` (bundle manifest isolation & 300 KB gzip gate assertion).
 - **Commands run (PASS / FAIL):**
   - **Smoke build (with temporary lazy `/__smoke3d` route):**
-    - `cd d:\pipelineguard\dashboard; npx vitest run` -> **PASS** (`VITEST=0`, 5/5 tests)
-    - `cd d:\pipelineguard\dashboard; npm run build; node scripts\checkManifest3D.mjs` -> **PASS** (`BUILD=0`, `MANIFEST=0`, `isolationPassed: true` across 7 checked entries/routes)
-    - `cd d:\pipelineguard\dashboard; $env:VITE_E2E="1"; npm run build; node scripts\verify3DSmoke.mjs` -> **PASS** (`SMOKE=0`):
+    - `cd dashboard; npx vitest run` -> **PASS** (`VITEST=0`, 5/5 tests)
+    - `cd dashboard; npm run build; node scripts\checkManifest3D.mjs` -> **PASS** (`BUILD=0`, `MANIFEST=0`, `isolationPassed: true` across 7 checked entries/routes)
+    - `cd dashboard; $env:VITE_E2E="1"; npm run build; node scripts\verify3DSmoke.mjs` -> **PASS** (`SMOKE=0`):
       - `/` and `/app`: `threeRequestsCount: 0`, `errors: []`
       - `/__smoke3d?scene3d=force`: live `<canvas>` rendered (`672x280`, screenshot `2677 B`), `errors: []`
       - Fallbacks: `narrow360` (`canvasCount: 0`, fallback active, `errors: []`), `scene3dOff` (`0`), `reducedMotion` (`1` static canvas), `forcedColors` (`0`), `highContrast` (`0`), `webglDisabled` (`--disable-gpu --disable-webgl --disable-webgl2`: `0`), `saveData` (`0`).
@@ -141,11 +141,11 @@
   - `dashboard/src/features/landing/components/HowItWorksSection.tsx` (280px lazy desktop band aligned to badge centers via `ResizeObserver` + `"Show sequence again"` replay button + equivalent desktop 2D fallback).
   - `dashboard/scripts/verifyPhaseScenes.mjs` (Playwright live WebGL + draw call + isolation verifier).
 - **Commands run (PASS / FAIL):**
-  - `cd d:\pipelineguard\dashboard; npx tsc --noEmit` -> **PASS** (`TSC=0`)
-  - `cd d:\pipelineguard\dashboard; npm run lint` -> **PASS** (`LINT=0`)
-  - `cd d:\pipelineguard\dashboard; npm test` -> **PASS** (`VITEST=0`, 8/8 tests across `core.test.ts` + `sequenceData.test.ts`)
-  - `cd d:\pipelineguard\dashboard; npm run build; node scripts\checkManifest3D.mjs` -> **PASS** (`BUILD=0`, `MANIFEST=0`, `isolationPassed: true`)
-  - `cd d:\pipelineguard\dashboard; node scripts\verifyPhaseScenes.mjs` (`VITE_E2E=1` preview) -> **PASS** (`PHASE_SCENES=0`):
+  - `cd dashboard; npx tsc --noEmit` -> **PASS** (`TSC=0`)
+  - `cd dashboard; npm run lint` -> **PASS** (`LINT=0`)
+  - `cd dashboard; npm test` -> **PASS** (`VITEST=0`, 8/8 tests across `core.test.ts` + `sequenceData.test.ts`)
+  - `cd dashboard; npm run build; node scripts\checkManifest3D.mjs` -> **PASS** (`BUILD=0`, `MANIFEST=0`, `isolationPassed: true`)
+  - `cd dashboard; node scripts\verifyPhaseScenes.mjs` (`VITE_E2E=1` preview) -> **PASS** (`PHASE_SCENES=0`):
     - `/app` routes (`/app`, `/app/findings`, `/app/pipelines`, `/app/runs`): `threeReqsCount: 0`, `errors: []`
     - `/ ?scene3d=force` `#how-it-works`: `canvasBox: 1152x280`, `calls: 9` (<= 12), `triangles: 345` (<= 20,000), `data-scene3d="on"`, `litCount: 4`, `errors: []`
     - `/?scene3d=off` desktop fallback: `canvasCount: 0`, displays real `Gate threshold: 70` and `100/100`, `errors: []`
@@ -391,7 +391,7 @@
     - Verified `#architecture`, `#how-it-works`, and `#incidents` across `1440-light`, `1440-dark`, `1024-light`, `1024-dark`, plus `768-dark` (`hasSvg: false` Flat fallback, zero overflow).
     - Zero errors (`errors: []`), zero overlaps (`labelLabelOverlaps: []`, `labelGateOverlaps: []`, `overlayOverlaps: []`), `minEffFontPx`: `12.0` (`#architecture`), `15.35` (`#how-it-works`), `14.56` (`#incidents`), `widthFill: 0.908..0.97`, `heightFill: 0.948..0.966`, contrast `outline >= 3.04`, `text >= 6.49`.
   - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
-  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+  - `git -C <repo-root> diff --stat -- backend security` -> **PASS** (empty; untouched)
 - **Visual Inspection Summary:**
   - *`HowItWorks` (3 sentences):* Shows four isometric gates along the shared diagonal rail displaying real counts from `sequenceData.ts` (`23 rules`, `5 detectors`, `70+ fails CI`, `SHA-256`) with a packet traversing the rail under scroll progress (`view()` timeline) or WAAPI replay; weakest point is that only the two endpoint posts (`File` and `Digest`) carry full structural portals while intermediate steps stay flat plates to preserve `1024px` label headroom; what changed is replacing `GateSequence3D` WebGL canvas with crisp light/dark theme-aware SVG geometry, readable card typography (`minEffFontPx >= 15.35`), and an accessible Flat fallback below `1024px`.
   - *`AttackPath` (3 sentences):* Shows the same four-stage attack rail paired with the three incident tabs and `"Without guard | With guard"` toggle, where `"With guard"` activates a verdigris checkpoint portal at stage 2 that halts the orange compromised packet and stamps the real Rule ID and CWE (`PG-WF-019 / CWE-829`, etc.), while `"Without guard"` lets the compromised packet reach the coral terminal plate (`Impact reached`); weakest point is the bottom-left floating status badge sits close to plate 1 in tight dark/light frames though without geometric overlap (`overlayOverlaps: []`); what changed is eliminating the faint wireframe WebGL tunnel in favor of deterministic high-contrast SVG state transitions, crisp card callouts (`minEffFontPx >= 14.56`), and mobile Flat cards under `1024px`.
@@ -413,7 +413,7 @@
   - `npm test` -> **PASS** (`4 test files, 10 passed` across `kit.test.ts`, `graph.test.ts`, `sequenceData.test.ts`, `incidentData.test.ts`)
   - `npm run build` -> **PASS** (`3275 modules`, `1.40s`, `0` Three/3D chunks in `dist/assets/`)
   - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
-  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+  - `git -C <repo-root> diff --stat -- backend security` -> **PASS** (empty; untouched)
 - **Measurements (Bundle Comparison vs Pre-Redesign Phase 7 Baseline):**
   - Pre-redesign (3D Phase 7): Landing static closure `249.04 KiB` gz + combined lazy 3D chunks `248.92 KiB` gz (`~497.96 KiB` total `/` JS transfer); `/app/artifacts` chunk `3.09 kB` gz + lazy `LedgerChain3D`/`core` `238.50 KiB` gz; `OverviewPage` `105.75 kB` gz.
   - Post-R4: Entry static closure (`index` + `react` + `ui` + `query`) `178.97 KiB` gz; Landing static closure `249.12 KiB` gz (`LandingPage` `70.77 kB / 18.06 kB` gz inline-including the 3 light SVGs cleanly, `+0.08 KiB` static diff vs `249.04 KiB` while eliminating all **`248.92 KiB` gz** of lazy 3D chunks -> **~50% reduction in total `/` JS transferred**); `OverviewPage` `365.28 kB / 105.75 kB` gz (unchanged, `appOverviewClosureGzKiB: 331.94 KiB`, 0 3D chunks); `/app/artifacts` `8.05 kB / 2.50 kB` gz (`2.44 KiB`, down from `3.09 kB` and zero `238.50 KiB` WebGL fetch). Combined JS+CSS across all `dist/assets/` is now `446.17 KiB` gz total.
@@ -438,8 +438,8 @@
     - **Hero & Preview (`1440-dark`, `1440-light`):** Hero code panel `top: 389, bottom: 802` (`< 900` fold), `"Show fix"` cleanly resolves findings and stamps Web Crypto `Seal` (`Verified 7d915c444e1b`); `#preview` shows 3 verdigris hotspots (`Ranked queue`, `Evidence drawer`, `Audit log`), every click opens `role="status"` callout card cleanly.
     - **Motion & Accessibility:** `reducedMotion: "reduce"` + `reducedMotion: "no-preference"` (`Show sequence again` clicked cleanly) + `forcedColors: "active"` (`textLen: 998`) all completed with `errors: []`.
     - **All 10 `/app/*` Routes (Dark & Light):** `/app`, `/app/findings`, `/app/incidents`, `/app/workflows`, `/app/secrets`, `/app/artifacts` (Web Crypto `"Compute hash from input"` -> `"Verify digest"` -> `MATCH · PASS` + `Seal`), `/app/pipelines`, `/app/runs`, `/app/audit`, `/app/settings` -> `errors: []`, `allBadAssets: []`.
-  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
-  - `git -C d:\pipelineguard diff --stat -- backend security` -> **PASS** (empty; untouched)
+  - `npx --yes --package=@google/design.md designmd lint <repo-root>\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
+  - `git -C <repo-root> diff --stat -- backend security` -> **PASS** (empty; untouched)
 - **Visual Inspection Summary (`r5/` Screenshots Opened via `read_file`):**
   - *Hero & Preview (3 sentences):* Above the `1440x900` dark fold (`00-fold.png`), the pulled-up single-column Hero (`top: 389, bottom: 802`) renders the sample workflow code, 5 critical/high/low findings cards, and the `"Show fix"` Web Crypto `Verified` seal (`01-hero-fixed.png`), while `DashboardPreviewSection` (`07-preview.png`) frames one flat `/app` Overview capture per theme with 3 verdigris ring hotspots; weakest point is the open `"Audit log"` callout card in `07-preview.png` hovers near the chart bottom-left numeric axis until dismissed by blur/Escape; what changed in R5 is fixing `onFocus`+`onClick` handler cancellation so clicking any ring leaves its callout reliably open and legible in both dark and light themes.
   - *Isometric Scenes & `/app/artifacts` (3 sentences):* `Architecture` (`1440-light/05-architecture.png`), `HowItWorks` (`1440-dark/04-how-it-works.png`), and `AttackPath` (`1024-dark/02-incidents-guard.png`) maintain matching plate aspect, diagonal rail continuity, 3-tone shading, and zero overlapping card geometry, while `/app/artifacts` (`1440-dark/10-artifacts.png`) presents the clean fail-closed Web Crypto SHA-256 matcher (`MATCH · PASS`) and session log without Three.js overhead; weakest point is slight dense label stacking on `1024px` tablet scenes where `Architecture` sits right at the `12.0px` effective font floor; what changed across R0–R5 is eliminating all `248.92 KiB gz` of WebGL bundles while achieving `>= 3.04:1` outline contrast and `>= 6.49:1` text contrast across every gate.
@@ -450,10 +450,10 @@
 
 - **Goal:** Locate the new dashboard redesign brief and overview reference files, preserve originals in place, copy them to `dashboard/design/` and `dashboard/design/reference/`, record source paths and the intentional SVG omission under Assumptions, and commit.
 - **Files changed:**
-  - Copied: `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md` (from `d:\pipelineguard\GATEHOUSE_DASHBOARD_REDESIGN.md`), `dashboard/design/reference/overview-reference-light.png` (from `d:\pipelineguard\overview-reference-light.png`), `dashboard/design/reference/overview-reference-dark.png` (from `d:\pipelineguard\overview-reference-dark.png`), `dashboard/design/reference/overview-reference.py` (from `d:\pipelineguard\overview-reference.py`).
+  - Copied: `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md` (from `<repo-root>\GATEHOUSE_DASHBOARD_REDESIGN.md`), `dashboard/design/reference/overview-reference-light.png` (from `<repo-root>\overview-reference-light.png`), `dashboard/design/reference/overview-reference-dark.png` (from `<repo-root>\overview-reference-dark.png`), `dashboard/design/reference/overview-reference.py` (from `<repo-root>\overview-reference.py`).
   - Updated: `dashboard/docs/BUILD_TRACKER.md` (`R5` commit hash `8da969f`, added `Dashboard Step 0` and `D0`–`D5` rows + Assumptions).
 - **Commands run (PASS / FAIL):**
-  - Recursive search across `d:\pipelineguard`, `Downloads`, and `Desktop` + SHA-256 verification -> **PASS** (found newest copies at repo root; identical copies inside `C:\Users\Jeevan\Downloads\files (1).zip`).
+  - Recursive search across `<repo-root>`, `Downloads`, and `Desktop` + SHA-256 verification -> **PASS** (found newest copies at repo root; identical copies inside `<local-downloads>\files (1).zip`).
 - **Deviations from spec:** `overview-reference-light.svg` and `overview-reference-dark.svg` were not present on disk and were intentionally omitted per user instruction (Option 2); `overview-reference.py` regenerates them if ever needed.
 - **Open questions:** None — proceed to **Phase D0** (capture all `/app/*` pages across `1440`, `1024`, `768`, `360` in light & dark themes and record Section 4 verdicts).
 
@@ -504,8 +504,8 @@
   - `npm test` (`vitest run`) -> **PASS** (`5 test files passed (5)`, `13 passed (13)` including 3 new `utils.test.ts` cases covering `extractOffendingLine` honest `null` fallback, `groupPipelineRiskSummaries`, `getAgeFillFraction`, and `formatAuditTransitionSummary`)
   - `npm run build` -> **PASS** (`3277 modules`, `1.80s`)
   - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
-  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
-  - `git -C d:\pipelineguard diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
+  - `npx --yes --package=@google/design.md designmd lint <repo-root>\DESIGN.md` -> **PASS** (`errors: 0, warnings: 25, infos: 1`)
+  - `git -C <repo-root> diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
 - **Deviations from spec:** None.
 - **Open questions:** None — proceed to **Phase D2** (rebuild `/app` Overview to match `overview-reference-{light,dark}.png` and brief §§1–3).
 
@@ -591,8 +591,8 @@
   - `npm run build` -> **PASS** (`3278 modules`, `908ms`, `OverviewPage` `369.42 kB` / `107.17 kB` gz, `LandingPage` `67.66 kB` / `17.22 kB` gz, `index` `265.97 kB` / `84.58 kB` gz)
   - `node scripts/verifyDashboardGates.mjs d5` -> **PASS** (`DASHBOARD_GATES_OK`; `8` configs x `10` routes = `80` checks: `overflow: false`, `minFontPx: 12`, `smallFontsCount: 0`, `clippedWithoutTitle: []`, `primaryButtonCount <= 1`, dark contrast `15.44 / 7.24 / 4.26` & light `15.61 / 6.32 / 3.57`, Overview `openEvidenceBottomPx: 499` at `1440x900` and `533` at `1024x768`, `hasRunRiskChart: false`, `focusInfo` `solid` `2px` outline on `Mark resolved`, `findingsKeyboardOk: true`, `artifactsCopyBtnCount: 4`, `hasEmptyGateSvg: true`, `delayedLoadCls: 0.0788`, `reducedMotion` & `forcedColors` zero errors/overflow).
   - `npx tsx scripts/verifyRules.ts` -> **PASS** (`ALL RULE ENGINE FIXTURE TESTS PASSED`)
-  - `npx --yes --package=@google/design.md designmd lint d:\pipelineguard\DESIGN.md` -> **PASS** (`errors: 0`, `warnings: 25`, `infos: 1`)
-  - `git -C d:\pipelineguard diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
+  - `npx --yes --package=@google/design.md designmd lint <repo-root>\DESIGN.md` -> **PASS** (`errors: 0`, `warnings: 25`, `infos: 1`)
+  - `git -C <repo-root> diff --stat -- backend security dashboard/src/services/api.ts` -> **PASS** (empty; untouched)
 - **Visual Inspection Summary (`d5/` Light, Dark, 360px & Interactive/State Captures):**
   - *Overview (`01-overview`, `1440-dark`, `1440-light`, `360-dark` vs reference):* Shows the cardless `28px` posture headline, 4 plain stats, `12px` stacked severity bar with aligned legend, featured `EVT-PG-002` card with real snippet and primary `Open evidence` CTA above the fold, `Pipeline risk against the gate` bullets against dashed `Gate 70`, and `Recent decisions`; weakest point on `360-dark` is secondary row title ellipses (`Pwn-reques...`) and horizontal scroll inside the inline snippet block, with zero viewport overflow (`scrollW = 360`); what changed is complete parity across light and dark themes with `overview-reference-light.png` and `overview-reference-dark.png`.
   - *Findings (`02-findings`, `1440-dark`):* Shows severity/status filter chips above the priority `EVT-PG-002` featured card and density-switchable `5 findings` table with `3px` severity strips, `MonoChip` pipeline badges, and right-aligned tabular Risk/Age columns; weakest point is long event titles in column 1 truncate near `50` characters (tooltipped via `title`); what changed in D5 is verifying keyboard `j`/`Enter`/`Escape` drawer navigation directly on `/app/findings`.
@@ -605,14 +605,14 @@
 
 | Assumption / Spec Mismatch | Verification Method | Result |
 | --- | --- | --- |
-| Spec path `dashboard/design/DESIGN.md` & `dashboard/design/GATEHOUSE_3D_LAYER_SPEC.md` | Checked `Test-Path dashboard\design\*` vs repo root | Paths in `dashboard/design/` do not exist; actual specs live at `d:\pipelineguard\DESIGN.md` and `d:\pipelineguard\GATEHOUSE_3D_LAYER_SPEC.md`. |
-| Step 0 file search (`GATEHOUSE_3D_REDESIGN.md`, `architecture-reference.{svg,png,py}`, plus `DESIGN.md`, `GATEHOUSE_3D_LAYER_SPEC.md`, `BUILD_TRACKER.md`) | Recursive case-insensitive scan across repo root, `dashboard/`, `Downloads`, and `Desktop` + SHA-256 verification | All 4 new files found with identical timestamps & SHA-256 in both repo root and `C:\Users\Jeevan\Downloads\`: (1) `GATEHOUSE_3D_REDESIGN.md` (`8,747` B, `2026-11-27 13:43:40`) -> copied to `d:\pipelineguard\dashboard\design\GATEHOUSE_3D_REDESIGN.md`; (2) `architecture-reference.svg` (`28,531` B, `13:43:43`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.svg`; (3) `architecture-reference.png` (`83,154` B, `13:43:45`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.png`; (4) `architecture-reference.py` (`4,240` B, `13:43:09`) -> `d:\pipelineguard\dashboard\design\reference\architecture-reference.py`. Existing untouched docs verified at: (5) `d:\pipelineguard\DESIGN.md` (`55,647` B, `2026-11-26 10:17:09`; older copy in Downloads `55,603` B `2026-11-25 19:00:58`), (6) `d:\pipelineguard\GATEHOUSE_3D_LAYER_SPEC.md` (`38,846` B, `2026-11-26 10:14:27`; matching copy in Downloads), (7) `d:\pipelineguard\dashboard\docs\BUILD_TRACKER.md`. |
+| Spec path `dashboard/design/DESIGN.md` & `dashboard/design/GATEHOUSE_3D_LAYER_SPEC.md` | Checked `Test-Path dashboard\design\*` vs repo root | Paths in `dashboard/design/` do not exist; actual specs live at `<repo-root>\DESIGN.md` and `<repo-root>\GATEHOUSE_3D_LAYER_SPEC.md`. |
+| Step 0 file search (`GATEHOUSE_3D_REDESIGN.md`, `architecture-reference.{svg,png,py}`, plus `DESIGN.md`, `GATEHOUSE_3D_LAYER_SPEC.md`, `BUILD_TRACKER.md`) | Recursive case-insensitive scan across repo root, `dashboard/`, `Downloads`, and `Desktop` + SHA-256 verification | All 4 new files found with identical timestamps & SHA-256 in both repo root and `<local-downloads>\`: (1) `GATEHOUSE_3D_REDESIGN.md` (`8,747` B, `2026-11-27 13:43:40`) -> copied to `dashboard\design\GATEHOUSE_3D_REDESIGN.md`; (2) `architecture-reference.svg` (`28,531` B, `13:43:43`) -> `dashboard\design\reference\architecture-reference.svg`; (3) `architecture-reference.png` (`83,154` B, `13:43:45`) -> `dashboard\design\reference\architecture-reference.png`; (4) `architecture-reference.py` (`4,240` B, `13:43:09`) -> `dashboard\design\reference\architecture-reference.py`. Existing untouched docs verified at: (5) `<repo-root>\DESIGN.md` (`55,647` B, `2026-11-26 10:17:09`; older copy in Downloads `55,603` B `2026-11-25 19:00:58`), (6) `<repo-root>\GATEHOUSE_3D_LAYER_SPEC.md` (`38,846` B, `2026-11-26 10:14:27`; matching copy in Downloads), (7) `dashboard\docs\BUILD_TRACKER.md`. |
 | 3D spec §4.5 imports `../../styles/motion` and `heroScanStore` | Inspected `dashboard/src/` file tree | Actual motion helper lives at `dashboard/src/motion/motion.ts`; 3D stores will live under `dashboard/src/three/state/`. |
 | Rule engine export symbols for UI & 3D | Verified `src/rules/{analyzer,registry,sampleWorkflows,severity}.ts` & ran `verifyRules.ts` | Exports `analyzeWorkflowText`, `calculateRisk`, `WORKFLOW_RULES` (24 entries: 23 active + `PG-WF-900`), `lookupRule`, `HERO_BROKEN_WORKFLOW`, `HERO_FIXED_WORKFLOW`, `PLAYGROUND_SAMPLES`, `SECRET_PATTERN_RULES`, `SEVERITY_META`. |
 | React & Three.js peer dependency compatibility | Ran `npm ls react` and `npm view` for 3D packages | Installed `react@19.3.0`; `three@0.187.0`, `@react-three/fiber@9.8.2` (`react >=19 <19.4`), `@react-three/drei@10.7.9` (`react ^19`) are mutually compatible. |
 | `@google/design.md` CLI lint invocation | Inspected npm cache `package.json` (`bin`) and ran `npx` variants | Package `@google/design.md@0.4.0` defines bin names `design.md` and `designmd`. Bare `npx @google/design.md lint ...` exits `1` on Windows/npx; `npx --yes --package=@google/design.md designmd lint DESIGN.md` runs clean (`exit 0`, `0 errors`). |
 | Test / headless browser runners (`vitest`, Playwright) | Checked `npm ls` and browser paths | `vitest` and `playwright` are not yet in `dashboard/package.json`; local Chrome, Edge, and `%LOCALAPPDATA%\ms-playwright` are present on host. |
-| Dashboard Step 0 reference search (`GATEHOUSE_DASHBOARD_REDESIGN.md`, `overview-reference-{light,dark}.png`, `overview-reference.py`, `.svg` variants) | Recursive case-insensitive scan across `d:\pipelineguard`, `Downloads`, `Desktop`, plus `Downloads\files (1).zip` inspection | Found newest copies at repo root (`2026-11-27 15:15:54`): (1) `d:\pipelineguard\GATEHOUSE_DASHBOARD_REDESIGN.md` (`7,394` B, `BFAE3AAA1B44`) -> `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md`; (2) `d:\pipelineguard\overview-reference-light.png` (`140,437` B, `9061E5AB62D2`) -> `dashboard/design/reference/overview-reference-light.png`; (3) `d:\pipelineguard\overview-reference-dark.png` (`143,726` B, `F1A93651E47B`) -> `dashboard/design/reference/overview-reference-dark.png`; (4) `d:\pipelineguard\overview-reference.py` (`8,700` B, `AFCFC5C02072`) -> `dashboard/design/reference/overview-reference.py`. The `.svg` variants (`overview-reference-light.svg`, `overview-reference-dark.svg`) were intentionally omitted per user instruction (Option 2); running `overview-reference.py` regenerates them if ever needed. |
+| Dashboard Step 0 reference search (`GATEHOUSE_DASHBOARD_REDESIGN.md`, `overview-reference-{light,dark}.png`, `overview-reference.py`, `.svg` variants) | Recursive case-insensitive scan across `<repo-root>`, `Downloads`, `Desktop`, plus `Downloads\files (1).zip` inspection | Found newest copies at repo root (`2026-11-27 15:15:54`): (1) `<repo-root>\GATEHOUSE_DASHBOARD_REDESIGN.md` (`7,394` B, `BFAE3AAA1B44`) -> `dashboard/design/GATEHOUSE_DASHBOARD_REDESIGN.md`; (2) `<repo-root>\overview-reference-light.png` (`140,437` B, `9061E5AB62D2`) -> `dashboard/design/reference/overview-reference-light.png`; (3) `<repo-root>\overview-reference-dark.png` (`143,726` B, `F1A93651E47B`) -> `dashboard/design/reference/overview-reference-dark.png`; (4) `<repo-root>\overview-reference.py` (`8,700` B, `AFCFC5C02072`) -> `dashboard/design/reference/overview-reference.py`. The `.svg` variants (`overview-reference-light.svg`, `overview-reference-dark.svg`) were intentionally omitted per user instruction (Option 2); running `overview-reference.py` regenerates them if ever needed. |
 
 ## 4. Decisions
 

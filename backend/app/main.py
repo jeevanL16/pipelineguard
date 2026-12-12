@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -30,6 +31,19 @@ from app.services.notifications import register_notification_hooks
 from app.services.repo_scanner import recover_stale_pipeline_scans
 
 DASHBOARD = Path(__file__).resolve().parents[2] / "dashboard"
+PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
+
+
+def read_app_version() -> str:
+    try:
+        text = PYPROJECT.read_text(encoding="utf-8")
+    except OSError:
+        return "1.0.0"
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    return match.group(1) if match else "1.0.0"
+
+
+APP_VERSION = read_app_version()
 
 
 @asynccontextmanager
@@ -63,7 +77,7 @@ def security_contact():
 
 
 def health_check():
-    return {"status": "healthy", "service": "pipelineguard-api"}
+    return {"status": "healthy", "service": "pipelineguard-api", "version": APP_VERSION}
 
 
 def test_connection():
@@ -102,6 +116,7 @@ def create_app() -> FastAPI:
     configure_structured_logging(settings.json_logging_enabled)
     app = FastAPI(
         title="PipelineGuard API",
+        version=APP_VERSION,
         debug=False,
         lifespan=lifespan,
         docs_url=None if settings.production else "/docs",

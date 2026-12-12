@@ -26,21 +26,21 @@ Every Phase B–G capability ships **OFF by default** (`false` / `dry_run: true`
 
 | Variable | Default | Subsystem | Policy YAML / Companion Config |
 |---|---|---|---|
-| `PIPELINEGUARD_ACCESS_ENABLED` | `"false"` | Phase C RBAC `AccessControlMiddleware` | `PIPELINEGUARD_ACCESS_POLICY` (copy [`access_policy.example.yml`](file:///d:/pipelineguard/security/access/access_policy.example.yml)) |
+| `PIPELINEGUARD_ACCESS_ENABLED` | `"false"` | Phase C RBAC `AccessControlMiddleware` | `PIPELINEGUARD_ACCESS_POLICY` (copy [`access_policy.example.yml`](../security/access/access_policy.example.yml)) |
 | `PIPELINEGUARD_ACCESS_POLICY` | `""` | Path to YAML RBAC / JIT / MFA policy | Fail-closed on invalid YAML / unmapped routes |
 | `PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER` | `"false"` | `X-PipelineGuard-Role` loopback dev header | Only honored if flag `true` + non-prod + loopback IP |
 | `PIPELINEGUARD_JIT_ENABLED` | Policy (`false`) | Phase C time-boxed JIT elevation (`security/access/jit.py`) | Configured in access policy `jit.enabled` |
 | `PIPELINEGUARD_MFA_ENABLED` | Policy (`false`) | Phase C TOTP MFA (`security/access/mfa.py`) | Requires `PIPELINEGUARD_MFA_ENCRYPTION_KEY` (Fernet key) |
-| `PIPELINEGUARD_RESPONSE_ENABLED` | `"false"` | Phase B Incident Response (`--response` hook) | `PIPELINEGUARD_RESPONSE_POLICY` / `PIPELINEGUARD_RESPONSE_CONFIG_PATH` ([`response_policy.example.yml`](file:///d:/pipelineguard/security/response/response_policy.example.yml)) |
+| `PIPELINEGUARD_RESPONSE_ENABLED` | `"false"` | Phase B Incident Response (`--response` hook) | `PIPELINEGUARD_RESPONSE_POLICY` / `PIPELINEGUARD_RESPONSE_CONFIG_PATH` ([`response_policy.example.yml`](../security/response/response_policy.example.yml)) |
 | `PIPELINEGUARD_RESPONSE_DRY_RUN` | `"true"` | Non-destructive dry-run override | Set `"false"` ONLY with token env + evidence dir + allowlist |
 | `PIPELINEGUARD_RESPONSE_GITHUB_API_URL` | `"https://api.github.com"` | Override GitHub REST / GHES base URL | Must be HTTPS unless `allow_insecure_http` explicit |
 | `PIPELINEGUARD_RESPONSE_TOKEN_ENV` | `"GITHUB_TOKEN"` | Env var holding GitHub response token | Token never stored in YAML or logs |
 | `PIPELINEGUARD_RESPONSE_EVIDENCE_DIR` | `""` | Evidence bundle directory (`dry_run=false` requires this!) | Fails closed if empty during live execution |
-| `PIPELINEGUARD_ARTIFACT_INTEGRITY_ENABLED` | `"false"` | Phase D Ed25519/Cosign + SLSA verification hook | `--artifact-policy` ([`artifact_policy.example.yml`](file:///d:/pipelineguard/security/artifacts/integrity/artifact_policy.example.yml)) |
+| `PIPELINEGUARD_ARTIFACT_INTEGRITY_ENABLED` | `"false"` | Phase D Ed25519/Cosign + SLSA verification hook | `--artifact-policy` ([`artifact_policy.example.yml`](../security/artifacts/integrity/artifact_policy.example.yml)) |
 | `PIPELINEGUARD_ED25519_PUBLIC_KEY` | `""` | Inline PEM Ed25519 public key fallback | Alternative to `--public-key` / policy key path |
 | `PIPELINEGUARD_INGEST_SCAN_ENABLED` | `"false"` | Phase E `LogEnvScanner` on `POST /api/events` `log_text` | Redacts secrets and stores length-capped redacted snippets |
 | `PIPELINEGUARD_SECRET_FINGERPRINT_SALT` | Policy / ephemeral | HMAC-SHA256 salt for secret dedup fingerprints | Prevents plaintext secret leakage in dedup hashes |
-| `PIPELINEGUARD_CI_ADAPTERS_ENABLED` | `"false"` | Phase F multi-CI static adapters (`--ci-adapters`) | `PIPELINEGUARD_CI_POLICY` ([`ci_policy.example.yml`](file:///d:/pipelineguard/security/ci/ci_policy.example.yml)) |
+| `PIPELINEGUARD_CI_ADAPTERS_ENABLED` | `"false"` | Phase F multi-CI static adapters (`--ci-adapters`) | `PIPELINEGUARD_CI_POLICY` ([`ci_policy.example.yml`](../security/ci/ci_policy.example.yml)) |
 | `PIPELINEGUARD_WEBHOOK_SECRET` | `""` | Phase F HMAC-SHA256 webhook verification secret | Referenced by `ci_policy.yml` `telemetry.webhook_secret_env` |
 | `PIPELINEGUARD_GITHUB_PROXY_ENABLED` | `"false"` | Phase G2 backend SSRF-hardened GitHub proxy (`/api/github/repo-meta`) | Pair with Vite build flag `VITE_USE_BACKEND_GITHUB_PROXY=true` |
 | `PIPELINEGUARD_GITHUB_API_BASE_URL` | `"https://api.github.com"` | Proxy upstream GitHub / GHES base URL | Host must appear in `PIPELINEGUARD_GITHUB_ALLOWED_HOSTS` |
@@ -82,10 +82,10 @@ Backend uses an idempotent SQLAlchemy migration CLI supporting both **SQLite** a
 
 ### Additive Schema Additions
 
-- **G1 Nullable Columns ([`backend/app/migrations/g1_additive_columns.py`](file:///d:/pipelineguard/backend/app/migrations/g1_additive_columns.py)):**
+- **G1 Nullable Columns ([`backend/app/migrations/g1_additive_columns.py`](../backend/app/migrations/g1_additive_columns.py)):**
   - `security_events`: `file_path VARCHAR(500)`, `line_number INTEGER`, `code_snippet VARCHAR(512)`
   - `pipeline_runs`: `risk_score INTEGER`
-- **R2 Real Scans & Demo Isolation Columns ([`backend/app/migrations/r2_real_scans_and_demo.py`](file:///d:/pipelineguard/backend/app/migrations/r2_real_scans_and_demo.py)):**
+- **R2 Real Scans & Demo Isolation Columns ([`backend/app/migrations/r2_real_scans_and_demo.py`](../backend/app/migrations/r2_real_scans_and_demo.py)):**
   - `pipelines`: `is_demo BOOLEAN`, `last_scan_at DATETIME`, `last_scan_status VARCHAR(24)`, `last_scan_ref VARCHAR(120)`, `last_scan_error VARCHAR(500)`, `last_scan_files INTEGER`
   - `pipeline_runs`: `is_demo BOOLEAN`
   - `security_events`: `is_demo BOOLEAN`, `fingerprint VARCHAR(128)` (indexed via `ix_security_events_fingerprint`), `commit_sha VARCHAR(64)`
@@ -120,23 +120,23 @@ python -m backend.app.migrate downgrade --yes --json
 ## 3. Safe Feature Enablement Procedures
 
 1. **Incident Response & Forensics (Phase B):**
-   - Copy [`security/response/response_policy.example.yml`](file:///d:/pipelineguard/security/response/response_policy.example.yml) to an untracked location outside git tracking (e.g., `/etc/pipelineguard/response_policy.yml`).
+   - Copy [`security/response/response_policy.example.yml`](../security/response/response_policy.example.yml) to an untracked location outside git tracking (e.g., `/etc/pipelineguard/response_policy.yml`).
    - Start in dry-run (`dry_run: true`): `python -m security.workflow scan .github/workflows --response --response-policy /path/to/response_policy.yml`.
    - Before setting `dry_run: false`, set `PIPELINEGUARD_RESPONSE_EVIDENCE_DIR` to a persistent writable directory, keep `allowed_repositories` narrowly scoped, and export the GitHub token env var named by `token_env_var`.
 2. **RBAC, JIT & MFA (Phase C):**
    - Run `python -m backend.app.migrate upgrade`.
-   - Copy [`security/access/access_policy.example.yml`](file:///d:/pipelineguard/security/access/access_policy.example.yml), verify every route matches `route_operations` (unmapped routes fail closed when `fail_closed_unmapped: true`), and set `PIPELINEGUARD_ACCESS_ENABLED=true` + `PIPELINEGUARD_ACCESS_POLICY=/path/to/access_policy.yml`.
+   - Copy [`security/access/access_policy.example.yml`](../security/access/access_policy.example.yml), verify every route matches `route_operations` (unmapped routes fail closed when `fail_closed_unmapped: true`), and set `PIPELINEGUARD_ACCESS_ENABLED=true` + `PIPELINEGUARD_ACCESS_POLICY=/path/to/access_policy.yml`.
    - Keep `PIPELINEGUARD_ALLOW_DEV_ROLE_HEADER=false` everywhere outside isolated loopback development.
    - To enable MFA enforcement, generate a Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), store it in `PIPELINEGUARD_MFA_ENCRYPTION_KEY`, and set `mfa.enabled: true`.
 3. **Artifact Signing & Provenance Verification (Phase D):**
-   - Generate or supply an Ed25519 keypair (`chmod 0600` on POSIX private keys) or configure Sigstore Cosign OIDC `expected_identity` + `oidc_issuer` in a copy of [`artifact_policy.example.yml`](file:///d:/pipelineguard/security/artifacts/integrity/artifact_policy.example.yml).
+   - Generate or supply an Ed25519 keypair (`chmod 0600` on POSIX private keys) or configure Sigstore Cosign OIDC `expected_identity` + `oidc_issuer` in a copy of [`artifact_policy.example.yml`](../security/artifacts/integrity/artifact_policy.example.yml).
    - Run: `python -m security.artifacts.artifact_cli verify dist/app.tar.gz --hashes-file dist/SHA256SUMS --verify-signature dist/app.tar.gz.sig --signer-backend ed25519 --public-key pub.pem --provenance dist/app.intoto.jsonl --artifact-policy /path/to/artifact_policy.yml --json`.
 4. **API Log Ingestion Scan (Phase E) & Multi-CI Adapters (Phase F):**
    - Enable API scan on `POST /api/events` with `PIPELINEGUARD_INGEST_SCAN_ENABLED=true` (all snippets and finding descriptions pass through `LogEnvScanner` + `redact_secret_text` prior to DB write).
    - Enable multi-CI static normalization on CLI with `python -m security.workflow scan .gitlab-ci.yml --ci-adapters --ci-policy /path/to/ci_policy.yml`.
 5. **Observability & Containerized Deployment (Phase G):**
    - Set `PIPELINEGUARD_METRICS_ENABLED=true`, provide a high-entropy `PIPELINEGUARD_METRICS_TOKEN`, and optionally set `PIPELINEGUARD_JSON_LOGGING=true`.
-   - For Compose/K8s, copy [`deploy/docker/.env.example`](file:///d:/pipelineguard/deploy/docker/.env.example) to `.env` (gitignored), populate all required passwords/hashes/tokens (compose fails fast if unset), and launch `docker compose -f deploy/docker/docker-compose.yml up -d`.
+   - For Compose/K8s, copy [`deploy/docker/.env.example`](../deploy/docker/.env.example) to `.env` (gitignored), populate all required passwords/hashes/tokens (compose fails fast if unset), and launch `docker compose -f deploy/docker/docker-compose.yml up -d`.
 
 ---
 

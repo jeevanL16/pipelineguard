@@ -87,8 +87,10 @@ Gatehouse uses dark navy and light themes, a cyan accent, and self-hosted Inter 
 
 </details>
 
-- **Secrets Scanner ([security/secrets/](file:///d:/pipelineguard/security/secrets)):** Maps Gitleaks rule IDs to `CRITICAL` (`private-key`) and `HIGH` (`aws-access-token`, `github-pat`, `github-fine-grained-pat`, `stripe-access-token`, `generic-api-key`) with `BLOCK` enforcement and raw token redaction.
-- **Artifact Verifier ([security/artifacts/](file:///d:/pipelineguard/security/artifacts)):** Constant-time comparison (`hmac.compare_digest`) of calculated SHA-256 digests against trusted external references or `sha256sum` files; emits structured `artifact_tampering` events on mismatch.
+- **Secrets Scanner ([security/secrets/](security/secrets/)):** Maps Gitleaks rule IDs to `CRITICAL` (`private-key`) and `HIGH` (`aws-access-token`, `github-pat`, `github-fine-grained-pat`, `stripe-access-token`, `generic-api-key`) with `BLOCK` enforcement and raw token redaction.
+- **Artifact Verifier ([security/artifacts/](security/artifacts/)):** Constant-time comparison (`hmac.compare_digest`) of calculated SHA-256 digests against trusted external references or `sha256sum` files; emits structured `artifact_tampering` events on mismatch.
+
+> **Test Fixtures Notice:** Files under [`security/workflow/labs/`](security/workflow/labs/) and [`security/secrets/test/samples/`](security/secrets/test/samples/) contain **intentionally vulnerable workflows and synthetic dummy secret samples** used strictly for automated scanner regression tests. Do not deploy them directly or treat hits in those paths as live exposure.
 
 ---
 
@@ -248,6 +250,8 @@ The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 
 ## Documentation Index
 
+- [Production Deployment Guide](./docs/DEPLOY.md)
+- [Security Policy](./SECURITY.md) & [License (Apache-2.0)](./LICENSE) & [Changelog](./CHANGELOG.md)
 - [Blueprint Status & Evidence Matrix (`[PRJ-30]`)](./docs/blueprint_status.md)
 - [Feature Flags, Migrations & Live Verification Runbook](./docs/FEATURE_FLAGS_AND_RUNBOOK.md)
 - [Dashboard setup and design tokens](./dashboard/README.md)
