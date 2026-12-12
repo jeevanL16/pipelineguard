@@ -296,20 +296,32 @@ jobs:
         run: |
           python -m pytest backend/tests -rs -v -o "addopts=" -o "pythonpath=backend ." --cov=app.migrate --cov=app.migrations --cov=app.integrations --cov=app.observability --cov=app.routes.github_proxy --cov=app.routes.settings_routes --cov=app.services.github_client --cov=app.services.repo_scanner --cov-fail-under=90 --cov-report=term-missing
 
-      - name: Run PostgreSQL backup, restore drill, and preflight check
+      - name: Run PostgreSQL schema upgrade and pg_dump/pg_restore drill
         env:
           PGPASSWORD: ci_ephemeral_pg_password
           PYTHONPATH: backend:.
           DATABASE_URL: postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_test
         run: |
-          sudo apt-get update -qq && sudo apt-get install -qq -y postgresql-client-16
+          set -ex
+          command -v pg_dump >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -qq -y postgresql-client-16)
+          psql --version
+          pg_dump --version
           python -c "from app.database import engine; from app.integrations import ensure_g1_schema_preflight; ensure_g1_schema_preflight(engine)"
           psql -h 127.0.0.1 -U pguser -d pipelineguard_test -c "SELECT COUNT(*) FROM pipelines;"
           python -m backend.app.migrate upgrade --database-url "$DATABASE_URL" --json
-          pg_dump -h 127.0.0.1 -U pguser -Fc --no-owner --no-acl -d pipelineguard_test -f /tmp/pg_backup.dump
+          pg_dump -h 127.0.0.1 -U pguser -Fp --no-owner --no-acl -d pipelineguard_test -f /tmp/pg_backup.sql
           dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_restore_drill
           createdb -h 127.0.0.1 -U pguser pipelineguard_restore_drill
-          pg_restore -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill --no-owner --no-acl /tmp/pg_backup.dump
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill -f /tmp/pg_backup.sql >/dev/null
+          psql -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill -tAc "SELECT COUNT(*) FROM pipelines;"
+          rm -f /tmp/pg_backup.sql
+
+      - name: Run preflight check against restored PostgreSQL database
+        env:
+          PGPASSWORD: ci_ephemeral_pg_password
+          PYTHONPATH: backend:.
+        run: |
+          set -e
           PIPELINEGUARD_ENV=production \
           DATABASE_URL="postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_restore_drill" \
           PIPELINEGUARD_ALLOWED_HOSTS="127.0.0.1,localhost" \
@@ -321,13 +333,13 @@ jobs:
           PIPELINEGUARD_COOKIE_SECURE=true \
           python scripts/preflight.py --check-db --json
           dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_restore_drill
-          rm -f /tmp/pg_backup.dump
 
       - name: Run 20-pipeline / 5,000-finding load benchmark against PostgreSQL 16
         env:
           PGPASSWORD: ci_ephemeral_pg_password
           PYTHONPATH: backend:.
         run: |
+          set -e
           dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_bench
           createdb -h 127.0.0.1 -U pguser pipelineguard_bench
           python scripts/load_benchmark.py --database-url "postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_bench"
