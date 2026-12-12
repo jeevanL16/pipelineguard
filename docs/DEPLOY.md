@@ -71,7 +71,7 @@ Use a database backup and record the previous image or revision before upgrading
 
 1. On a Linux host, point the public DNS record at the host and allow TCP 80 and 443. Install Docker Compose and Caddy. Keep application and database ports private.
 2. Copy `deploy/docker/.env.example` to the ignored `deploy/docker/.env`. Fill in the production secrets, set `PIPELINEGUARD_HOSTNAME` to the DNS name, and optionally set the read-only `GITHUB_TOKEN`. Compose validates all services during parsing, so set the required Grafana password in the env file even when starting only the database and API.
-3. Bring up and migrate PostgreSQL before serving traffic. The backend image tag below must point to the build from section 2.
+3. Bring up and migrate PostgreSQL before serving traffic, then validate production configuration with `scripts/preflight.py`. The backend image tag below must point to the build from section 2.
 
 ```bash
 pgcompose() {
@@ -79,7 +79,9 @@ pgcompose() {
     -f deploy/docker/docker-compose.yml -f deploy/docker/compose.edge.yml "$@"
 }
 pgcompose up -d --wait postgres
+pgcompose run --rm --no-deps backend python scripts/preflight.py --check-db || true
 pgcompose run --rm --no-deps backend python -c 'from app.database import engine; from app.integrations import ensure_g1_schema_preflight; from app.migrate import main; ensure_g1_schema_preflight(engine); raise SystemExit(main(["upgrade", "--json"]))'
+pgcompose run --rm --no-deps backend python scripts/preflight.py --check-db
 pgcompose up -d --no-build --wait backend
 curl -fsS http://127.0.0.1:8000/api/health
 ```
@@ -131,7 +133,13 @@ Omit the `GITHUB_TOKEN` binding if unused. Public ingress serves the landing pag
 
 ## 5. Acceptance smoke
 
-Run from a trusted host against the actual HTTPS origin with an operator account. Choose two public repositories with supported CI files and different expected scan findings. This example uses `main` for each repository. Use `--branch-a` and `--branch-b` if their default branch names differ.
+Run from a trusted host against the actual HTTPS origin with an operator account. For a quick single-origin API + auth + scoping check (without external GitHub calls), run:
+
+```bash
+PG_SMOKE_PASSWORD="..." PG_SMOKE_SCANNER_TOKEN="..." python scripts/smoke_test.py --base-url https://guard.example.com
+```
+
+For full real GitHub repository scanning acceptance, choose two public repositories with supported CI files and different expected scan findings. This example uses `main` for each repository. Use `--branch-a` and `--branch-b` if their default branch names differ.
 
 ```bash
 python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node
@@ -139,7 +147,19 @@ python scripts/smoke_deploy.py https://guard.example.com actions/checkout action
 
 The script checks health, unauthenticated HTTP 401, operator cookie login, connecting repositories, completion of a SHA-pinned scan for each, and different rule and source-location signatures. It deletes the connections it created. The password prompt avoids putting credentials on the command line. In automation, inject `PG_SMOKE_PASSWORD` from a secret store and set `PG_SMOKE_USERNAME` if the operator account differs.
 
-## 6. Rollback
+## 6. Backups, Monitoring & Alerting
+
+1. **PostgreSQL backup & restore drill (run pre-upgrade and nightly via cron/Cloud SQL automated backups):**
+
+```bash
+pg_dump -Fc --no-owner --no-acl "$DATABASE_URL" > "pipelineguard_$(date -u +%Y%m%dT%H%M%SZ).dump"
+# Restore into an isolated scratch database to verify integrity regularly:
+pg_restore --clean --if-exists --no-owner --no-acl -d "$SCRATCH_DATABASE_URL" pipelineguard_*.dump
+```
+
+2. **Monitoring & log shipping:** Enable Prometheus metrics only with a strong secret (`PIPELINEGUARD_METRICS_ENABLED=true`, `PIPELINEGUARD_METRICS_TOKEN=...`), scrape `/metrics` with `Authorization: Bearer <token>`, enable redacted JSON stdout logging (`PIPELINEGUARD_JSON_LOGGING=true`), and optionally configure `PIPELINEGUARD_SLACK_WEBHOOK_URL` for `HIGH`/`CRITICAL` finding notifications.
+
+## 7. Rollback
 
 1. **Compose.** Restore the previous combined image tag or digest in `PIPELINEGUARD_RELEASE_IMAGE`, then run `pgcompose up -d --no-build --wait backend`. Keep the volume and Caddy configuration.
 2. **Cloud Run.** Direct all traffic to the previous known-good revision with `gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-revisions "${PREVIOUS_REVISION}=100"`. Verify the prior revision still has its pinned secrets and database access before redirecting traffic. [Cloud Run traffic rollback](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration)
