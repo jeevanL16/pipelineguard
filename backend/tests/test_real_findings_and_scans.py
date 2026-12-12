@@ -653,6 +653,15 @@ def test_r9_g_migration_idempotent_on_real_db_copy(tmp_path: Path) -> None:
         conn.execute(
             "INSERT INTO pipelines (id, pipeline_id, name, repository, branch, status) VALUES (5, 'pipe-user-real', 'Real', 'https://github.com/jeevanL16/eventgenie', 'main', 'ACTIVE')"
         )
+        conn.executescript(
+            """
+            INSERT INTO security_events
+                (id, event_id, pipeline_id, source, event_type, severity, risk_score, status, description)
+            VALUES (5, 'EVT-USER-1', 'pipe-user-real', 'workflow', 'PERMISSIONS', 'HIGH', 75, 'OPEN', 'User finding');
+            INSERT INTO audit_logs (id, event_id, previous_status, new_status, actor)
+            VALUES (5, 'EVT-USER-1', 'OPEN', 'INVESTIGATING', 'operator');
+            """
+        )
         conn.commit()
         conn.close()
 
@@ -693,8 +702,9 @@ def test_r9_g_migration_idempotent_on_real_db_copy(tmp_path: Path) -> None:
         demo_runs = {r[0] for r in c.execute("SELECT run_id FROM pipeline_runs WHERE is_demo = 1")}
         assert demo_runs == set(DEMO_RUN_IDS)
 
-        demo_audits = c.execute("SELECT COUNT(*) FROM audit_logs WHERE is_demo = 1").fetchone()[0]
-        assert demo_audits == before["audit_logs"]  # All demo audit logs flagged
+        audit_flags = c.execute("SELECT event_id, is_demo FROM audit_logs").fetchall()
+        assert len(audit_flags) == before["audit_logs"]
+        assert all(bool(is_demo) == (event_id in demo_events) for event_id, is_demo in audit_flags)
     finally:
         c.close()
 
