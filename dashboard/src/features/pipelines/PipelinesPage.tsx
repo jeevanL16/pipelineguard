@@ -352,7 +352,7 @@ export function PipelinesPage() {
                         <div className="pg-scale-track relative h-2 w-full rounded-[4px] bg-[var(--pg-raised)] overflow-hidden" data-motion-scope>
                           <span
                             aria-hidden="true"
-                            className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--pg-line-strong)] z-10"
+                            className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--pg-gate)] z-10"
                             style={{ left: `${CI_GATE_THRESHOLD}%` }}
                           />
                           {barPct > 0 && (

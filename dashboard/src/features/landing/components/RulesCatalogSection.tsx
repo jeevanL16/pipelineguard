@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { WORKFLOW_RULES } from "../../../rules/registry";
+import workflowCatalog from "../../../generated/workflowCatalog.json";
 import type { Severity } from "../../../rules/schemas";
 import { runViewTransition } from "../../../motion/motion";
 import { Badge, Chip, Panel } from "../../../ui";
@@ -18,14 +18,11 @@ export function RulesCatalogSection() {
     });
   };
 
-  const allActiveRules = useMemo(
-    () => WORKFLOW_RULES.filter((r) => r.category !== "system"),
-    []
-  );
+  const allActiveRules = workflowCatalog;
 
   const catalogRules = useMemo(() => {
     if (selectedSevs.length === 0) return allActiveRules;
-    return allActiveRules.filter((r) => selectedSevs.includes(r.severity));
+    return allActiveRules.filter((r) => selectedSevs.some((severity) => severity === r.severity));
   }, [allActiveRules, selectedSevs]);
   const { rows, ...pager } = useTablePage(catalogRules, 6);
 
@@ -37,7 +34,7 @@ export function RulesCatalogSection() {
             What it checks
           </h2>
           <p className="pg-body-md text-[var(--pg-text-muted)] m-0">
-            All {allActiveRules.length} active workflow checks generated directly from the rule registry.
+            {allActiveRules.length} active workflow rules from the Python scanner registry.
           </p>
         </div>
 
@@ -62,7 +59,7 @@ export function RulesCatalogSection() {
                 <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">ID</th>
                 <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Rule</th>
                 <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Severity</th>
-                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Example trigger</th>
+                <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Action</th>
                 <th className="py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)]">Fix</th>
               </tr>
             </thead>
@@ -83,10 +80,10 @@ export function RulesCatalogSection() {
                       <Badge severity={rule.severity} />
                     </td>
                     <td className="py-2.5 px-4 pg-code-sm text-[var(--pg-text-muted)] align-top max-w-[280px] break-words">
-                      {rule.example}
+                      {rule.action}
                     </td>
                     <td className="py-2.5 px-4 pg-body-sm text-[var(--pg-text-muted)] align-top min-w-[200px]">
-                      {rule.fixSummary}
+                      {rule.remediation}
                     </td>
                   </tr>
               ))}

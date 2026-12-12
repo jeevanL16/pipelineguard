@@ -1,11 +1,13 @@
 import React from "react";
 import { Badge, CodePanel, Drawer, LocalTime, Select, useToast } from "../../../ui";
+import { CopyButton } from "../../../ui/CopyButton";
 import { normalizeSeverity, STATUS_LABELS, STATUS_VERBS } from "../../../rules/severity";
 import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiAuditLog, ApiSecurityEvent } from "../../../services/api";
 import {
   buildEvidenceYamlForEvent,
   inferRuleForEvent,
+  suggestFindingDiff,
 } from "../utils";
 
 const STATUS_OPTIONS: readonly { value: FindingStatus; label: string }[] = [
@@ -41,6 +43,7 @@ export function FindingDrawer({
   const rule = inferRuleForEvent(finding);
   const severity = normalizeSeverity(finding.severity);
   const evidence = buildEvidenceYamlForEvent(finding);
+  const suggestion = suggestFindingDiff(rule?.id, finding.code_snippet?.trim());
   const relatedLogs = auditLogs.filter((l) => l.event_id === finding.event_id);
 
   const handleChange = async (next: string) => {
@@ -85,7 +88,7 @@ export function FindingDrawer({
                 Demo
               </span>
             )}
-            <span className="pg-data-md text-[var(--pg-text)]">
+            <span className="pg-code-sm pg-tnum text-[var(--pg-text)]">
               Risk {finding.risk_score}/100
             </span>
           </div>
@@ -131,8 +134,11 @@ export function FindingDrawer({
                 </div>
                 <div>
                   <dt className="text-[var(--pg-text-muted)]">Commit SHA</dt>
-                  <dd className="pg-code-sm text-[var(--pg-text)] m-0">
-                    {finding.commit_sha ? finding.commit_sha.slice(0, 12) : "—"}
+                  <dd className="pg-code-sm text-[var(--pg-text)] m-0 flex flex-wrap items-center gap-1">
+                    {finding.commit_sha ? <>
+                      <code title={finding.commit_sha}>{finding.commit_sha.slice(0, 12)}</code>
+                      <CopyButton value={finding.commit_sha} label="Copy commit SHA" />
+                    </> : "—"}
                   </dd>
                 </div>
               </>
@@ -158,6 +164,7 @@ export function FindingDrawer({
                   : `${evidence.filePath || finding.source}${evidence.lineNumber != null ? `:${evidence.lineNumber}` : ""}`
               }
               code={evidence.code}
+              wrap
               lineAnnotations={{
                 [evidence.flaggedLine]: { severity },
               }}
@@ -167,7 +174,7 @@ export function FindingDrawer({
           <div className="space-y-1.5">
             <h3 className="pg-label-md text-[var(--pg-text)] m-0">Repository evidence</h3>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
-              No offending line snippet was recorded with this finding.
+              This finding has no stored snippet. Use the location above to inspect the scanned file when it is available.
             </p>
           </div>
         )}
@@ -192,9 +199,21 @@ export function FindingDrawer({
           )}
         </div>
 
+        <section className="space-y-2 pt-3 border-t border-[var(--pg-line)]" aria-label="Fix">
+          <h3 className="pg-label-md">Fix</h3>
+          {suggestion ? <>
+            <p className="pg-body-sm pg-muted">{rule?.id === "PG-WF-019"
+              ? "Replace the placeholder with the reviewed action commit before applying this template."
+              : "Confirm which scopes the job needs before applying this suggestion."}</p>
+            <CodePanel title="Suggested diff" code={suggestion} wrap lineAnnotations={Object.fromEntries(
+              suggestion.split("\n").map((line, index) => [index + 1, { diff: line.startsWith("-") ? "removed" : "added" }]),
+            )} />
+          </> : <p className="pg-body-sm pg-muted">Use the rule guidance to prepare a change in your repository, then rescan.</p>}
+        </section>
+
         {/* Status History */}
         <div className="space-y-2.5 pt-2 border-t border-[var(--pg-line)]">
-          <h3 className="pg-label-md text-[var(--pg-text)] m-0">Status history</h3>
+          <h3 className="pg-label-md text-[var(--pg-text)] m-0">History</h3>
           {relatedLogs.length === 0 ? (
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0">
               No status transitions recorded for this finding yet.

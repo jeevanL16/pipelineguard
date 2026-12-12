@@ -1,4 +1,4 @@
-﻿"""Local-only browser fixtures for real API and scan lifecycle checks."""
+"""Local-only browser fixtures for real API and scan lifecycle checks."""
 
 import base64
 import os
@@ -18,6 +18,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/setup-python@v5
       - run: echo ok
 """
 scan_requests = 0
@@ -53,4 +54,4 @@ if __name__ == "__main__":
     get_settings.cache_clear()
     seed()
     set_scan_transport_for_tests(httpx.MockTransport(github))
-    uvicorn.run("app.main:app", host="127.0.0.1", port=4186, server_header=False, access_log=False)
+    uvicorn.run("app.main:app", host="127.0.0.1", port=int(os.environ.get("PG_VISUAL_PORT", "4186")), server_header=False, access_log=False)

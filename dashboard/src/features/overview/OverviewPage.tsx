@@ -27,6 +27,7 @@ import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   formatOpenDurationPhrase,
   inferRuleForEvent,
+  groupTriageFindings,
 } from "../findings/utils";
 
 export function OverviewPage() {
@@ -77,7 +78,15 @@ export function OverviewPage() {
   const auditLogs = auditQuery.data ?? [];
 
   const ranked = useMemo(() => rankNeedsAttention(events), [events]);
-  const visibleQueue = useMemo(() => ranked.slice(0, 5), [ranked]);
+  const tiers = useMemo(() => groupTriageFindings(ranked, CI_GATE_THRESHOLD), [ranked]);
+  const visibleQueue = useMemo(() => tiers.flatMap((tier) => tier.events.slice(0, 5)), [tiers]);
+
+  useEffect(() => {
+    const target = visibleQueue[focusedIndex];
+    if (!target) return;
+    const row = document.querySelector<HTMLElement>(`[data-triage-event="${CSS.escape(target.event_id)}"] button`);
+    row?.focus();
+  }, [focusedIndex, visibleQueue]);
 
   // J / K / Enter / Esc keyboard navigation across Needs attention items
   useEffect(() => {
@@ -378,49 +387,12 @@ export function OverviewPage() {
         </div>
       </section>
 
-      <Panel className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="pg-headline-sm">Pipeline gates</h2>
-          <p className="pg-body-sm pg-muted">Blocks at <span className="pg-mono">{CI_GATE_THRESHOLD}/100</span> or higher</p>
-        </div>
-        {pipelinesQuery.isLoading || runsQuery.isLoading ? <Skeleton height="72px" /> :
-          runsQuery.isError ? <ErrorPanel message="Scan runs could not be loaded." onRetry={() => runsQuery.refetch()} /> :
-          <ul className="divide-y divide-[var(--pg-line)]" aria-label="Gate status across pipelines">
-            {scopedPipelines.map((pipeline) => {
-              const score = scanRuns.get(pipeline.id)?.risk_score;
-              const blocked = typeof score === "number" && score >= CI_GATE_THRESHOLD;
-              const hasScore = typeof score === "number";
-              return <li key={pipeline.id} className="grid gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <NavLink className="self-center break-all pg-code-sm text-[var(--pg-primary)] hover:underline"
-                  to={`/app/findings?pipeline=${encodeURIComponent(pipeline.pipeline_id)}`}>{pipeline.pipeline_id}</NavLink>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {hasScore ? <><Badge severity={blocked ? "CRITICAL" : "PASS"} label={blocked ? "BLOCK" : "PASS"} />
-                    <span className="pg-code-sm pg-tnum">{score}/100</span></> :
-                    <span className="pg-body-sm pg-muted">No completed scan score</span>}
-                  {pipeline.last_scan_at && (
-                    <LocalTime
-                      iso={pipeline.last_scan_at}
-                      mode="relative"
-                      className="pg-body-sm pg-muted"
-                    />
-                  )}
-                  {pipeline.last_scan_ref && <code className="pg-code-sm pg-muted"
-                    title={pipeline.last_scan_ref}>{pipeline.last_scan_ref.slice(0, 8)}</code>}
-                </div>
-                {hasScore && <div className="pg-stage-gauge sm:col-span-2 pg-scale-track" data-motion-scope aria-hidden="true">
-                  <span key={score} style={{ width: `${score}%`, background: `var(--pg-${blocked ? "critical" : "pass"})` }} />
-                  <b style={{ left: `${CI_GATE_THRESHOLD}%` }} />
-                </div>}
-              </li>;
-            })}
-          </ul>}
-      </Panel>
-
       {/* Main 8/4 Desktop Split: Needs attention (8 cols) | Pipeline risk + Recent decisions (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 min-w-0">
           <NeedsAttentionQueue
-            rankedEvents={ranked}
+            tiers={tiers}
+            visibleQueue={visibleQueue}
             loading={eventsQuery.isLoading}
             focusedIndex={focusedIndex}
             resolvingId={resolvingId}
@@ -431,6 +403,44 @@ export function OverviewPage() {
         </div>
 
         <div className="xl:col-span-4 space-y-6 min-w-0">
+          <Panel className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="pg-headline-sm">Pipeline gates</h2>
+              <p className="pg-body-sm pg-muted">Blocks at <span className="pg-mono pg-gate-text">{CI_GATE_THRESHOLD}/100</span> or higher</p>
+            </div>
+            {pipelinesQuery.isLoading || runsQuery.isLoading ? <Skeleton height="72px" /> :
+              runsQuery.isError ? <ErrorPanel message="Scan runs could not be loaded." onRetry={() => runsQuery.refetch()} /> :
+              <ul className="divide-y divide-[var(--pg-line)]" aria-label="Gate status across pipelines">
+                {scopedPipelines.map((pipeline) => {
+                  const score = scanRuns.get(pipeline.id)?.risk_score;
+                  const blocked = typeof score === "number" && score >= CI_GATE_THRESHOLD;
+                  const hasScore = typeof score === "number";
+                  return <li key={pipeline.id} className="grid gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <NavLink className="self-center break-all pg-code-sm text-[var(--pg-primary)] hover:underline"
+                      to={`/app/findings?pipeline=${encodeURIComponent(pipeline.pipeline_id)}`}>{pipeline.pipeline_id}</NavLink>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {hasScore ? <><Badge severity={blocked ? "CRITICAL" : "PASS"} label={blocked ? "BLOCK" : "PASS"} />
+                        <span className="pg-code-sm pg-tnum">{score}/100</span></> :
+                        <span className="pg-body-sm pg-muted">No completed scan score</span>}
+                      {pipeline.last_scan_at && (
+                        <LocalTime
+                          iso={pipeline.last_scan_at}
+                          mode="relative"
+                          className="pg-body-sm pg-muted"
+                        />
+                      )}
+                      {pipeline.last_scan_ref && <code className="pg-code-sm pg-muted"
+                        title={pipeline.last_scan_ref}>{pipeline.last_scan_ref.slice(0, 8)}</code>}
+                    </div>
+                    {hasScore && <div className="pg-stage-gauge sm:col-span-2 pg-scale-track" data-motion-scope aria-hidden="true">
+                      <span key={score} style={{ width: `${score}%`, background: `var(--pg-${blocked ? "critical" : "pass"})` }} />
+                      <b style={{ left: `${CI_GATE_THRESHOLD}%` }} />
+                    </div>}
+                  </li>;
+                })}
+              </ul>}
+          </Panel>
+
           <FindingBreakdown heading="Top open rules" rows={topRules} empty="No open findings with a rule ID." />
           <FindingBreakdown heading="Open findings by workflow file" rows={workflowFiles} empty="No open findings with a recorded file path." />
 

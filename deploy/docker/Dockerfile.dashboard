@@ -1,4 +1,13 @@
 # Multi-stage, hardened non-root container for PipelineGuard Dashboard
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS sample-builder
+WORKDIR /sample
+COPY security/workflow/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY security/workflow/ security/workflow/
+COPY dashboard/fixtures/ dashboard/fixtures/
+COPY dashboard/scripts/generate_sample.py dashboard/scripts/
+RUN python -m dashboard.scripts.generate_sample
+
 FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS builder
 
 WORKDIR /src
@@ -6,7 +15,8 @@ COPY pyproject.toml /pyproject.toml
 COPY dashboard/package.json dashboard/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY dashboard/ ./
-RUN npm run build
+COPY --from=sample-builder /sample/dashboard/src/generated ./src/generated
+RUN node node_modules/vite/bin/vite.js build
 
 FROM nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
 

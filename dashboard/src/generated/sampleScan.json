@@ -1,0 +1,148 @@
+{
+  "threshold": 70,
+  "before": {
+    "path": ".github/workflows/build.yml",
+    "code": "name: Verify build\non: pull_request\npermissions: write-all\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Check out source\n        uses: actions/checkout@v4\n      - name: Set up Python\n        uses: actions/setup-python@v5\n      - name: Check Python\n        run: python --version\n",
+    "findings": [
+      {
+        "rule_id": "PG-WF-005",
+        "title": "Overly broad permissions (write-all or top-level write scope)",
+        "file": ".github/workflows/build.yml",
+        "line": null,
+        "column": null,
+        "severity": "HIGH",
+        "action": "BLOCK",
+        "confidence": "HIGH",
+        "message": "Workflow-level permission 'permissions: write-all' grants write access.",
+        "snippet": "permissions:\n  permissions: write-all",
+        "fingerprint": "45e6aa237b92499177bf9ba831d256fc5c519cc0ae778a79d8d94958304f9d22",
+        "baselined": false,
+        "sourceLine": 3
+      },
+      {
+        "rule_id": "PG-WF-019",
+        "title": "Action not pinned to a full commit SHA",
+        "file": ".github/workflows/build.yml",
+        "line": null,
+        "column": null,
+        "severity": "HIGH",
+        "action": "WARN",
+        "confidence": "HIGH",
+        "message": "Action 'actions/setup-python@v5' is not pinned to a 40-character commit SHA. Mutable tags or branches can allow supply-chain compromise.",
+        "snippet": "uses: actions/setup-python@v5",
+        "fingerprint": "c388b1046feb2d3d5db389ce4159c0257f58737e74ecaff92a266ce5ae26f311",
+        "baselined": false,
+        "sourceLine": 11
+      },
+      {
+        "rule_id": "PG-WF-019",
+        "title": "Action not pinned to a full commit SHA",
+        "file": ".github/workflows/build.yml",
+        "line": 6,
+        "column": null,
+        "severity": "HIGH",
+        "action": "WARN",
+        "confidence": "HIGH",
+        "message": "Action 'actions/checkout@v4' is not pinned to a 40-character commit SHA. Mutable tags or branches can allow supply-chain compromise.",
+        "snippet": "uses: actions/checkout@v4",
+        "fingerprint": "d48453f2f934ee1b333a63919fbfe1d0affb053454efae5df360a29ceba25b2f",
+        "baselined": false,
+        "sourceLine": 9
+      },
+      {
+        "rule_id": "PG-WF-020",
+        "title": "actions/checkout without persist-credentials: false",
+        "file": ".github/workflows/build.yml",
+        "line": 6,
+        "column": null,
+        "severity": "LOW",
+        "action": "WARN",
+        "confidence": "HIGH",
+        "message": "actions/checkout does not set 'persist-credentials: false'. GITHUB_TOKEN remains in git config for subsequent steps.",
+        "snippet": "uses: actions/checkout@v4",
+        "fingerprint": "d3c116e5811de9cce94460d61d037aeed605e700b20d351e669e0f67d0db851c",
+        "baselined": false,
+        "sourceLine": 9
+      }
+    ],
+    "score": 72,
+    "grade": "D",
+    "gate": "BLOCK",
+    "exitCode": 1,
+    "evidenceDigest": "346542313bd8743b225c652780df63066b268bcf4b8c342fd9e24df40bdec5a0",
+    "workflowDigest": "f5a3f2ce3701a375cbec8e1ec4cf1d569c42439f7ef67018e047bde3b5ed798d",
+    "jobs": [
+      {
+        "id": "verify",
+        "steps": [
+          {
+            "label": "Check out source",
+            "line": 6
+          },
+          {
+            "label": "Set up Python",
+            "line": null
+          },
+          {
+            "label": "Check Python",
+            "line": null
+          }
+        ]
+      }
+    ]
+  },
+  "after": {
+    "path": ".github/workflows/build.yml",
+    "code": "name: Verify build\non: pull_request\npermissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Check out source\n        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n        with:\n          persist-credentials: false\n      - name: Set up Python\n        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065\n      - name: Check Python\n        run: python --version\n",
+    "findings": [],
+    "score": 0,
+    "grade": "A",
+    "gate": "PASS",
+    "exitCode": 0,
+    "evidenceDigest": "c013570b517e51c7ed7661674857efe487664cb3015a762dbcd896b8937a4116",
+    "workflowDigest": "cc9e004fb4a940e46e3cd5f2e6cd23aeb0f08ee8e51236c028642bcc717671ee",
+    "jobs": [
+      {
+        "id": "verify",
+        "steps": [
+          {
+            "label": "Check out source",
+            "line": 7
+          },
+          {
+            "label": "Set up Python",
+            "line": null
+          },
+          {
+            "label": "Check Python",
+            "line": null
+          }
+        ]
+      }
+    ]
+  },
+  "diff": [
+    "--- .github/workflows/build.yml",
+    "+++ .github/workflows/build.yml",
+    "@@ -1,13 +1,16 @@",
+    " name: Verify build",
+    " on: pull_request",
+    "-permissions: write-all",
+    "+permissions:",
+    "+  contents: read",
+    " jobs:",
+    "   verify:",
+    "     runs-on: ubuntu-latest",
+    "     steps:",
+    "       - name: Check out source",
+    "-        uses: actions/checkout@v4",
+    "+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+    "+        with:",
+    "+          persist-credentials: false",
+    "       - name: Set up Python",
+    "-        uses: actions/setup-python@v5",
+    "+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+    "       - name: Check Python",
+    "         run: python --version"
+  ]
+}

@@ -357,3 +357,39 @@ export function formatUtcIso(iso?: string | null): string {
   if (Number.isNaN(d.getTime())) return iso;
   return `${d.toISOString()} UTC`;
 }
+
+export interface TriageTier {
+  id: "now" | "investigate" | "info";
+  name: string;
+  events: ApiSecurityEvent[];
+}
+
+export function groupTriageFindings(events: readonly ApiSecurityEvent[], threshold: number): TriageTier[] {
+  const tiers: TriageTier[] = [
+    { id: "now", name: "Act now", events: [] },
+    { id: "investigate", name: "Investigate", events: [] },
+    { id: "info", name: "Info", events: [] },
+  ];
+  for (const event of events) {
+    const severity = event.severity.toUpperCase();
+    const tier = event.risk_score >= threshold || severity === "CRITICAL" || severity === "HIGH"
+      ? tiers[0] : severity === "MEDIUM" ? tiers[1] : tiers[2];
+    tier.events.push(event);
+  }
+  return tiers;
+}
+
+export function suggestFindingDiff(ruleId: string | undefined, snippet: string | undefined): string | null {
+  if (!snippet || /[\r\n]/.test(snippet)) return null;
+  if (ruleId === "PG-WF-005" && /^permissions:\s*write-all\s*$/.test(snippet)) {
+    return `-${snippet}
++permissions:
++  contents: read`;
+  }
+  if (ruleId === "PG-WF-019") {
+    const match = /^(-?\s*uses:\s*)([\w.-]+\/[\w./-]+)@([^\s#]+)(.*)$/.exec(snippet);
+    if (match) return `-${snippet}
++${match[1]}${match[2]}@REVIEWED_ACTION_COMMIT_SHA${match[4]}`;
+  }
+  return null;
+}

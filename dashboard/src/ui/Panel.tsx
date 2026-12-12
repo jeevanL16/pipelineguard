@@ -49,6 +49,7 @@ export interface CodePanelProps {
   focusedLine?: number | null;
   className?: string;
   wrap?: boolean;
+  regionLabel?: string;
 }
 
 export function CodePanel({
@@ -64,6 +65,7 @@ export function CodePanel({
   focusedLine = null,
   className = "",
   wrap = false,
+  regionLabel,
 }: CodePanelProps) {
   const lines = code.split(/\r?\n/);
   const [copyStatus, setCopyStatus] = useState("");
@@ -90,12 +92,12 @@ export function CodePanel({
           <button type="button" className="pg-control inline-flex gap-2 items-center px-2 text-[var(--pg-text-muted)] hover:text-[var(--pg-text)] cursor-pointer"
             aria-label="Copy code" title="Copy code" onClick={copy}>
             <Copy size={16} strokeWidth={1.5} />
-            {copyStatus && <span role="status" className="pg-label-sm">{copyStatus}</span>}
           </button>
+          {copyStatus && <span role="status" className="pg-label-sm">{copyStatus}</span>}
         </div>
       )}
 
-      <div className={`py-3 px-1 ${wrap ? "" : "overflow-x-auto"}`} role="region" aria-label={title || "Workflow YAML"} tabIndex={0}>
+      <div className={`py-3 px-1 ${wrap ? "" : "overflow-x-auto"}`} role="region" aria-label={regionLabel || title || "Workflow YAML"} tabIndex={0}>
         <div className={`pg-code-md ${wrap ? "pg-stagger" : "min-w-max"}`} data-motion-scope={wrap ? "" : undefined}>
           {lines.map((lineText, idx) => {
             const lineNum = idx + 1;
@@ -131,7 +133,7 @@ export function CodePanel({
                 onMouseLeave={() => onLineHover?.(null)}
                 onClick={() => onLineSelect?.(lineNum)}
                 className={`relative flex items-start pr-4 transition-colors duration-120 ease-out ${
-                  ann?.diff === "removed" ? "line-through opacity-80" : ""
+                  ann?.diff === "removed" ? "line-through" : ""
                 } ${isHighlighted ? "ring-1 ring-inset ring-[var(--pg-primary)]/60" : ""}`}
                 style={{
                   backgroundColor: bgVar,
@@ -148,7 +150,7 @@ export function CodePanel({
                 )}
                 <span
                   aria-hidden="true"
-                  className="select-none text-right w-10 pr-3 pl-2 text-[var(--pg-text-muted)] shrink-0"
+                  className="select-none text-right w-10 pr-3 pl-2 text-[var(--pg-text)] shrink-0"
                 >
                   {lineNum}
                 </span>

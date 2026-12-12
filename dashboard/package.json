@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "sample:generate": "node scripts/generateSample.mjs",
+    "prebuild": "npm run sample:generate",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",

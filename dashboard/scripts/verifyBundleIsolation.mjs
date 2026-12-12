@@ -24,24 +24,33 @@ const FORBIDDEN_MARKERS = [
   "my-org/payments-api",
   "HERO_BROKEN_WORKFLOW",
   "PLAYGROUND_SAMPLES",
+  "Verify build",
+  JSON.parse(fs.readFileSync(new URL("../src/generated/sampleScan.json", import.meta.url), "utf8")).before.evidenceDigest,
 ];
 
-const violations = [];
-for (const chunkName of appChunks) {
-  const code = fs.readFileSync(path.join(DIST_ASSETS, chunkName), "utf8");
-  for (const marker of FORBIDDEN_MARKERS) {
-    if (code.includes(marker)) {
-      violations.push({ chunk: chunkName, marker });
-    }
-  }
-  if (/sampleWorkflows-/.test(code)) {
-    violations.push({ chunk: chunkName, marker: "imports sampleWorkflows chunk" });
-  }
+const sampleChunk = files.find((file) => file.startsWith("sampleData-"));
+const playgroundChunk = files.find((file) => file.startsWith("LandingSections-"));
+if (!sampleChunk || !playgroundChunk) throw new Error("Expected separate generated sample and landing sections chunks");
+
+const contents = new Map(files.map((file) => [file, fs.readFileSync(path.join(DIST_ASSETS, file), "utf8")]));
+if (!contents.get(sampleChunk).includes(FORBIDDEN_MARKERS.at(-1)) || !contents.get(playgroundChunk).includes("lint-title.sh")) {
+  throw new Error("Bundle isolation markers are missing from their landing chunks");
 }
 
-const landingSamplesChunk = files.find((f) => f.startsWith("sampleWorkflows-"));
-if (!landingSamplesChunk) {
-  throw new Error("Expected dedicated landing-only sampleWorkflows-*.js chunk cleanly separated from /app.");
+const accessibleFromApp = new Set(appChunks);
+const violations = [];
+for (const chunkName of accessibleFromApp) {
+  const code = contents.get(chunkName);
+  for (const match of code.matchAll(/(?:\bfrom\s*|\bimport\s*)["']\.\/([^"']+\.js)["']/g)) {
+    if (contents.has(match[1])) accessibleFromApp.add(match[1]);
+  }
+  for (const marker of FORBIDDEN_MARKERS) {
+    if (code.includes(marker)) violations.push({ chunk: chunkName, marker });
+  }
+  if (chunkName.startsWith("index-")) continue;
+  for (const landingChunk of [sampleChunk, playgroundChunk]) {
+    if (code.includes(landingChunk)) violations.push({ chunk: chunkName, marker: `loads ${landingChunk}` });
+  }
 }
 
 if (violations.length > 0) {
@@ -52,8 +61,9 @@ console.log(
   JSON.stringify(
     {
       bundleIsolationR8: "PASSED",
-      checkedAppChunks: appChunks.length,
-      isolatedLandingSampleChunk: landingSamplesChunk,
+      checkedAppChunks: accessibleFromApp.size,
+      isolatedLandingSampleChunk: sampleChunk,
+      isolatedPlaygroundChunk: playgroundChunk,
     },
     null,
     2

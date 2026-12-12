@@ -1,0 +1,186 @@
+[
+  {
+    "id": "PG-WF-001",
+    "title": "Script injection via untrusted context in run:",
+    "severity": "CRITICAL",
+    "action": "BLOCK",
+    "cwe": "CWE-78",
+    "remediation": "Assign the context value to an environment variable first and reference the env var in the shell script.  Never inline ${{ github.event.* }} directly inside a run: block."
+  },
+  {
+    "id": "PG-WF-002",
+    "title": "Script injection in actions/github-script",
+    "severity": "CRITICAL",
+    "action": "BLOCK",
+    "cwe": "CWE-94",
+    "remediation": "Pass untrusted values as environment variables and read them from process.env inside the script block."
+  },
+  {
+    "id": "PG-WF-003",
+    "title": "Script injection via GITHUB_ENV / GITHUB_OUTPUT / GITHUB_PATH write",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-78",
+    "remediation": "Validate and sanitize values before writing to GITHUB_ENV/GITHUB_OUTPUT/GITHUB_PATH.  Prefer outputs with explicit type constraints."
+  },
+  {
+    "id": "PG-WF-004",
+    "title": "Missing top-level permissions block",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-272",
+    "remediation": "Add 'permissions: {}' or an explicit minimal-scope block at the top of every workflow.  For most workflows 'contents: read' is sufficient."
+  },
+  {
+    "id": "PG-WF-005",
+    "title": "Overly broad permissions (write-all or top-level write scope)",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-272",
+    "remediation": "Restrict permissions to the minimum required.  Grant write scopes at the job level, not the workflow level, and only in the single job that needs them."
+  },
+  {
+    "id": "PG-WF-006",
+    "title": "Pwn-request: pull_request_target with head-ref checkout",
+    "severity": "CRITICAL",
+    "action": "BLOCK",
+    "cwe": "CWE-829",
+    "remediation": "Never check out PR head code under pull_request_target.  If you must run on PR code, use the 'pull_request' trigger, which runs with read-only permissions."
+  },
+  {
+    "id": "PG-WF-007",
+    "title": "secrets: inherit propagates all secrets to called workflow",
+    "severity": "HIGH",
+    "action": "WARN",
+    "cwe": "CWE-272",
+    "remediation": "Enumerate only the specific secrets the called workflow requires instead of using 'secrets: inherit'."
+  },
+  {
+    "id": "PG-WF-008",
+    "title": "curl|bash or wget|sh pattern",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-494",
+    "remediation": "Download to a file, verify the checksum, then execute.  Prefer package-manager installs over piping to a shell."
+  },
+  {
+    "id": "PG-WF-009",
+    "title": "base64 decode piped to shell",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-116",
+    "remediation": "Avoid executing dynamically decoded content.  If necessary, decode to a file, review, checksum-verify, then execute explicitly."
+  },
+  {
+    "id": "PG-WF-010",
+    "title": "eval of variable or expression",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-78",
+    "remediation": "Replace eval with explicit, typed operations.  Never eval data that originates from workflow inputs, env vars, or GitHub context values."
+  },
+  {
+    "id": "PG-WF-011",
+    "title": "Reverse-shell pattern",
+    "severity": "CRITICAL",
+    "action": "BLOCK",
+    "cwe": "CWE-78",
+    "remediation": "Remove the reverse-shell code.  Investigate how it was introduced and rotate all secrets accessible to the runner."
+  },
+  {
+    "id": "PG-WF-021",
+    "title": "Secret value echoed in run: step",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-312",
+    "remediation": "Never echo or print secret values.  GitHub Actions automatically redacts known secrets in logs, but the redaction is not guaranteed for all output paths."
+  },
+  {
+    "id": "PG-WF-022",
+    "title": "chmod +x on downloaded file before execution",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-494",
+    "remediation": "Verify the checksum or cryptographic signature of downloaded executables before marking them executable and running them."
+  },
+  {
+    "id": "PG-WF-012",
+    "title": "Download from raw IP address",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-829",
+    "remediation": "Use named, allowlisted HTTPS endpoints.  Verify checksums of all downloaded artifacts."
+  },
+  {
+    "id": "PG-WF-013",
+    "title": "Known data exfiltration or C2 service",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-200",
+    "remediation": "Remove references to these services.  If legitimate use is needed, add the domain to the project allowlist and document the business reason."
+  },
+  {
+    "id": "PG-WF-014",
+    "title": "Plain HTTP (non-TLS) download",
+    "severity": "LOW",
+    "action": "WARN",
+    "cwe": "CWE-319",
+    "remediation": "Switch all downloads to HTTPS.  Verify checksums of downloaded artifacts."
+  },
+  {
+    "id": "PG-WF-015",
+    "title": "curl -k / --insecure (TLS verification disabled)",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-295",
+    "remediation": "Remove -k / --insecure flags.  Fix the underlying TLS issue (expired cert, missing CA bundle) instead of disabling verification."
+  },
+  {
+    "id": "PG-WF-016",
+    "title": "Workflow writes to .github/workflows/",
+    "severity": "HIGH",
+    "action": "BLOCK",
+    "cwe": "CWE-829",
+    "remediation": "Workflow files should only be modified through pull requests, not at runtime by CI jobs.  Revoke write access to .github/workflows/ from automated steps."
+  },
+  {
+    "id": "PG-WF-017",
+    "title": "git push / commit using GITHUB_TOKEN in run:",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-829",
+    "remediation": "Ensure the GITHUB_TOKEN has 'contents: write' only when strictly necessary.  Prefer dedicated bot accounts with minimal permissions for automated commits."
+  },
+  {
+    "id": "PG-WF-018",
+    "title": "Cron schedule may enable persistence",
+    "severity": "MEDIUM",
+    "action": "WARN",
+    "cwe": "CWE-829",
+    "remediation": "Review scheduled workflows carefully.  Pin all actions to commit SHAs, apply strict permissions, and audit the schedule regularly."
+  },
+  {
+    "id": "PG-WF-019",
+    "title": "Action not pinned to a full commit SHA",
+    "severity": "HIGH",
+    "action": "WARN",
+    "cwe": "CWE-829",
+    "remediation": "Pin every external action to its full 40-character commit SHA: 'uses: actions/checkout@<full-sha>'.  Use tooling such as Dependabot or Renovate to keep pins up-to-date."
+  },
+  {
+    "id": "PG-WF-020",
+    "title": "actions/checkout without persist-credentials: false",
+    "severity": "LOW",
+    "action": "WARN",
+    "cwe": "CWE-312",
+    "remediation": "Add 'with: { persist-credentials: false }' to every actions/checkout step unless a later step explicitly needs to push using the stored token."
+  },
+  {
+    "id": "PG-WF-023",
+    "title": "Cryptominer or known malicious tool invoked in run:",
+    "severity": "CRITICAL",
+    "action": "BLOCK",
+    "cwe": "CWE-829",
+    "remediation": "Remove the mining tool invocation immediately.  Rotate all secrets accessible to the runner and investigate how the code was introduced. Review all recent commits and workflow changes."
+  }
+]

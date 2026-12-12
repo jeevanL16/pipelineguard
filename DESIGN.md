@@ -18,7 +18,7 @@ Last reviewed 2026-12-12. Built on the v1 Gatehouse concept and the current fron
 
 **Feel.** Precise, calm, dense where people work (tables, findings), spacious where people decide (landing page, forms). Nothing glows, pulses, floats or loops.
 
-**The one memorable thing.** The hero is a live inspection of a workflow file. A scan cursor walks down the YAML, flags risky lines and the findings appear beside them. "Show fix" turns the flagged lines into a diff, a fast re-scan runs, and a verification seal stamps in carrying the real SHA-256 of the corrected file, computed in the browser. Everything else on the page stays quiet so that moment lands. The second interactive surface, the Playground, lets a visitor paste their own workflow and get findings from the same rule engine.
+**Product evidence.** The hero shows a labeled sample scan from the Python workflow scanner. The original and corrected workflows display reported findings, source lines, risk scores, gate decisions and computed hashes. The Playground accepts editable YAML and uses the browser rule engine.
 
 **Colour meaning.** Verdigris (the brand colour) appears only when something is verified, protected or actionable. Warm severity colours mean stop. The two never swap roles, so the colour of a thing always tells you its state.
 
@@ -36,26 +36,21 @@ Last reviewed 2026-12-12. Built on the v1 Gatehouse concept and the current fron
 | One central `useDashboardData` hook | Per-feature queries with background refresh and optimistic updates |
 | Static marketing sections | A working demo (hero scan) and a working tool (Playground) |
 
-**Assumptions to confirm before building.**
-
-- Workflows are GitHub Actions YAML (rules `PG-WF-001` to `PG-WF-006` target them).
-- The sample rule names in this file are placeholders. Replace them with the real rule names and IDs from the backend. The hero demo, Playground, rules catalog and Findings table must all read the same rule definitions.
-- The backend exposes the endpoints listed in Architecture. `GET /api/repositories/resolve` (used by the Connect repository form) is new; if it does not exist, the form falls back to three plain fields.
-- The Playground copy says "Runs in your browser" only if the scan really runs client-side. If it calls the API, the copy must say so.
+GitHub Actions workflow rules and guidance come from the Python registry. The build generates the hero and graph data from the same fixture pair. The repository form and live console use the existing API.
 
 ## Colors
 
 Dark is the reference theme for the dashboard. Both themes ship from the same token names, follow `prefers-color-scheme`, and have a three-way toggle (System, Light, Dark). The landing hero code panel stays dark in both themes. Top-level `primary`, `primary-hover` and `on-primary` are the dark-theme values; `colors.light.*` overrides them.
 
-The source of truth is [tokens.css](dashboard/src/styles/tokens.css). Dark mode uses canvas `#0B0F14`, panel `#11161D`, raised surface `#19212B`, borders `#1F2933`, text `#E6EDF3`, and muted text `#8B98A5`. Light mode uses cool off-white canvas, white panels, and dark ink. Both use the same roles with theme-specific values.
+The source of truth is [tokens.css](dashboard/src/styles/tokens.css). Dark mode uses canvas `#0B0F14`, panel `#11161D`, raised surface `#161D26`, borders `#1F2933`, text `#E6EDF3`, and muted text `#8B98A5`. Light mode uses cool off-white canvas, white panels, and dark ink. Both use the same roles with theme-specific values.
 
-Use one restrained cyan accent for links, focus, active stages, and primary actions. Critical red, high orange, medium amber, and low blue have distinct labels and shapes. Green is reserved for passing checks. Use 1px borders and 4px or 6px surface corners. Overlay shadows are subtle. Navigation uses an opaque surface.
+Use one restrained teal accent for links, focus, active stages, and primary actions. Critical red, high orange, medium amber, and low blue have distinct labels and shapes. Green is reserved for passing checks. The threshold marker uses the dedicated amber `--pg-gate` token. Use 1px borders and 4px or 6px surface corners. Overlay shadows are subtle. Navigation uses an opaque surface.
 
-Diagram labels are HTML outside the icons, wrap, and stay at least 12px at each breakpoint. Text targets 4.5:1 contrast and diagram graphics target 3:1. Stage playback is optional and stays static under reduced motion. Landing sections render as their code loads, with no scroll-reveal dependency. Adjacent section content stays within a 96px vertical gap.
+Graph labels are HTML at 12px or larger, with wrapping payloads and orthogonal SVG connectors. Text must reach 4.5:1 contrast and meaningful graphics must reach 3:1 in both themes. Dim the backing surface of inactive nodes so labels keep their contrast. Adjacent section content stays within a 96px vertical gap.
 
 ## Console evidence
 
-Show current counts in a compact stat strip. Do not infer changes from creation dates. Only show a delta when two real scan records can be compared and label it ?since previous scan?. The gate row uses the completed scan run for the pipeline and recorded SHA. Mark scores of 70 or higher as BLOCK and lower scores as PASS. Leave the decision unavailable without a matching scan. Show open severity distribution, top rules, open findings by recorded source file, and the Needs attention evidence card. Use a dense findings table with sticky filters and literal rule IDs, source locations, and tabular risk scores.
+Show real counts in a compact stat strip and derive gate decisions from completed scans. Mark scores of 70 or higher as BLOCK, show the scan time and commit SHA, and leave the decision unavailable without a matching run. Group the queue into Act now, Investigate, and Info. Keep severity distribution, top rules and recorded workflow files visible. The findings drawer presents Evidence, Rule guidance, Fix and History in reading order.
 
 ## Typography
 
@@ -214,9 +209,9 @@ rounded:
 
 Use the timing tokens in tokens.css. Press and focus feedback take 120 ms, short swaps and exits take 200 ms, entrances take 320 ms, and a count-up finishes within 600 ms. Stagger siblings by 48 ms with an 8 px entrance distance. Enter with ease-out, exit with ease-in, and move with the standard curve. Route changes fade in 150 ms.
 
-Animate transform and opacity. Keep the scan-gate marker fixed and grow the fill to the recorded score. Style focus immediately. Show the final, accessible number throughout a visual count-up. The hero presents browser analyzer output and a real gate decision. Pipeline scanning and batch progress use the API's queued IDs and terminal scan states.
+Animate transform and opacity. Keep the scan-gate marker fixed and grow the fill to the recorded score. Style focus immediately. Show the final, accessible number throughout a visual count-up. The hero switches between generated scanner results for the sample and corrected workflows. Pipeline scanning and batch progress use the API's queued IDs and terminal scan states.
 
-Content is visible before motion is applied. IntersectionObserver pauses offscreen scenes and loading indicators. The document visibility event pauses background motion and the toolbar pause control applies to the current page and follows the user between routes. Reduced-motion mode removes non-essential animations. Loaders may shimmer while real work is outstanding. Avoid idle loops, flashing and parallax.
+Keep content visible before motion starts. Section reveals use CSS view timelines with a nonzero duration and an IntersectionObserver fallback. IntersectionObserver also pauses offscreen graphs. The document visibility event pauses background motion and the toolbar pause control applies to the current page and follows the user between routes. Reduced-motion mode removes non-essential animations. Loaders may shimmer while real work is outstanding. Avoid idle loops, flashing and parallax.
 
 ## Voice & Content Strategy
 
@@ -469,159 +464,23 @@ components:
 
 ## Landing page
 
-Structure follows what studies of developer-tool pages keep finding: lead with the product, build trust fast, let people try it before signing up, tell the story through problems, keep supporting blocks few and end with one distinct call to action. Linear's embedded demo, Vercel's live deployment view, Evervault's interactive demos and Semgrep's rule playground all point the same way: a working surface beats a description of one.
+Present the sample scanner output, mutable-action simulation, Playground, repository-to-audit flow, detection-to-triage flow, rule registry, deployment capabilities and footer in that order. Keep the GitHub link in the footer. The hero has one claim, Connect repository as the primary action, and View sample report as the secondary action.
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ PipelineGuard     Rules  Playground  Docs  GitHub  [Sign in] │  sticky, 56px
-├──────────────────────────────────────────────────────────────┤
-│ Catch risky workflow changes                                 │
-│ before they run.                          display-xl, left   │
-│ One plain sentence of what it checks.                        │
-│ [Connect repository]  [Scan a workflow here]                 │
-│                                                              │
-│ ┌ Sample workflow: ci.yml ──────┐ ┌ Findings ──────────────┐ │
-│ │  1 name: release              │ │ ◆ Critical  PG-WF-00x  │ │
-│ │  …                            │ │ ▲ High      PG-WF-00y  │ │
-│ │ 13 ▌ uses: vendor/action@v3   │ │ ■ Medium    …          │ │
-│ │ 14 ▌ run: echo ${{ secrets…}} │ │ [Show fix] [Run again] │ │
-│ └───────────────────────────────┘ │ ✓ Verified  9f2c41ab07de│ │
-│                                   └────────────────────────┘ │
-├──────────────────────────────────────────────────────────────┤
-│ One-sentence proof of what it checks today (no stat tiles)   │
-├──────────────────────────────────────────────────────────────┤
-│ How pipelines get compromised   [tab] [tab] [tab]            │
-│ problem sentence · the line that causes it · what we flag    │
-├──────────────────────────────────────────────────────────────┤
-│ Playground: paste your own workflow, get findings            │
-│ ┌ textarea with line numbers ┐ ┌ findings (same engine) ───┐ │
-├──────────────────────────────────────────────────────────────┤
-│ From repository to audit log        (real sequence, numbered)│
-│ Connect ─── Scan ─── Score ─── Record     scroll-linked line │
-├──────────────────────────────────────────────────────────────┤
-│ Rules catalog: filterable table, PG-WF-001 to 006            │
-├──────────────────────────────────────────────────────────────┤
-│ Dashboard preview with 3 focusable hotspots                  │
-├──────────────────────────────────────────────────────────────┤
-│ FAQ (native <details>)                                       │
-├──────────────────────────────────────────────────────────────┤
-│ Connect a repository: the real form, centered                │
-└──────────────────────────────────────────────────────────────┘
-```
+### Sample scan
 
-### Hero scan demo
+Build the sample and fix snapshots with the Python scanner using the checked-in workflow fixtures. Type the generated JSON at its import point. Use the returned rule IDs, file locations, risk score, exit status and gate decision. Label the report Sample scan and distinguish the file SHA-256 from the report evidence SHA-256. The registry owns the rule count and guidance.
 
-Left: read-only YAML with line numbers (`code-md`) inside a `code-panel`, titled "Sample workflow". Right: findings list (`panel`). The demo runs from a bundled sample and the shared client-side rule engine, so it needs no backend. The same finding objects feed the real Findings table.
+### Flow graphs
 
-Sample (broken) workflow, 15 lines. Rule IDs and wording are placeholders to remap:
+Use a typed spec with node payloads, directed edges and any mode-specific terminal. Draw rounded orthogonal connectors between actual node bounds. Keep completed edges highlighted and move the packet along each edge with WAAPI. At 768px and below, use the same stages in a vertical timeline.
 
-```text
-name: release
-on:
-  pull_request_target:
-    branches: [main]
-permissions: write-all
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - uses: vendor/deploy-action@v3
-      - run: echo "token=${{ secrets.NPM_TOKEN }}"
-      - run: ./build.sh "${{ github.event.pull_request.title }}"
-```
+The source node shows a file tree, parsing shows jobs and steps, detection shows rule chips, scoring shows recorded risk and the amber threshold, recording shows the digest with a copy control, and the final decision shows the gate result. Describe hypothetical runner impact as a simulation. In guard mode the packet stops at the CI gate and downstream activity remains unreached.
 
-Expected findings, in line order (six, the maximum shown):
+Expose Play and Pause, previous and next stage, scrubber ticks, arrow-key selection and Trace a finding. Announce the selection in a polite status region and offer the stage order as a text alternative. Wrap evidence and diffs. Use the shared motion controls for offscreen, hidden-tab and reduced-motion behavior.
 
-| Lines | Severity | Finding | Fix shown |
-|---|---|---|---|
-| 3, 12 | Critical | `pull_request_target` runs the pull request's own code with a write token | Trigger on `pull_request`; drop the head `ref` |
-| 5 | High | `write-all` grants every permission to every job | `contents: read` |
-| 10 | Medium | Checkout leaves credentials in the git config | `persist-credentials: false` |
-| 13 | High | Action pinned to a tag that can move | Pin to a full commit SHA |
-| 14 | Critical | A secret is written to the job log | Remove the echo |
-| 15 | High | Pull request title is interpolated into a shell command | Pass it through `env` |
+### Playground and deployment capabilities
 
-Sample (fixed) workflow shown by "Show fix" (the SHA is an obvious sample value):
-
-```text
-name: release
-on:
-  pull_request:
-    branches: [main]
-permissions:
-  contents: read
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: vendor/deploy-action@0123456789abcdef0123456789abcdef01234567 # v3
-      - run: ./build.sh "$PR_TITLE"
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-```
-
-Choreography:
-
-1. On load, the scan cursor (a 2px verdigris bar on the line gutter) moves down at `scan-line` per line (15 lines, about 1.05s). When it passes a flagged line, that line gets a 3px left marker in the severity colour and the severity tint, and the matching finding enters the list (60ms stagger). Whole sequence under 2.2s; plays once.
-2. Hover or focus on a finding highlights its line, and the reverse. Findings are buttons; selecting one moves focus to its line range and the line range is exposed with `aria-describedby`.
-3. A single polite live region announces once when the scan ends: "Scan complete: 6 findings, 2 critical, 3 high, 1 medium." Findings are not announced one by one.
-4. "Show fix" runs `diff-swap`: removed lines show `diff-removed` with a strike, then are replaced by `diff-added` lines. Each finding row flips to a check shape and "Fixed" in order. A fast re-scan runs over the changed lines only.
-5. When the re-scan returns zero findings, the seal stamps in (`seal-stamp`) showing "Verified" and the first 12 hex characters of the SHA-256 of the fixed file, computed in the browser with `crypto.subtle.digest`. The digest is real, not invented. "Run scan again" resets to the broken file and replays.
-6. Below `lg`, the panels stack: code first (horizontally scrollable), then findings. The scan still plays; findings are inserted in the order the cursor reaches them.
-
-### Incident tabs
-
-Three tabs, each a real way pipelines are compromised: a third-party action that changes under you, a secret that reaches the logs, and an artifact that is not what was built. Each panel shows one sentence of problem, the exact line that causes it, and the rule that flags it. The third tab shows two 12-character digests (built versus published) instead of a YAML line. The underline slides between tabs; panels crossfade. Arrow keys switch tabs.
-
-### Playground
-
-A textarea with line numbers on the left and findings on the right, using the same rule engine as the hero. Paste or type; results update after a 300ms pause and only new findings animate in. Ship three one-click samples ("Unpinned action", "Secret in a log", "Pull request title in a shell command"). Empty state: "Paste a GitHub Actions workflow to see what PipelineGuard flags." Parse errors say which line failed: "Line 9: expected a list item. Check the indentation under `steps:`." Files over 200 lines are scanned in a Web Worker so typing never blocks. Copy under the panel states exactly where the scan runs. Below the results: "Connect repository" with the same form as the final call to action.
-
-### How it works
-
-Numbered because it is a real sequence: Connect, Scan, Score, Record. A single horizontal line (vertical on small screens) with four gate nodes draws as the section scrolls. Use a CSS view timeline; each node turns from `line-strong` to `primary` as the line reaches it.
-
-```css
-.gate-line {
-  transform-origin: left;
-  transform: scaleX(1);
-}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .gate-line {
-      transform: scaleX(0);
-      animation: gate-draw linear both;
-      animation-timeline: view();
-      animation-range: entry 20% cover 55%;
-    }
-  }
-}
-@keyframes gate-draw { to { transform: scaleX(1); } }
-```
-
-Unsupported browsers and reduced-motion users see the line fully drawn.
-
-### Rules catalog
-
-A real table: ID, what it flags, severity, a one-line example, the fix. Filter chips for severity; rows reorder with a View Transition and fall back to an instant reorder. This is the page's documentation surface, so keep it complete and honest, and generate it from the same rule definitions the engine uses.
-
-### Dashboard preview
-
-A real screenshot of the dashboard, captured in CI, in the visitor's theme. Three hotspots (findings queue, evidence drawer, audit log) open a callout on hover and focus. No mockups, no fake data that the real UI could not show.
-
-### FAQ
-
-Native `<details>` elements, left aligned, answers in plain prose. Questions come from real objections: what access the app needs, what runs where, what it does with secrets, how it differs from a linter, what it costs.
-
-### Final call to action
-
-The connect form itself, embedded, instead of a button that leads to another form. Distinct `panel` on a `canvas` band, centered, one field visible first (see Forms).
+Use editable YAML and the browser rule engine for interactive checks. Use the generated registry to explain the rules supported by the Python scanner. State which integrations run today and which need configuration. Keep FAQ details and the repository CTA next to the footer.
 
 ## Forms and interaction
 
@@ -748,8 +607,8 @@ pipelineguard/
 - Visible keyboard focus, a full keyboard path through every form and table, targets at least 24px (aim for 40px), text resizable to 200%, `forced-colors` and `prefers-contrast` spot checks.
 - Playwright screenshots for the hero (broken and fixed states) in both themes and at 360px, to catch token drift.
 - Reduced-motion run of the whole landing page; hero must show the final state with no travel.
-- Browser matrix check for the scroll-driven section: supported browsers animate, unsupported browsers show the finished line.
-- Lighthouse CI against the performance budgets above.
+- Audit Chromium, Firefox 159+ and WebKit at 390, 768, 1024 and 1440 px in both themes and motion preferences. Check axe, external requests, and visible content. Capture keyboard and screen-reader states plus severity shapes under emulated color vision deficiencies.
+- Measure the production landing page on mobile and desktop. Require Lighthouse performance of at least 90 and accessibility of 100, CLS below 0.05, and no animation task over 100 ms at 4x CPU throttling.
 - Copy review against the terminology table before each release, plus a simple lint that fails on banned strings ("AI-powered", "Submit", exclamation marks in UI copy).
 
 ## Build order

@@ -53,12 +53,12 @@ flowchart LR
 
 ## Gatehouse (v2) Frontend
 
-Gatehouse uses dark navy and light themes, a cyan accent, and self-hosted Inter and JetBrains Mono. Findings use severity shapes, text labels, and color. Shared tokens and surfaces live in [the dashboard styles](dashboard/src/styles/).
+Gatehouse uses dark blue-gray and light themes, a teal accent, and self-hosted Inter and JetBrains Mono. Findings use severity shapes, text labels, and color. Shared tokens and surfaces live in [the dashboard styles](dashboard/src/styles/).
 
 | Surface | Route | Highlights |
 |---|---|---|
 | **Hero Scan Demo & Playground** | `/` | YAML inspection with scan progress, a browser-computed verification digest, and a Web Worker for larger workflows. |
-| **Architecture, Incidents & Rules** | `/#architecture`, `/#incidents`, `/#rules` | Isometric SVG diagrams, flat views, replay controls, and a filterable rules catalog. |
+| **Architecture, Incidents & Rules** | `/#architecture`, `/#incidents`, `/#rules` | Connected, keyboard-operable flow graphs, a guard simulation, sample scan evidence, and the scanner rules catalog. |
 | **Dashboard Preview (CSS 3D)** | `/#preview` | Three Playwright-captured light/dark `/app` screenshots arranged in `perspective: 1200px` CSS 3D depth layers (`animation-timeline: view()`) with keyboard-focusable hotspots. |
 | **Overview** | `/app` | Ranked **"Needs attention"** queue (severity first, then oldest open finding), stacked severity posture bar, plain-text stats, single-series Recharts risk chart with gate threshold, and first-run onboarding when 0 pipelines exist. |
 | **Findings & Evidence Drawer** | `/app/findings` | URL-synced severity/status filter chips, `@tanstack/react-table` sticky headers, `28/36/44px` density persistence, `j`/`k`/`Enter`/`Escape` keyboard nav, slide-out YAML evidence + diff drawer, `useOptimistic` updates inside `startTransition`, and 6-second **Undo** toasts. |
@@ -223,7 +223,7 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 
 - Set `PIPELINEGUARD_ENV=production`, `DATABASE_URL`, `PIPELINEGUARD_ALLOWED_HOSTS`, and `PIPELINEGUARD_ALLOWED_ORIGINS`. List exact public hostnames and HTTPS origins. Use a TLS reverse proxy, bind Uvicorn privately, and trust forwarding headers only from your proxy. Use the startup flags shown above to omit the server banner and raw access logs.
 - Configure the operator username and an Argon2id password hash in the environment or a secret manager. From `backend/`, run `python -c "from getpass import getpass; from app.auth import hash_password; print(hash_password(getpass()))"` to generate the hash for a password of at least 15 characters. Provision independent random values of at least 32 bytes for the JWT key and scanner token. Rotate any credential copied from an older environment example.
-- Run `npm run build` in `dashboard/` and set `PIPELINEGUARD_SERVE_DASHBOARD=true` to serve the build and API on the same origin. The built-in host serves only the build output and disclosure contact. Browser writes verify the origin and CSRF header. The database has one operator and one scanner role per deployment.
+- Install `security/workflow/requirements.txt` into Python 3.11+ for sample generation, then run `npm run build` in `dashboard/` and set `PIPELINEGUARD_SERVE_DASHBOARD=true` to serve the build and API on the same origin. The built-in host serves only the build output and disclosure contact. Browser writes verify the origin and CSRF header. The database has one operator and one scanner role per deployment.
 - Configure shared rate limits and TLS at the proxy for multi-worker deployments. Ship the `pipelineguard.audit` logger to your log destination and enable private vulnerability reporting in the GitHub repository for the published security contact.
 
 ### Rotate credentials copied from an older example
@@ -242,7 +242,9 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 | Frontend lint, typecheck, tests, and build from `dashboard/` | `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build` |
 | Production dependency audits | `pip-audit -r backend/requirements.txt -r security/workflow/requirements.txt` and `npm --prefix dashboard audit` |
 | Preview image generation after building, from `dashboard/` | `node scripts/capturePreviewScreenshots.mjs` |
-| Browser interactions, screenshot matrix, and axe-core from `dashboard/` | `npm run audit:visual` |
+| Browser interactions, screenshots, axe-core | Run `npm run audit:visual` from `dashboard/` for 88 views or `npm run audit:visual -- --motion` for Chromium, Firefox 159+ and WebKit. Install the browsers with `npx playwright install chromium firefox webkit`. Motion evidence goes in `docs/ui-motion/`. |
+
+To rerun an individual browser, add `--engine=chromium`, `--engine=firefox` or `--engine=webkit` to the motion audit. If Firefox crashes while running axe, `--engine=firefox --screenshots-only` captures the visual checks and records those views as unaudited.
 
 The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 

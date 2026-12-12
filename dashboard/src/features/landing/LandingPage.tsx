@@ -53,7 +53,7 @@ export function LandingPage() {
 
   useEffect(() => {
     if (!sectionsReady || !focusExamples.current) return;
-    const heading = document.querySelector<HTMLElement>("#playground h2");
+    const heading = document.querySelector<HTMLElement>("#incidents h2");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus({ preventScroll: true });
     focusExamples.current = false;
@@ -68,10 +68,10 @@ export function LandingPage() {
           <div className="pg-hero-intro">
             <p className="pg-kicker">GitHub Actions security</p>
             <h1 className="pg-display-xl" id="hero-title">
-              Catch risky workflow changes before they run.
+              Review workflow risk before merge.
             </h1>
             <p className="pg-body-md pg-muted">
-              Find unsafe workflow settings, exposed secrets, and unverified artifacts before changes reach production.
+              Inspect CI workflow findings by rule and source line, then review the decision at the gate.
             </p>
             <div className="pg-hero-actions">
               <Button onClick={(event) => openConnect(event.currentTarget)}>
@@ -82,8 +82,8 @@ export function LandingPage() {
               </a>
             </div>
             <ul className="pg-hero-facts" aria-label="PipelineGuard features">
-              <li><strong>23</strong> workflow rules</li>
-              <li><strong>SHA-256</strong> artifact checks</li>
+              <li>Static GitHub Actions analysis</li>
+              <li>File and line evidence</li>
             </ul>
           </div>
 

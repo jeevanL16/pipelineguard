@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import axe from "axe-core";
 
@@ -24,6 +24,7 @@ export async function exerciseMotion(browser, base, destination, ready) {
   for (const name of ["landing", "console"]) {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
       permissions: ["clipboard-read", "clipboard-write"],
       recordVideo: { dir: videos, size: { width: 960, height: 600 } },
     });
@@ -52,63 +53,106 @@ export async function exerciseMotion(browser, base, destination, ready) {
         const cdp = await context.newCDPSession(page);
         await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
         await ready(page, "/");
-        const scene = page.locator("#incidents figure");
-        const stage = scene.getByRole("list");
-        await scene.scrollIntoViewIfNeeded();
-        const packet = scene.locator("circle");
-        const start = await packet.getAttribute("style");
-        await byKeyboard(page, scene.getByRole("button", { name: "Play", exact: true }));
-        await stage.locator("xpath=self::*[@data-playing='true']").waitFor();
+        await page.getByRole("region", { name: "Sample scan", exact: true }).ariaSnapshot()
+          .then((snapshot) => writeFile(join(destination, "sample.aria.yml"), snapshot));
+        const incident = page.locator("#incidents figure");
+        const incidentMap = incident.locator(".pg-flow-map");
+        const status = incident.getByRole("status");
+        const packet = incident.locator(".pg-flow-edges circle");
+        await incident.locator(".pg-flow-nodes").scrollIntoViewIfNeeded();
+        const start = await packet.evaluate((node) => getComputedStyle(node).transform);
         await page.evaluate(() => { window.pgPerf.tasks.length = 0; });
+        await byKeyboard(page, incident.getByRole("button", { name: "Play", exact: true }));
         await page.waitForFunction((initial) =>
-          document.querySelector("#incidents .pg-flow-rail circle").getAttribute("style") !== initial, start);
-        await page.waitForFunction(() =>
-          !document.querySelector("#incidents .pg-flow-rail circle").getAnimations().some((animation) => animation.playState === "running"));
+          getComputedStyle(document.querySelector("#incidents .pg-flow-edges circle")).transform !== initial, start);
+        await status.filter({ hasText: "Stage 2 of 4" }).waitFor();
         const activeTasks = await page.evaluate(() => [...window.pgPerf.tasks]);
-        await byKeyboard(page, scene.getByRole("button", { name: "Pause", exact: true }));
-        await byKeyboard(page, scene.getByRole("button", { name: "Previous stage" }));
-        await byKeyboard(page, scene.getByRole("button", { name: "Next stage" }));
-        await byKeyboard(page, page.getByRole("button", { name: "With guard", exact: true }));
-        await scene.getByText("Runner protected").waitFor();
-        await scene.getByText("BLOCK · PG-WF-019").waitFor();
-        await byKeyboard(page, scene.getByRole("button", { name: "Play", exact: true }));
-        await scene.getByText("Stage 2 of 4", { exact: true }).waitFor();
-        await stage.locator("xpath=self::*[@data-playing='false']").waitFor();
+        await byKeyboard(page, incident.getByRole("button", { name: "Pause", exact: true }));
+        await incidentMap.locator("xpath=self::*[@data-playing='false']").waitFor();
+        await byKeyboard(page, incident.getByRole("button", { name: "Previous stage" }));
+        await byKeyboard(page, incident.getByRole("button", { name: "Next stage" }));
+
+        const guard = page.getByRole("button", { name: "With guard", exact: true });
+        await byKeyboard(page, guard);
+        assert.equal(await guard.getAttribute("aria-pressed"), "true");
+        await incident.getByText(/BLOCK.*PG-WF-019/).waitFor();
+        await byKeyboard(page, incident.getByRole("button", { name: "Play", exact: true }));
+        await status.filter({ hasText: "Stage 2 of 4" }).waitFor();
+        await incidentMap.locator("xpath=self::*[@data-playing='false']").waitFor();
+        assert.equal(await incident.locator('.pg-flow-edges path[data-complete="true"]').count(), 1);
+        await page.screenshot({ path: join(destination, "guard-block.png"), animations: "disabled" });
         await byKeyboard(page, page.getByRole("button", { name: "Without guard", exact: true }));
-        await scene.getByText("Runner impact").waitFor();
-        const tabs = page.locator("#incidents").getByRole("tab");
-        await byKeyboard(page, tabs.first(), "ArrowRight");
-        await page.locator("#incidents").getByRole("tab", { name: "Secret written to logs", selected: true }).waitFor();
-        await byKeyboard(page, page.locator("#incidents").getByRole("button", { name: "Copy code" }));
-        await page.locator("#incidents").getByText("Copied", { exact: true }).waitFor();
-        assert.ok(await page.evaluate(async () => (await navigator.clipboard.readText()).includes("secrets.NPM_TOKEN")));
-        await page.screenshot({ path: join(destination, "landing-flow.png"), animations: "disabled" });
-        await byKeyboard(page, scene.getByRole("button", { name: "Play", exact: true }));
-        await stage.locator("xpath=self::*[@data-playing='true']").waitFor();
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await stage.locator("xpath=self::*[@data-playing='false']").waitFor();
-        await scene.scrollIntoViewIfNeeded();
-        await stage.locator("xpath=self::*[@data-playing='true']").waitFor();
+
+        let keyboardSnapshot = "";
+        for (const [section, file] of [["incidents", "compromise"], ["how-it-works", "repository"], ["architecture", "architecture"]]) {
+          const graph = page.locator(`#${section} .pg-flow`);
+          const nodes = graph.locator(".pg-flow-node");
+          const map = graph.locator(".pg-flow-map");
+          const slider = graph.getByRole("slider", { name: "Scrub stages" });
+          const play = graph.getByRole("button", { name: "Play", exact: true });
+          const pause = graph.getByRole("button", { name: "Pause", exact: true });
+          await map.scrollIntoViewIfNeeded();
+          await byKeyboard(page, play);
+          await map.locator("xpath=self::*[@data-playing='true']").waitFor();
+          await byKeyboard(page, pause);
+          await map.locator("xpath=self::*[@data-playing='false']").waitFor();
+          await byKeyboard(page, nodes.first(), "ArrowRight");
+          assert.equal(await nodes.nth(1).getAttribute("aria-current"), "step");
+          assert.ok(await nodes.nth(1).evaluate((node) => node.matches(":focus-visible") && node === document.activeElement));
+          await byKeyboard(page, graph.getByRole("button", { name: "Previous stage" }));
+          await byKeyboard(page, graph.getByRole("button", { name: "Next stage" }));
+          await byKeyboard(page, slider, "End");
+          assert.equal(await nodes.last().getAttribute("aria-current"), "step");
+          assert.equal(await slider.getAttribute("aria-valuetext"), await nodes.last().locator("strong").textContent());
+          if (section === "incidents") assert.equal(await nodes.last().getAttribute("data-outcome"), "block");
+          await byKeyboard(page, graph.getByRole("button", { name: "Trace a finding" }));
+          const aria = await graph.ariaSnapshot();
+          assert.match(aria, /Stages in order:/);
+          assert.match(aria, /Scrub stages/);
+          assert.match(aria, /status: "?Stage/);
+          keyboardSnapshot += aria + "\n";
+          const diff = graph.getByRole("region", { name: /sample fix diff$/i });
+          await diff.waitFor();
+          assert.ok(await diff.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+          await graph.screenshot({ path: join(destination, `flow-${file}.png`), animations: "disabled" });
+          await byKeyboard(page, slider, "Home");
+        }
+        await writeFile(join(destination, "flows.aria.yml"), keyboardSnapshot);
+
+        const diff = incident.getByRole("region", { name: /sample fix diff$/i });
+        await byKeyboard(page, incident.locator(".pg-flow-evidence > :last-child").getByRole("button", { name: "Copy code" }));
+        await incident.getByText("Copied", { exact: true }).waitFor();
+        assert.match(await page.evaluate(() => navigator.clipboard.readText()), /checkout@[0-9a-f]{40}/);
+        await incident.getByRole("slider", { name: "Scrub stages" }).press("Home");
+        await page.mouse.move(0, 0);
+        await incidentMap.scrollIntoViewIfNeeded();
+        await byKeyboard(page, incident.getByRole("button", { name: "Play", exact: true }));
+        await incidentMap.locator("xpath=self::*[@data-playing='true']").waitFor();
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await incidentMap.locator("xpath=self::*[@data-playing='false']").waitFor();
+        await incidentMap.scrollIntoViewIfNeeded();
+        await incidentMap.locator("xpath=self::*[@data-playing='true']").waitFor();
         await page.evaluate(() => {
           Object.defineProperty(document, "hidden", { value: true, configurable: true });
           document.dispatchEvent(new Event("visibilitychange"));
         });
-        await stage.locator("xpath=self::*[@data-playing='false']").waitFor();
+        await incidentMap.locator("xpath=self::*[@data-playing='false']").waitFor();
         await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
         await byKeyboard(page, page.getByRole("button", { name: "Pause animations", exact: true }));
-        await stage.locator("xpath=self::*[@data-playing='false']").waitFor();
+        await incidentMap.locator("xpath=self::*[@data-playing='false']").waitFor();
         assert.equal(await running(page), 0);
         for (const width of [390, 1440]) {
           await page.setViewportSize({ width, height: 900 });
-          const diff = page.locator("#incidents [role=tabpanel]:not([hidden]) [role=region]");
           assert.ok(await diff.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `Diff width ${width}px`);
         }
         metrics = { cls: await page.evaluate(() => window.pgPerf.cls),
           tasksDuringPlayback: activeTasks, longestTask: Math.max(0, ...activeTasks) };
         assert.ok(metrics.cls < .05, `CLS ${metrics.cls}`);
-        assert.ok(metrics.longestTask <= 100, `Longest task at 4× CPU slowdown: ${metrics.longestTask} ms`);
+        assert.ok(metrics.longestTask <= 100, `Longest task at 4x CPU slowdown: ${metrics.longestTask} ms`);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 500));
         await cdp.send("Performance.enable");
-        const taskDuration = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "TaskDuration").value;
+        const taskDuration = async () => (await cdp.send("Performance.getMetrics")).metrics.find((metric) => metric.name === "TaskDuration").value;
         const before = await taskDuration();
         await new Promise((resolve) => setTimeout(resolve, 1200));
         metrics.idleTaskMs = (await taskDuration() - before) * 1000;
@@ -116,10 +160,17 @@ export async function exerciseMotion(browser, base, destination, ready) {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await byKeyboard(page, page.getByRole("button", { name: "Resume animations", exact: true }));
         assert.equal(await running(page), 0);
+        await checkAxe(page);
         await page.setViewportSize({ width: 390, height: 650 });
         await page.goto(base + "/?mobile=1");
         await byKeyboard(page, page.getByRole("button", { name: "Load workflow examples", exact: true }));
-        await page.waitForFunction(() => document.activeElement === document.querySelector("#playground h2"));
+        await page.waitForFunction(() => document.activeElement === document.querySelector("#incidents h2"));
+        for (const graph of await page.locator(".pg-flow").all()) {
+          const grid = graph.locator(".pg-flow-nodes");
+          assert.equal(await grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length), 1);
+        }
+        await incident.screenshot({ path: join(destination, "flow-mobile.png"), animations: "disabled" });
+        await page.locator("footer").scrollIntoViewIfNeeded();
         const mobileNav = page.getByRole("button", { name: "Open navigation", exact: true });
         await byKeyboard(page, mobileNav);
         await page.getByRole("dialog", { name: "Navigation" }).waitFor();
@@ -141,12 +192,17 @@ export async function exerciseMotion(browser, base, destination, ready) {
         await login;
         await ready(page, "/app");
         await page.getByRole("definition").first().waitFor();
+        await writeFile(join(destination, "overview.aria.yml"), await page.getByRole("main").ariaSnapshot());
         await page.screenshot({ path: join(destination, "overview-motion.png"), animations: "disabled" });
         await ready(page, "/app/findings");
         await byKeyboard(page, page.getByRole("button", { name: "Critical", exact: true }));
         const row = page.locator("tbody tr").first();
         await byKeyboard(page, row);
-        await page.getByRole("dialog").waitFor();
+        const drawer = page.getByRole("dialog");
+        await drawer.waitFor();
+        const drawerAria = await drawer.ariaSnapshot();
+        for (const title of ["Evidence", "Rule guidance", "Fix", "History"]) assert.match(drawerAria, new RegExp(title, "i"));
+        await writeFile(join(destination, "drawer.aria.yml"), drawerAria);
         await checkAxe(page);
         await page.screenshot({ path: join(destination, "findings-drawer.png"), animations: "disabled" });
         await page.keyboard.press("Escape");
@@ -171,7 +227,21 @@ export async function exerciseMotion(browser, base, destination, ready) {
         await page.screenshot({ path: join(destination, "pipeline-running.png"), animations: "disabled" });
         await card.getByText("1 file scanned", { exact: true }).waitFor();
         await byKeyboard(page, card.getByRole("link", { name: "View findings" }));
-        await page.getByRole("row").filter({ hasText: ".github/workflows/check.yml" }).first().waitFor();
+        const scannedFinding = page.locator("tbody tr").filter({ hasText: "PG-WF-019" }).first();
+        await byKeyboard(page, scannedFinding);
+        const scannedDrawer = page.getByRole("dialog");
+        await scannedDrawer.getByRole("region", { name: /\.github\/workflows\/check\.yml/ }).waitFor();
+        await scannedDrawer.getByRole("button", { name: "Copy commit SHA" }).waitFor();
+        await scannedDrawer.getByRole("region", { name: "Suggested diff" }).waitFor();
+        await writeFile(join(destination, "scanned-drawer.aria.yml"), await scannedDrawer.ariaSnapshot());
+        await checkAxe(page);
+        await page.screenshot({ path: join(destination, "scanned-drawer.png"), animations: "disabled" });
+        await page.keyboard.press("Escape");
+        await ready(page, "/app");
+        const gates = page.getByRole("list", { name: "Gate status across pipelines" });
+        const recordedGate = gates.getByRole("listitem").filter({ hasText: "pipe-motion-first" });
+        await recordedGate.getByText("PASS", { exact: true }).waitFor();
+        await page.screenshot({ path: join(destination, "recorded-pipeline-gate.png"), animations: "disabled" });
         const tail = await page.request.post(base + "/api/pipelines", {
           headers: { "X-PipelineGuard-CSRF": "1", Origin: base },
           data: { pipeline_id: "pipe-motion-tail", name: "Tail fixture", repository: "https://github.com/motion-fixture/tail", branch: "main" },
@@ -199,7 +269,7 @@ export async function exerciseMotion(browser, base, destination, ready) {
       }
       assert.deepEqual(errors, []);
     } catch (error) {
-      failure = error.message;
+      failure = error.stack || error.message;
       await page.screenshot({ path: join(destination, name + "-diagnostic.png"), animations: "disabled" }).catch(() => {});
     } finally {
       await context.close();
@@ -208,6 +278,31 @@ export async function exerciseMotion(browser, base, destination, ready) {
     await video.saveAs(path);
     await video.delete();
     results.push({ name, passed: !failure, failure, metrics, path });
+  }
+  for (const theme of ["dark", "light"]) {
+    const context = await browser.newContext({ colorScheme: theme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    try {
+      await ready(page, "/app");
+      const distribution = page.locator('[aria-label="Open severity distribution"]');
+      const labels = await distribution.locator("li").evaluateAll((rows) => rows.map((row) => [
+        row.textContent.trim().split(/\s+/).at(-1), row.querySelector("svg")?.innerHTML,
+      ]));
+      assert.equal(labels.length, 4);
+      assert.ok(labels.every((label) => label[1]));
+      assert.equal(new Set(labels.map(([label]) => label)).size, 4);
+      assert.equal(new Set(labels.map(([, glyph]) => glyph)).size, 4);
+      const cdp = await context.newCDPSession(page);
+      for (const type of ["protanopia", "deuteranopia", "tritanopia", "achromatopsia"]) {
+        await cdp.send("Emulation.setEmulatedVisionDeficiency", { type });
+        await page.screenshot({ path: join(destination, `vision-${theme}-${type}.png`), animations: "disabled" });
+      }
+      results.push({ name: `Severity shapes and labels under emulated vision deficiency (${theme})`, passed: true });
+    } catch (error) {
+      results.push({ name: `Severity shapes and labels under emulated vision deficiency (${theme})`, passed: false, failure: error.message });
+    } finally {
+      await context.close();
+    }
   }
   return results;
 }

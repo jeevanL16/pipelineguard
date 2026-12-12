@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FileCode2, RotateCcw, ShieldCheck } from "lucide-react";
-import { analyzeWorkflowText, CI_GATE_THRESHOLD } from "../../../rules/analyzer";
-import { HERO_BROKEN_WORKFLOW, HERO_FIXED_WORKFLOW } from "../../../rules/sampleWorkflows";
-import { SEVERITY_META } from "../../../rules/severity";
+import { sampleReport } from "../../../generated/sampleData";
 import { Badge } from "../../../ui/Badge";
 import { Button } from "../../../ui/Button";
 import { CodePanel, Panel, type CodeLineAnnotation } from "../../../ui/Panel";
@@ -11,37 +9,22 @@ import { Seal } from "../../../ui/Seal";
 const PAGE_SIZE = 3;
 
 export function HeroScanDemo({ onReady }: { onReady: (ready: true) => void }) {
-  const baseline = useMemo(() => analyzeWorkflowText(HERO_BROKEN_WORKFLOW, "ci.yml"), []);
-  const fixed = useMemo(() => analyzeWorkflowText(HERO_FIXED_WORKFLOW, "ci.yml"), []);
   const [patched, setPatched] = useState(false);
   const [view, setView] = useState<"findings" | "yaml">("findings");
   const [page, setPage] = useState(0);
   const [focusedLine, setFocusedLine] = useState<number | null>(null);
-  const [digest, setDigest] = useState<string | null>(null);
   const codeRegion = useRef<HTMLDivElement>(null);
-  const code = patched ? HERO_FIXED_WORKFLOW : HERO_BROKEN_WORKFLOW;
-  const analysis = patched ? fixed : baseline;
-  const findings = useMemo(() => [...analysis.findings].sort(
-    (a, b) => SEVERITY_META[a.severity].order - SEVERITY_META[b.severity].order
-  ), [analysis.findings]);
+  const scan = patched ? sampleReport.after : sampleReport.before;
+  const { findings } = scan;
   const annotations = useMemo(() => {
     const entries: Record<number, CodeLineAnnotation> = {};
     for (const result of findings) {
-      for (const line of result.relatedLines) entries[line] ??= { severity: result.severity };
+      if (result.sourceLine !== null) entries[result.sourceLine] ??= { severity: result.severity };
     }
     return entries;
   }, [findings]);
 
   useEffect(() => onReady(true), [onReady]);
-
-  useEffect(() => {
-    if (!patched || fixed.findings.length || !crypto.subtle) return;
-    let active = true;
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(HERO_FIXED_WORKFLOW)).then((value) => {
-      if (active) setDigest(Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, "0")).join(""));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [patched, fixed.findings.length]);
 
   useEffect(() => {
     if (view !== "yaml" || focusedLine === null) return;
@@ -55,29 +38,28 @@ export function HeroScanDemo({ onReady }: { onReady: (ready: true) => void }) {
     setPage(0);
     setFocusedLine(null);
     setView(withFix ? view : "findings");
-    if (!withFix) setDigest(null);
   };
 
   const pageCount = Math.max(1, Math.ceil(findings.length / PAGE_SIZE));
 
   return (
-    <section id="sample-output" className="pg-hero-visual scroll-mt-20" aria-label="Sample output">
+    <section id="sample-output" className="pg-hero-visual scroll-mt-20" aria-label="Sample scan">
       <Panel padding="none" tone="raised">
         <header className="pg-hero-visual-header">
           <span className="pg-visual-icon"><FileCode2 size={20} strokeWidth={1.5} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="pg-label-sm pg-muted">Sample output</p>
-            <p className="pg-code-sm truncate">.github/workflows/ci.yml</p>
+            <p className="pg-label-sm pg-muted">Sample scan</p>
+            <p className="pg-code-sm truncate">{scan.path}</p>
           </div>
-          <Badge severity={analysis.risk.score >= CI_GATE_THRESHOLD ? "CRITICAL" : "PASS"}
-            label={analysis.risk.score >= CI_GATE_THRESHOLD ? "BLOCK" : "PASS"} />
+          <Badge severity={scan.gate === "BLOCK" ? "CRITICAL" : "PASS"}
+            label={scan.gate} />
         </header>
         <div className="pg-hero-score">
           <div><span className="pg-label-sm pg-muted">Risk score</span><div data-risk-score>
-            <strong>{analysis.risk.score}</strong><span> / 100</span>
+            <strong>{scan.score}</strong><span> / 100</span>
           </div></div>
           <div className="pg-hero-result" aria-live="polite">
-            {findings.length} {findings.length === 1 ? "finding" : "findings"} · Gate {CI_GATE_THRESHOLD}
+            {findings.length} {findings.length === 1 ? "finding" : "findings"} · Gate {sampleReport.threshold}
           </div>
         </div>
 
@@ -88,18 +70,18 @@ export function HeroScanDemo({ onReady }: { onReady: (ready: true) => void }) {
           </div>
           {view === "yaml" ? (
             <div ref={codeRegion} className="min-w-0">
-              <CodePanel title="ci.yml" code={code} forceDark lineAnnotations={annotations}
+              <CodePanel title={scan.path} code={scan.code} wrap lineAnnotations={annotations}
                 focusedLine={focusedLine} onLineSelect={setFocusedLine} />
             </div>
           ) : findings.length > 0 ? (
             <ul key={`${patched}:${page}`} className="pg-hero-findings pg-stagger" data-motion-scope>
               {findings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((finding, order) => (
-                <li key={finding.id} style={{ "--pg-order": order } as React.CSSProperties}>
+                <li key={finding.fingerprint} style={{ "--pg-order": order } as React.CSSProperties}>
                   <button type="button" onClick={() => {
-                    setFocusedLine(finding.line ?? null);
+                    setFocusedLine(finding.sourceLine);
                     setView("yaml");
                   }}>
-                    <span><Badge severity={finding.severity} /><span className="pg-code-sm pg-muted">{finding.ruleId}</span>{finding.line != null && <span className="pg-code-sm pg-muted">ci.yml:{finding.line}</span>}</span>
+                    <span><Badge severity={finding.severity} /><span className="pg-code-sm pg-muted">{finding.rule_id}</span>{finding.sourceLine != null && <span className="pg-code-sm pg-muted">{finding.file}:{finding.sourceLine}</span>}</span>
                     <span>{finding.title}</span>
                   </button>
                 </li>
@@ -109,7 +91,7 @@ export function HeroScanDemo({ onReady }: { onReady: (ready: true) => void }) {
             <div className="pg-hero-verified">
               <ShieldCheck size={20} strokeWidth={1.5} aria-hidden="true" />
               <div><strong>Sample workflow passed</strong><p className="pg-body-sm pg-muted">The updated YAML cleared the workflow checks.</p></div>
-              {digest && <Seal digest={digest} />}
+              <Seal digest={scan.workflowDigest} />
             </div>
           )}
         </div>
@@ -117,9 +99,9 @@ export function HeroScanDemo({ onReady }: { onReady: (ready: true) => void }) {
           <div>
             {patched ? (
               <Button variant="secondary" size="compact" onClick={() => runSample(false)}>
-                <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" /> Run scan again
+                <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" /> View original scan
               </Button>
-            ) : <Button variant="secondary" size="compact" onClick={() => runSample(true)}>Show fix</Button>}
+            ) : <Button variant="secondary" size="compact" onClick={() => runSample(true)}>View fixed scan</Button>}
           </div>
           {view === "findings" && pageCount > 1 && (
             <div className="pg-pager">

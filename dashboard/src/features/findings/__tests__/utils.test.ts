@@ -5,7 +5,9 @@ import {
   formatAuditTransitionSummary,
   getAgeFillFraction,
   groupPipelineRiskSummaries,
+  groupTriageFindings,
   splitFindingDescription,
+  suggestFindingDiff,
 } from "../utils";
 import { isSecretSecurityEvent } from "../../secrets/SecretsPage";
 
@@ -73,6 +75,24 @@ describe("findings utils for Gatehouse D1 primitives", () => {
       worstSeverity: "PASS",
       openCount: 0,
     });
+  });
+
+  it("puts a gate-blocking low finding ahead of findings below the gate", () => {
+    const event = (id: number, severity: ApiSecurityEvent["severity"], risk_score: number): ApiSecurityEvent => (
+      { ...baseEvent, id, severity, risk_score }
+    );
+    const tiers = groupTriageFindings([
+      event(1, "CRITICAL", 92), event(2, "HIGH", 60), event(3, "LOW", 70),
+      event(4, "MEDIUM", 45), event(5, "LOW", 20),
+    ], 70);
+    expect(tiers.map(({ events }) => events.map(({ id }) => id))).toEqual([[1, 2, 3], [4], [5]]);
+  });
+
+  it("grounds pinning guidance in the stored reference and leaves the commit for review", () => {
+    expect(suggestFindingDiff("PG-WF-019", "  uses: actions/checkout@v4 # review")).toBe(
+      "-  uses: actions/checkout@v4 # review\n+  uses: actions/checkout@REVIEWED_ACTION_COMMIT_SHA # review",
+    );
+    expect(suggestFindingDiff("PG-WF-019", undefined)).toBeNull();
   });
 
   it("formats audit decision summaries and clamps 7-day age fill fractions", () => {
