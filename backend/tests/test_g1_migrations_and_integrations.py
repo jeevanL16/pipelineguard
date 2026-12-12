@@ -279,19 +279,29 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
             assert events_resp.status_code == 200
             assert runs_resp.status_code == 200
             if used_real_db:
-                # Real backend/pipelineguard.db rows are seed.py demo rows (hidden until PIPELINEGUARD_DEMO_MODE=true)
-                assert len(events_resp.json()) == 0
-                assert len(runs_resp.json()) == 0
+                # Real backend/pipelineguard.db seed.py demo rows stay hidden until PIPELINEGUARD_DEMO_MODE=true
+                non_demo_events = events_resp.json()
+                non_demo_runs = runs_resp.json()
+                assert all(not row["is_demo"] for row in non_demo_events)
+                assert all(not row["is_demo"] for row in non_demo_runs)
+                assert {"EVT-PG-001", "EVT-PG-002", "EVT-PG-003", "EVT-PG-004"}.isdisjoint(
+                    {row["event_id"] for row in non_demo_events}
+                )
+                assert {"run-101", "run-102", "run-103", "run-104"}.isdisjoint(
+                    {row["run_id"] for row in non_demo_runs}
+                )
                 # Demo mode ON is strictly a non-production setting (production refuses DEMO_MODE=true)
                 monkeypatch.setenv("PIPELINEGUARD_ENV", "development")
                 monkeypatch.setenv("PIPELINEGUARD_DEMO_MODE", "true")
                 get_settings.cache_clear()
                 demo_events = client.get("/api/events")
                 demo_runs = client.get("/api/runs")
-                assert demo_events.status_code == 200 and len(demo_events.json()) == 4
-                assert demo_runs.status_code == 200 and len(demo_runs.json()) == 4
-                assert all(row["file_path"] is None for row in demo_events.json())
-                assert all(row["risk_score"] is None for row in demo_runs.json())
+                assert demo_events.status_code == 200 and len(demo_events.json()) == len(non_demo_events) + 4
+                assert demo_runs.status_code == 200 and len(demo_runs.json()) == len(non_demo_runs) + 4
+                demo_evt_by_id = {row["event_id"]: row for row in demo_events.json()}
+                demo_run_by_id = {row["run_id"]: row for row in demo_runs.json()}
+                assert all(demo_evt_by_id[eid]["file_path"] is None for eid in ("EVT-PG-001", "EVT-PG-002", "EVT-PG-003", "EVT-PG-004"))
+                assert all(demo_run_by_id[rid]["risk_score"] is None for rid in ("run-101", "run-102", "run-103", "run-104"))
             else:
                 assert len(events_resp.json()) == 4
                 assert len(runs_resp.json()) == 4

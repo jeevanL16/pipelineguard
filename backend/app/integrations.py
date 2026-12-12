@@ -24,9 +24,12 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+import app.database as _db_mod  # noqa: E402
 from app.auth import ALGORITHM, get_session, is_local_development  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.database import Base, SessionLocal, get_db  # noqa: E402
+
+_ORIG_SESSION_LOCAL = SessionLocal
 from app.migrations.g1_additive_columns import (  # noqa: E402
     PIPELINE_RUNS_COLUMNS,
     SECURITY_EVENTS_COLUMNS,
@@ -135,7 +138,9 @@ def _open_request_db(app: FastAPI) -> tuple[Session, Any | None]:
     if override is not None:
         gen = override()
         return next(gen), gen
-    return SessionLocal(), None
+    if SessionLocal is not _ORIG_SESSION_LOCAL:
+        return SessionLocal(), None
+    return _db_mod.SessionLocal(), None
 
 
 def _close_request_db(db: Session, gen: Any | None) -> None:
