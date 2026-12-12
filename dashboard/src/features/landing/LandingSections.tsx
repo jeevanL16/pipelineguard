@@ -21,13 +21,13 @@ export function LandingSections({ onOpenConnect, onReady }: {
   }, [hash]);
 
   return <>
-    <div className="pg-landing-band"><PlaygroundSection /></div>
-    <div className="pg-landing-band"><IncidentTabsSection /></div>
-    <div className="pg-landing-band"><HowItWorksSection /></div>
-    <div className="pg-landing-band"><ArchitectureSection /></div>
-    <div className="pg-landing-band"><RulesCatalogSection /></div>
-    <div className="pg-landing-band"><DashboardPreviewSection /></div>
-    <div className="pg-landing-band"><FaqSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><PlaygroundSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><IncidentTabsSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><HowItWorksSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><ArchitectureSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><RulesCatalogSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><DashboardPreviewSection /></div>
+    <div className="pg-landing-band pg-reveal" data-motion-scope><FaqSection /></div>
     <section className="pg-container pg-section" aria-labelledby="connect-title">
       <div className="pg-panel pg-connect-cta">
         <div>

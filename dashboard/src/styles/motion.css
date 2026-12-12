@@ -1,0 +1,80 @@
+:root * { transition-property: transform, opacity !important; }
+
+.pg-reveal[data-motion-seen] > section > :first-child,
+.pg-stagger[data-motion-seen] > * {
+  animation: pg-content-in var(--pg-motion-surface-enter) both;
+}
+.pg-reveal[data-motion-seen] > section > :nth-child(2) {
+  animation: pg-content-in var(--pg-motion-surface-enter) var(--pg-motion-stagger) both;
+}
+.pg-stagger[data-motion-seen] > * { animation-delay: calc(var(--pg-order, 0) * var(--pg-motion-stagger)); }
+@keyframes pg-content-in {
+  from { opacity: .94; transform: translateY(var(--pg-motion-distance)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pg-crossfade[data-motion-seen] { animation: pg-content-in var(--pg-motion-view-change) both; }
+.pg-scale-track[data-motion-seen] > span {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  animation: pg-track-in var(--pg-motion-surface-enter) both;
+}
+@keyframes pg-track-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.pg-drawer[data-state="open"] { animation: pg-drawer-in var(--pg-motion-surface-enter) both; }
+.pg-drawer[data-state="closed"] { animation: pg-drawer-out var(--pg-motion-surface-exit) both; }
+@keyframes pg-drawer-in { from { transform: translateX(28px); opacity: .94; } }
+@keyframes pg-drawer-out { to { transform: translateX(28px); opacity: .94; } }
+.pg-route-enter { animation: pg-route-blend 150ms ease-out both; }
+
+@keyframes pg-route-blend { from { opacity: .94; } to { opacity: 1; } }
+
+.pg-skeleton {
+  overflow: hidden;
+  position: relative;
+}
+.pg-skeleton[data-motion-seen]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--pg-line-strong);
+  animation: pg-shimmer 1.4s linear infinite;
+}
+@keyframes pg-shimmer { from { opacity: .13; transform: translateX(-100%) scaleX(.35); } to { opacity: .13; transform: translateX(100%) scaleX(.35); } }
+
+.pg-flow-wrap { position: relative; }
+.pg-flow-rail { position: absolute; inset: 0; height: 100%; width: 100%; pointer-events: none; }
+.pg-flow-rail polyline { stroke: var(--pg-text-muted); stroke-width: 1px; fill: none; }
+.pg-flow-rail circle { fill: var(--pg-primary); transition: transform var(--pg-motion-surface-enter); }
+.pg-stage-flow li { min-width: 0; }
+.pg-stage-flow button { transition: transform var(--pg-motion-state-change); }
+.pg-stage-flow button[aria-pressed="true"] { transform: translateY(-4px); }
+.pg-stage-flow button[aria-pressed="false"] .pg-stage-object { background: var(--pg-panel); }
+.pg-stage-flow button[data-tone="block"] { border-color: var(--pg-critical); }
+.pg-stage-flow button[data-tone="safe"] { border-color: var(--pg-pass); }
+.pg-stage-flow [data-tone="block"] .pg-stage-object { color: var(--pg-critical); }
+.pg-stage-flow [data-tone="safe"] .pg-stage-object { color: var(--pg-pass); }
+.pg-stage-gauge { position: relative; width: 100%; height: 6px; background: var(--pg-raised); }
+.pg-stage-gauge > i { display: block; height: 100%; background: var(--pg-primary); transform-origin: left; }
+.pg-stage-gauge > b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--pg-text); }
+.pg-stage-flow [aria-pressed="true"] .pg-stage-gauge > i { animation: pg-track-in var(--pg-motion-surface-enter) both; }
+.pg-hash span { display: inline-block; animation: pg-hash-in 120ms ease-out both; animation-delay: calc(var(--pg-order) * 7ms); }
+@keyframes pg-hash-in { from { opacity: .94; transform: translateY(4px); } }
+
+[data-motion-offscreen], [data-motion-offscreen] *, [data-motion-offscreen]::after, [data-motion-offscreen] *::after,
+[data-motion-hidden] *, [data-motion-hidden] *::before, [data-motion-hidden] *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0s !important;
+}
+[data-motion-paused] *, [data-motion-paused] *::before, [data-motion-paused] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .pg-stage-flow button[aria-pressed="true"] { transform: none; }
+}

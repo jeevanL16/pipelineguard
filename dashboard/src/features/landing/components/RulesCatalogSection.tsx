@@ -34,7 +34,7 @@ export function RulesCatalogSection() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="max-w-[40rem] space-y-2">
           <h2 className="pg-headline-lg text-[var(--pg-text)] m-0">
-            Workflow rules catalog
+            What it checks
           </h2>
           <p className="pg-body-md text-[var(--pg-text-muted)] m-0">
             All {allActiveRules.length} active workflow checks generated directly from the rule registry.

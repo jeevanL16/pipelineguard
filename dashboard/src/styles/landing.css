@@ -116,7 +116,7 @@
 .pg-accordion h3 button { display: flex; justify-content: space-between; gap: var(--pg-space-md); align-items: center; text-align: start; min-block-size: 48px; padding-block: var(--pg-space-sm); inline-size: 100%; cursor: pointer; font-weight: 600; }
 .pg-accordion h3 svg { flex-shrink: 0; color: var(--pg-text-muted); transition: transform var(--pg-motion-state-change); }
 .pg-accordion [aria-expanded="true"] svg { transform: rotate(45deg); color: var(--pg-primary); }
-.pg-accordion-answer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--pg-motion-view-change); }
+.pg-accordion-answer { display: grid; grid-template-rows: 0fr;  }
 .pg-accordion-answer[data-open="true"] { grid-template-rows: 1fr; }
 .pg-accordion-answer > div { overflow: hidden; }
 .pg-accordion-answer p { max-inline-size: var(--pg-prose-max); padding-block-end: var(--pg-space-md); }
@@ -160,9 +160,9 @@
 .pg-stage-flow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 24px 8px;
   list-style: none;
-  padding: 12px;
+  padding: 24px 12px 12px;
 }
 .pg-stage-flow button {
   display: flex;

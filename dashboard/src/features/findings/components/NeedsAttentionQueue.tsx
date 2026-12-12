@@ -65,13 +65,13 @@ export function NeedsAttentionQueue({
         <div className="px-5 pb-5">
           <EmptyState
             title="No open findings"
-            description="All connected pipelines pass current workflow, secret, and artifact checks."
+            description="Open findings will appear here after a scan records them."
             actionLabel={onConnectRepository ? "Connect repository" : undefined}
             onAction={onConnectRepository}
           />
         </div>
       ) : (
-        <>
+        <div className="pg-stagger" data-motion-scope>
           <FeaturedFindingCard
             finding={featured}
             focused={focusedIndex === 0}
@@ -82,13 +82,13 @@ export function NeedsAttentionQueue({
           />
 
           {secondary.length > 0 && (
-            <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)] border-t border-[var(--pg-line)]">
+            <ul data-motion-scope className="pg-stagger m-0 p-0 list-none divide-y divide-[var(--pg-line)] border-t border-[var(--pg-line)]">
               {secondary.map((evt, idx) => {
                 const rule = inferRuleForEvent(evt);
                 const split = splitFindingDescription(evt);
                 const ts = evt.timestamp || evt.created_at;
                 return (
-                  <li key={evt.event_id}>
+                  <li key={evt.event_id} style={{ "--pg-order": idx + 1 } as React.CSSProperties}>
                     <SeverityEdgeRow
                       severity={evt.severity}
                       title={split.headline}
@@ -104,7 +104,7 @@ export function NeedsAttentionQueue({
               })}
             </ul>
           )}
-        </>
+        </div>
       )}
     </Panel>
   );

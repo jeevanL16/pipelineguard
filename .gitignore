@@ -49,6 +49,7 @@ dashboard/dist/
 /audit/
 /docs/ui-before/
 /docs/ui-after/
+/docs/ui-motion/
 
 # Temporary and backup files
 *.bak

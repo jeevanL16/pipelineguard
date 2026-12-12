@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
+import { MotionControl } from "../../../motion/MotionControls";
 import { BrandWordmark } from "../../../ui/BrandMark";
 import { Button, buttonClasses } from "../../../ui/Button";
 import { ThemeSwitch } from "../../shell/ThemeSwitch";
@@ -49,6 +50,7 @@ export function LandingNav({
           <div className="hidden lg:block">
             <ThemeSwitch compact />
           </div>
+          <MotionControl compact />
           <NavLink to="/app" className={buttonClasses("secondary", "compact")}>
             Dashboard
           </NavLink>

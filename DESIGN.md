@@ -210,68 +210,13 @@ rounded:
   full: 9999px
 ```
 
-## Motion & Micro-interaction
+## Motion and micro-interaction
 
-Idle motion is expensive in a tool people watch all shift, so nothing loops and nothing pulses. Motion appears in two places: a small number of orchestrated moments on the landing page, and responses to what the person just did (open, expand, confirm, change status). Animate only `transform` and `opacity`, plus single-shot background colour changes for row flashes. Honor `prefers-reduced-motion` by rendering the final state immediately; the scan still completes, it just does not travel.
+Use the timing tokens in tokens.css. Press and focus feedback take 120 ms, short swaps and exits take 200 ms, entrances take 320 ms, and a count-up finishes within 600 ms. Stagger siblings by 48 ms with an 8 px entrance distance. Enter with ease-out, exit with ease-in, and move with the standard curve. Route changes fade in 150 ms.
 
-**Implementation order (current browser support).** Scroll-driven animations (`animation-timeline: scroll()` and `view()`) became Baseline "newly available" in October 2026 with Chrome 115+, Safari 26+ and Firefox 159+, so scroll-linked effects are CSS-first. Still wrap them in `@supports (animation-timeline: view())` and make the no-support fallback the finished state, not a broken one. Same-document View Transitions are a progressive enhancement for reorder and theme changes. Landing page: CSS and the Web Animations API first, no animation library unless a moment truly needs one. Dashboard: Motion (`motion/react`) with `LazyMotion` for presence and layout animation, loading `domMax` only where layout animation is used (it is the larger feature bundle; the lighter `domAnimation` covers presence, variants and gestures).
+Animate transform and opacity. Keep the scan-gate marker fixed and grow the fill to the recorded score. Style focus immediately. Show the final, accessible number throughout a visual count-up. The hero presents browser analyzer output and a real gate decision. Pipeline scanning and batch progress use the API's queued IDs and terminal scan states.
 
-| Moment | Trigger | Token | Tech | Reduced motion |
-|---|---|---|---|---|
-| Hero scan | Page load, once; replay is a button | `scan-line` per line, `surface-enter` for findings (60ms stagger) | WAAPI plus class toggles | Final state rendered |
-| Hero fix and re-scan | "Show fix" | `diff-swap`, then `scan-line` over changed lines only | WAAPI | Diff shown instantly |
-| Verification seal | Re-scan completes with zero findings | `seal-stamp` once | CSS | Seal visible at once |
-| Finding to line highlight | Hover or focus on either side | `state-change` | CSS | Same, it is instant |
-| Incident tabs | Click or arrow keys | `surface-enter` and `surface-exit`; underline slides on a measured transform | CSS plus a few lines of JS | Swap without movement |
-| Playground results | Paste or edit (300ms debounce) | `surface-enter` on new findings only | CSS | No movement |
-| How-it-works gate line | Scroll position (a real sequence) | Scroll-linked, linear, no easing | CSS `view()` timeline | Line fully drawn |
-| Rules catalog filter reorder | Chip toggled | `view-change` through View Transitions | View Transitions API | Instant reorder |
-| Dashboard preview hotspots | Hover or focus | `state-change` | CSS | Same |
-| Dialog and drawer | Open and close | `surface-enter` and `surface-exit` | Motion presence | Fade only |
-| Status change on a finding | Select option | `row-flash` once | CSS | Static highlight for 600ms |
-| Toast | Action result | `surface-enter` | Motion presence | Fade only |
-| Theme change | Toggle | `view-change` through View Transitions where supported | View Transitions API | Instant |
-| Route change | Navigation | `view-change`, progressive enhancement | View Transitions API | Instant |
-
-Not animated: section entrances on scroll, card hover lifts, counters that count up on load, parallax, background effects, custom cursors, looping anything.
-
-```yaml
-motion:
-  state-change:
-    duration: 120ms
-    delay: 0ms
-    timingFunction: ease-out
-  surface-enter:
-    duration: 240ms
-    delay: 0ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
-  surface-exit:
-    duration: 160ms
-    delay: 0ms
-    timingFunction: cubic-bezier(0.3, 0, 1, 1)
-  row-flash:
-    duration: 600ms
-    delay: 0ms
-    timingFunction: ease-out
-  scan-line:
-    duration: 70ms
-    delay: 0ms
-    timingFunction: linear
-  diff-swap:
-    duration: 200ms
-    delay: 0ms
-    timingFunction: ease-in-out
-  seal-stamp:
-    duration: 240ms
-    delay: 0ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
-  view-change:
-    duration: 200ms
-    delay: 0ms
-    timingFunction: ease-in-out
-```
-
-The seal stamps by scaling from 1.06 to 1 while fading in. It does not bounce, rotate or glow.
+Content is visible before motion is applied. IntersectionObserver pauses offscreen scenes and loading indicators. The document visibility event pauses background motion and the toolbar pause control applies to the current page and follows the user between routes. Reduced-motion mode removes non-essential animations. Loaders may shimmer while real work is outstanding. Avoid idle loops, flashing and parallax.
 
 ## Voice & Content Strategy
 
@@ -490,7 +435,7 @@ components:
 - Chips: toggle buttons with `aria-pressed`; the selected state is `raised` plus a check shape, not colour alone.
 - Primitives (dialog, select, tabs, tooltip, popover, command palette) come from an accessible headless library such as Radix, Base UI or React Aria; styling is ours. Do not hand-roll focus traps.
 - Icons: Lucide stays, used inline at 16px next to text, 1.5px stroke. No icon-in-coloured-circle feature cards.
-- Skeletons match real column widths and do not shimmer; they are static `raised` blocks.
+- Skeletons match real column widths and shimmer only while loading and motion is allowed.
 
 ## Do's and Don'ts
 
@@ -503,7 +448,7 @@ components:
 - Do feed the hero demo, Playground, rules catalog and Findings table from one rule engine and one finding schema so they cannot drift.
 - Do make every animated moment answer a question: what was found, what changed, what is verified.
 - Don't use cyan-to-indigo gradients, gradient text, glow, or glass blur.
-- Don't add pulsing dots, radar pulses, shimmer or looping animation.
+- Reserve looping motion for an active request or scan and provide pause controls.
 - Don't fade-and-slide every section on scroll or lift every card on hover.
 - Don't chop content into identical rounded cards with the same shadow.
 - Don't use all-caps eyebrow labels, middle-dot meta strings, or "→" on every link.

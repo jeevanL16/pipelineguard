@@ -35,16 +35,16 @@
 }
 
 .pg-button {
-  transition: background-color var(--pg-motion-state-change), border-color var(--pg-motion-state-change);
+  transition: transform var(--pg-motion-state-change);
 }
 
 .pg-button:active {
-  filter: brightness(.9);
+  transform: translateY(1px);
 }
 
 .pg-control {
   border-radius: var(--pg-radius-sm);
-  transition: border-color var(--pg-motion-state-change), background-color var(--pg-motion-state-change);
+  transition: transform var(--pg-motion-state-change);
 }
 
 .pg-table-wrap {
@@ -166,7 +166,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pg-route-enter, .pg-overlay-backdrop[data-state="open"] { animation: pg-quick-fade var(--pg-motion-surface-enter) both; }
-  .pg-overlay-panel[data-state="open"] { animation: pg-surface-enter var(--pg-motion-surface-enter) both; }
+  .pg-overlay-panel:not(.pg-drawer)[data-state="open"] { animation: pg-surface-enter var(--pg-motion-surface-enter) both; }
   .pg-overlay-panel[data-state="closed"], .pg-overlay-backdrop[data-state="closed"] { animation: pg-quick-fade var(--pg-motion-surface-exit) reverse both; }
 }
 

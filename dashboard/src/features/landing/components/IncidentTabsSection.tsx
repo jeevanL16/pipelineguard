@@ -20,6 +20,7 @@ const INCIDENT_TABS: readonly TabItem[] = [
         </div>
         <div className="lg:col-span-7">
           <CodePanel
+            wrap
             forceDark
             title=".github/workflows/deploy.yml"
             code={`- uses: vendor/deploy-action@v3\n- uses: vendor/deploy-action@0123456789abcdef0123456789abcdef01234567 # v3`}
@@ -48,6 +49,7 @@ const INCIDENT_TABS: readonly TabItem[] = [
         </div>
         <div className="lg:col-span-7">
           <CodePanel
+            wrap
             forceDark
             title=".github/workflows/publish.yml"
             code={`- run: echo "token=\${{ secrets.NPM_TOKEN }}"\n- run: npm publish --access public\n  env:\n    NODE_AUTH_TOKEN: \${{ secrets.NPM_TOKEN }}`}
@@ -162,6 +164,7 @@ export function IncidentTabsSection() {
         <Tabs
           items={INCIDENT_PATHS.map((p, idx) => ({
             ...INCIDENT_TABS[idx],
+            content: <div key={p.id} className="pg-crossfade" data-motion-scope>{INCIDENT_TABS[idx].content}</div>,
             value: p.id,
             label: p.tabLabel,
           }))}

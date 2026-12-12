@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, CircleUserRound, Menu, RefreshCw, Search } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { MotionControl } from "../../motion/MotionControls";
 import { Kbd } from "../../ui/Button";
 import { ThemeSwitch } from "./ThemeSwitch";
 
@@ -15,6 +16,7 @@ function formatRelativeAge(updatedAtMs: number | null, nowMs: number): string {
 
 export interface TopBarProps {
   pageTitle: string;
+  onOpenShortcuts: () => void;
   onOpenMobileNav: () => void;
   onOpenCommandPalette: () => void;
   signedIn: boolean;
@@ -27,6 +29,7 @@ export interface TopBarProps {
 
 export function TopBar({
   pageTitle,
+  onOpenShortcuts,
   onOpenMobileNav,
   onOpenCommandPalette,
   signedIn,
@@ -40,8 +43,21 @@ export function TopBar({
   const refreshBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 5000);
-    return () => clearInterval(id);
+    let interval: number | undefined;
+    const tick = () => setNowMs(Date.now());
+    const sync = () => {
+      window.clearInterval(interval);
+      if (!document.hidden) {
+        tick();
+        interval = window.setInterval(tick, 5000);
+      }
+    };
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   return (
@@ -58,7 +74,7 @@ export function TopBar({
         <nav aria-label="Breadcrumbs" className="flex items-center gap-2 min-w-0 pg-body-sm">
           <NavLink to="/app" end className="pg-muted hidden sm:inline">Console</NavLink>
           <ChevronRight size={14} strokeWidth={1.5} className="hidden sm:block pg-muted" aria-hidden="true" />
-          <span aria-current="page" className="truncate">{pageTitle}</span>
+          <span aria-current="page" className="truncate block">{pageTitle}</span>
         </nav>
       </div>
 
@@ -80,7 +96,7 @@ export function TopBar({
           </span>
         </div>
 
-        <div className="hidden lg:block">
+        <div className="hidden xl:block">
           <ThemeSwitch compact />
         </div>
 
@@ -121,6 +137,7 @@ export function TopBar({
             className={isFetching ? "motion-safe:animate-spin text-[var(--pg-primary)]" : ""}
           />
         </button>
+        <MotionControl compact />
         <details className="pg-account-menu"
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
@@ -134,6 +151,8 @@ export function TopBar({
             <CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" />
           </summary>
           <div className="pg-panel" data-tone="raised">
+            <button type="button" className="text-left pg-body-sm cursor-pointer" aria-keyshortcuts="?"
+              onClick={onOpenShortcuts}>Keyboard shortcuts <Kbd>?</Kbd></button>
             <p className="pg-body-sm pg-muted">{signedIn ? "Operator signed in" : "Operator account"}</p>
             <NavLink to="/app/settings" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>
               Account settings

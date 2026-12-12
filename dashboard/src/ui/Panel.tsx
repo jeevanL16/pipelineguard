@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { Copy } from "lucide-react";
 import { getSeverityMeta } from "../rules/severity";
 import type { Severity } from "../rules/schemas";
-import { MOTION, prefersReducedMotion } from "../motion/motion";
 import { Button } from "./Button";
 import { IsoEmptyGate } from "./IsoEmptyGate";
 
@@ -49,6 +48,7 @@ export interface CodePanelProps {
   onLineSelect?: (line: number) => void;
   focusedLine?: number | null;
   className?: string;
+  wrap?: boolean;
 }
 
 export function CodePanel({
@@ -63,9 +63,9 @@ export function CodePanel({
   onLineSelect,
   focusedLine = null,
   className = "",
+  wrap = false,
 }: CodePanelProps) {
   const lines = code.split(/\r?\n/);
-  const scanCursorRef = useRef<HTMLSpanElement | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
 
   const copy = async () => {
@@ -76,20 +76,6 @@ export function CodePanel({
       setCopyStatus("Could not copy");
     }
   };
-
-  useEffect(() => {
-    const el = scanCursorRef.current;
-    if (!el || activeScanLine === null || prefersReducedMotion()) return;
-    if (typeof el.animate === "function") {
-      el.animate(
-        [
-          { opacity: 0.45, transform: "scaleY(0.75)" },
-          { opacity: 1, transform: "scaleY(1)" },
-        ],
-        { duration: MOTION.scanLineMs, easing: "linear", fill: "forwards" }
-      );
-    }
-  }, [activeScanLine]);
 
   return (
     <div
@@ -109,8 +95,8 @@ export function CodePanel({
         </div>
       )}
 
-      <div className="overflow-x-auto py-3 px-1" role="region" aria-label={title || "Workflow YAML"} tabIndex={0}>
-        <div className="min-w-max pg-code-md">
+      <div className={`py-3 px-1 ${wrap ? "" : "overflow-x-auto"}`} role="region" aria-label={title || "Workflow YAML"} tabIndex={0}>
+        <div className={`pg-code-md ${wrap ? "pg-stagger" : "min-w-max"}`} data-motion-scope={wrap ? "" : undefined}>
           {lines.map((lineText, idx) => {
             const lineNum = idx + 1;
             const ann = lineAnnotations[lineNum];
@@ -149,13 +135,13 @@ export function CodePanel({
                 } ${isHighlighted ? "ring-1 ring-inset ring-[var(--pg-primary)]/60" : ""}`}
                 style={{
                   backgroundColor: bgVar,
+                  "--pg-order": idx,
                   borderLeft: `3px solid ${borderColorVar}`,
-                }}
+                } as React.CSSProperties}
               >
                 {/* 2px verdigris scan cursor bar */}
                 {isScanning && (
                   <span
-                    ref={scanCursorRef}
                     aria-hidden="true"
                     className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--pg-primary)]"
                   />
@@ -166,7 +152,7 @@ export function CodePanel({
                 >
                   {lineNum}
                 </span>
-                <span className="whitespace-pre text-[var(--pg-text)]">
+                <span className={`text-[var(--pg-text)] ${wrap ? "min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"}`}>
                   {lineText || " "}
                 </span>
               </div>
@@ -193,7 +179,8 @@ export function Skeleton({
   return (
     <div
       aria-hidden="true"
-      className={`rounded-[4px] bg-[var(--pg-raised)] ${className}`}
+      data-motion-scope
+      className={`pg-skeleton rounded-[4px] bg-[var(--pg-raised)] ${className}`}
       style={{ width, height }}
     />
   );

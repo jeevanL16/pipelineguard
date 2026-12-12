@@ -362,7 +362,7 @@ export function OverviewPage() {
         </dl>
 
         <div className="space-y-2">
-          <div className="flex h-2 overflow-hidden rounded-[4px] bg-[var(--pg-raised)]" aria-hidden="true">
+          <div className="pg-scale-track flex h-2 overflow-hidden rounded-[4px] bg-[var(--pg-raised)]" data-motion-scope aria-hidden="true">
             {barSegments.map(({ key, count }) => count > 0 && (
               <span key={key} style={{ flexGrow: count, backgroundColor: `var(--pg-${key})` }} />
             ))}
@@ -407,6 +407,10 @@ export function OverviewPage() {
                   {pipeline.last_scan_ref && <code className="pg-code-sm pg-muted"
                     title={pipeline.last_scan_ref}>{pipeline.last_scan_ref.slice(0, 8)}</code>}
                 </div>
+                {hasScore && <div className="pg-stage-gauge sm:col-span-2 pg-scale-track" data-motion-scope aria-hidden="true">
+                  <span key={score} style={{ width: `${score}%`, background: `var(--pg-${blocked ? "critical" : "pass"})` }} />
+                  <b style={{ left: `${CI_GATE_THRESHOLD}%` }} />
+                </div>}
               </li>;
             })}
           </ul>}

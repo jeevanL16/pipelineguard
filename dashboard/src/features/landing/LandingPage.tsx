@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { BrandWordmark } from "../../ui/BrandMark";
 import { Button, buttonClasses } from "../../ui/Button";
@@ -14,6 +14,11 @@ const ConnectRepositoryDialog = lazy(() => import("../pipelines/components/Conne
 
 export function LandingPage() {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const [heroReady, setHeroReady] = useState(false);
+  const [showSections, setShowSections] = useState(false);
+  const sectionsTrigger = useRef<HTMLDivElement>(null);
+  const focusExamples = useRef(false);
   const [sectionsReady, setSectionsReady] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectOpener, setConnectOpener] = useState<HTMLElement | null>(null);
@@ -21,6 +26,38 @@ export function LandingPage() {
     setConnectOpener(opener ?? null);
     setConnectOpen(true);
   };
+
+  useEffect(() => {
+    const revealAnchor = () => {
+      const anchor = location.hash;
+      if (anchor && !["#top", "#sample-output", "#landing-content"].includes(anchor)) setShowSections(true);
+    };
+    revealAnchor();
+    window.addEventListener("hashchange", revealAnchor);
+    return () => window.removeEventListener("hashchange", revealAnchor);
+  }, [hash]);
+
+  useEffect(() => {
+    const trigger = sectionsTrigger.current;
+    if (showSections || !trigger || !heroReady) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setShowSections(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !trigger.contains(document.activeElement)) setShowSections(true);
+    }, { rootMargin: "80px" });
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [heroReady, showSections]);
+
+  useEffect(() => {
+    if (!sectionsReady || !focusExamples.current) return;
+    const heading = document.querySelector<HTMLElement>("#playground h2");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+    focusExamples.current = false;
+  }, [sectionsReady]);
 
   return (
     <div id="top" className="pg-landing min-h-screen">
@@ -40,8 +77,8 @@ export function LandingPage() {
               <Button onClick={(event) => openConnect(event.currentTarget)}>
                 Connect repository <ArrowUpRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </Button>
-              <a className={buttonClasses("secondary")} href="#playground">
-                Try the playground <ArrowDown size={16} strokeWidth={1.5} aria-hidden="true" />
+              <a className={buttonClasses("secondary")} href="#sample-output">
+                View sample report <ArrowDown size={16} strokeWidth={1.5} aria-hidden="true" />
               </a>
             </div>
             <ul className="pg-hero-facts" aria-label="PipelineGuard features">
@@ -51,17 +88,28 @@ export function LandingPage() {
           </div>
 
           <Suspense fallback={
-            <div className="pg-panel pg-hero-visual pg-hero-loading" aria-busy="true">
+            <div id="sample-output" className="pg-panel pg-hero-visual pg-hero-loading" aria-busy="true">
               <p className="pg-label-md">Sample workflow scan</p>
               <span className="pg-skeleton-bar" />
               <span className="pg-skeleton-bar" />
               <span className="pg-skeleton-bar" />
             </div>
           }>
-            <HeroScanDemo />
+            <HeroScanDemo onReady={setHeroReady} />
           </Suspense>
         </section>
-        <Suspense fallback={<div className="pg-lower-loading" role="status">Loading workflow examples…</div>}><LandingSections onOpenConnect={openConnect} onReady={setSectionsReady} /></Suspense>
+        {showSections ? (
+          <Suspense fallback={<div className="pg-lower-loading" role="status">Loading workflow examples…</div>}>
+            <LandingSections onOpenConnect={openConnect} onReady={setSectionsReady} />
+          </Suspense>
+        ) : (
+          <div ref={sectionsTrigger} className="pg-lower-loading">
+            <Button variant="secondary" onClick={() => {
+              focusExamples.current = true;
+              setShowSections(true);
+            }}>Load workflow examples</Button>
+          </div>
+        )}
       </main>
 
       {sectionsReady && <footer className="pg-site-footer">

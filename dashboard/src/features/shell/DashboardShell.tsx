@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { BrandWordmark, Button, Panel, Skeleton, Tooltip } from "../../ui";
+import { BrandWordmark, Button, Dialog, Panel, Skeleton, Tooltip } from "../../ui";
 import { buttonClasses } from "../../ui/Button";
 import {
   ALL_DASHBOARD_PAGES,
@@ -81,6 +81,7 @@ export function DashboardShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const cmdTriggerRef = useRef<HTMLButtonElement | null>(null);
   const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
@@ -143,18 +144,21 @@ export function DashboardShell({
   const pipelines = pipelinesQuery.data ?? [];
   const hasDemoRows = pipelines.some((p) => Boolean(p.is_demo)) || events.some((e) => Boolean(e.is_demo));
 
-  const wasScanningRef = useRef(false);
+  const lastScans = useRef(new Map<string, string | null | undefined>());
   useEffect(() => {
-    const isScanning = pipelines.some(
-      (p) => p.last_scan_status === "queued" || p.last_scan_status === "running"
-    );
-    if (wasScanningRef.current && !isScanning) {
+    if (!pipelinesQuery.data) return;
+    const finishedScan = pipelinesQuery.data.some((pipeline) => {
+      const previous = lastScans.current.get(pipeline.pipeline_id);
+      return (previous === "queued" || previous === "running") &&
+        (pipeline.last_scan_status === "done" || pipeline.last_scan_status === "failed");
+    });
+    lastScans.current = new Map(pipelinesQuery.data.map((pipeline) => [pipeline.pipeline_id, pipeline.last_scan_status]));
+    if (finishedScan) {
       queryClient.invalidateQueries({ queryKey: ["events"] });
       queryClient.invalidateQueries({ queryKey: ["runs"] });
       queryClient.invalidateQueries({ queryKey: ["auditLogs"] });
     }
-    wasScanningRef.current = isScanning;
-  }, [pipelines, queryClient]);
+  }, [pipelinesQuery.data, queryClient]);
 
   const openEventsCount = events.filter(
     (e) => e.status === "OPEN" || e.status === "INVESTIGATING"
@@ -173,6 +177,12 @@ export function DashboardShell({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !el?.closest("input, textarea, select, [contenteditable]") && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
@@ -362,7 +372,7 @@ export function DashboardShell({
         {renderNavContent(true)}
       </aside>
       <aside
-        className="hidden lg:block shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)] [transition:width_var(--pg-motion-view-change)] motion-reduce:transition-none"
+        className="hidden lg:block shrink-0 sticky top-0 h-screen border-r border-[var(--pg-line)] bg-[var(--pg-panel)]"
         style={{
           width: collapsed ? "var(--pg-sidebar-collapsed-w)" : "var(--pg-sidebar-w)",
         }}
@@ -404,6 +414,7 @@ export function DashboardShell({
       <div className="pg-console flex-1 flex flex-col min-w-0">
         <TopBar
           pageTitle={activeConfig.label}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
           signedIn={Boolean(session.data?.authenticated)}
@@ -482,6 +493,14 @@ export function DashboardShell({
         </main>
       </div>
 
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} title="Keyboard shortcuts">
+        <dl className="grid grid-cols-[auto_1fr] gap-3 pg-body-sm">
+          <dt><kbd>Ctrl / ⌘ K</kbd></dt><dd>Search the console</dd>
+          <dt><kbd>J / K</kbd></dt><dd>Move through findings</dd>
+          <dt><kbd>Enter</kbd></dt><dd>Inspect the focused finding</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Close the current dialog or drawer</dd>
+        </dl>
+      </Dialog>
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

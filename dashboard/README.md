@@ -44,4 +44,6 @@ The flat diagrams use responsive inline SVG icons and HTML labels. Use `packetTr
 
 After building, run `npm run audit:visual` from `dashboard/` to start a local API against a temporary database. The script captures all 11 routes at 360, 768, 1280, and 1920 px in both themes, and writes screenshots and the axe-core report to `audit/after/`. Use `npm run audit:visual -- --components-only` to run only the interaction tests. Use `npm run audit:visual -- --release-matrix` for the 32 release-review captures under `docs/ui-after/`. Set `PG_VISUAL_PYTHON` or `PG_CHROME_PATH` if the required runtime is installed at a nonstandard path.
 
+Run `npm run audit:visual -- --motion` for both motion preferences across the release widths and for the keyboard interaction videos in `docs/ui-motion/`. The motion harness uses a disposable database with a mocked GitHub transport. Install Playwright ffmpeg for video capture.
+
 See the [repository README](../README.md#production-configuration) for HTTPS hosting and operator setup.

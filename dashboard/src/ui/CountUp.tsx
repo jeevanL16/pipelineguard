@@ -28,5 +28,5 @@ export function CountUp({ value }: { value: number }) {
     return () => cancelAnimationFrame(frame);
   }, [active, formatted, value]);
 
-  return <><span className="sr-only">{formatted}</span><span aria-hidden="true" ref={ref}>{formatted}</span></>;
+  return <span role="img" aria-label={formatted}><span aria-hidden="true" ref={ref}>{formatted}</span></span>;
 }

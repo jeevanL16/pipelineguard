@@ -18,6 +18,9 @@ export interface SceneStage {
   caption: string;
   detail?: string;
   object: keyof typeof objects;
+  score?: { value: number; threshold: number };
+  digest?: string;
+  tone?: "block" | "safe";
 }
 
 export function StageFlow({ name, label, stages, stopAt = stages.length - 1, trace = false, onSelect }: {
@@ -33,9 +36,29 @@ export function StageFlow({ name, label, stages, stopAt = stages.length - 1, tra
   const [playing, setPlaying] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [layout, setLayout] = useState<{ width: number; points: { x: number; y: number }[] }>({ width: 0, points: [] });
+  const { width, points } = layout;
   const diagram = useRef<HTMLOListElement>(null);
   const inView = useMotionInView(diagram);
   const advancing = playing && inView && !hovered && !focused && !reduced;
+  const packet = points[Math.min(step, stopAt)];
+
+  useEffect(() => {
+    const element = diagram.current;
+    if (!element) return;
+    const measure = () => {
+      const board = element.getBoundingClientRect();
+      const points = Array.from(element.children, (node) => {
+        const rect = node.getBoundingClientRect();
+        return { x: Math.round(rect.left - board.left + rect.width / 2), y: Math.round(rect.top - board.top - 12) };
+      });
+      setLayout({ width: board.width, points });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [stages.length]);
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -64,7 +87,7 @@ export function StageFlow({ name, label, stages, stopAt = stages.length - 1, tra
   }
 
   return (
-    <figure className="pg-scene" data-scene={name}>
+    <figure className="pg-scene" data-scene={name} data-motion-scope>
       <div className="pg-scene-toolbar" role="group" aria-label={`${label} controls`}>
         <span className="pg-label-md pg-muted">Stage {step + 1} of {stages.length}</span>
         <div>
@@ -83,6 +106,15 @@ export function StageFlow({ name, label, stages, stopAt = stages.length - 1, tra
           </Button>
         </div>
       </div>
+      <div className="pg-flow-wrap">
+        <svg className="pg-flow-rail" aria-hidden="true">
+          {points.slice(1).map((to, index) => {
+            const from = points[index];
+            const turn = from.y === to.y ? "" : `${width - 5},${from.y} ${width - 5},${to.y} `;
+            return <polyline key={index} points={`${from.x},${from.y} ${turn}${to.x},${to.y}`} />;
+          })}
+          {packet && <circle r="4" style={{ transform: `translate(${packet.x}px,${packet.y}px)` }} />}
+        </svg>
       <ol ref={diagram} className="pg-stage-flow" aria-label={`${label} stages`} data-playing={advancing}
         onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(true); }}
         onPointerLeave={() => setHovered(false)} onFocus={() => setFocused(true)}
@@ -92,16 +124,24 @@ export function StageFlow({ name, label, stages, stopAt = stages.length - 1, tra
         {stages.map((stage, index) => {
           const ObjectIcon = objects[stage.object];
           return <li key={stage.id}>
-            <button type="button" aria-pressed={index === step} data-traced={trace && index < 4}
+            <button type="button" aria-pressed={index === step} data-tone={stage.tone === "block" && index === stages.length - 1 && index !== step ? undefined : stage.tone} data-traced={trace && index < 4}
               onClick={() => select(index)}>
               <span className="pg-stage-object" aria-hidden="true"><ObjectIcon size={28} strokeWidth={1.5} /></span>
               <strong>{stage.title}</strong>
               <span className="pg-stage-caption">{stage.caption}</span>
               {stage.detail && <span className="pg-stage-detail">{stage.detail}</span>}
+              {stage.score && <span aria-hidden="true" className="pg-stage-gauge">
+                <i style={{ width: `${stage.score.value}%` }} /><b style={{ left: `${stage.score.threshold}%` }} />
+              </span>}
+              {stage.digest && <span className="pg-stage-detail pg-hash" aria-label={stage.digest}>
+                {Array.from(stage.digest, (char, order) =>
+                  <span key={order} aria-hidden="true" style={{ "--pg-order": order } as React.CSSProperties}>{char}</span>)}
+              </span>}
             </button>
           </li>;
         })}
       </ol>
+      </div>
     </figure>
   );
 }

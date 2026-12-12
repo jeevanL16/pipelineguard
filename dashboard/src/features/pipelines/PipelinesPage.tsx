@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useOutletContext } from "react-router-dom";
-import { AlertTriangle, GitBranch, GitFork, Globe, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, GitBranch, GitFork, Globe, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, EmptyState, ErrorPanel, LocalTime, MonoChip, Panel, Skeleton, useToast } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
@@ -21,11 +21,18 @@ import {
 import type { DashboardOutletContext } from "../shell/DashboardShell";
 
 function ScanStatusBadge({ pipeline }: { pipeline?: ApiPipeline }) {
+  const previous = useRef<string | undefined>(undefined);
+  const [completed, setCompleted] = useState(false);
   const status = (pipeline?.last_scan_status || "never").toLowerCase();
+  useEffect(() => {
+    const wasRunning = previous.current === "running" || previous.current === "queued";
+    previous.current = status;
+    setCompleted(status === "done" && wasRunning);
+  }, [status]);
   if (status === "queued" || status === "running") {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-primary)]">
-        <Loader2 size={12} strokeWidth={1.5} className="motion-safe:animate-spin" />
+      <span data-motion-scope className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[var(--pg-line)] bg-[var(--pg-raised)] text-[12px] font-medium text-[var(--pg-primary)]">
+        <Loader2 aria-hidden="true" size={12} strokeWidth={1.5} className="motion-safe:animate-spin" />
         {status === "queued" ? "Queued" : "Scanning"}
       </span>
     );
@@ -36,10 +43,12 @@ function ScanStatusBadge({ pipeline }: { pipeline?: ApiPipeline }) {
   if (status === "done") {
     const files = pipeline?.last_scan_files ?? 0;
     return (
+      <span data-motion-scope className={`inline-flex items-center gap-1 ${completed ? "pg-crossfade" : ""}`}>
+      {completed && <Check size={13} aria-hidden="true" className="text-[var(--pg-pass)]" />}
       <Badge
         severity={files === 0 ? "MEDIUM" : "PASS"}
         label={files === 0 ? "No CI files" : `${files} file${files === 1 ? "" : "s"} scanned`}
-      />
+      /></span>
     );
   }
   return (
@@ -59,10 +68,16 @@ export function PipelinesPage() {
   const scanAllMutation = useScanAllPipelinesMutation();
   const deleteMutation = useDeletePipelineMutation();
   const [confirmDelete, setConfirmDelete] = useState<ApiPipeline | null>(null);
+  const [batch, setBatch] = useState<{ ids: string[]; originalScan: Map<string, string | null | undefined> } | null>(null);
   const [scanningId, setScanningId] = useState<string | null>(null);
 
   const pipelines = pipelinesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
+  const batchResults = batch ? pipelines.filter((pipeline) =>
+    batch.ids.includes(pipeline.pipeline_id) && pipeline.last_scan_at !== batch.originalScan.get(pipeline.pipeline_id) &&
+    (pipeline.last_scan_status === "done" || pipeline.last_scan_status === "failed")) : [];
+  const batchStopped = batchResults.some((pipeline) => /rate limit|429/i.test(pipeline.last_scan_error ?? ""));
+  const processed = batchResults.filter((pipeline) => !/^Stopped Scan All/i.test(pipeline.last_scan_error ?? "")).length;
   const hasTokenConfigured =
     scanConfigQuery.data && typeof scanConfigQuery.data.github_token_configured === "boolean"
       ? scanConfigQuery.data.github_token_configured
@@ -131,7 +146,9 @@ export function PipelinesPage() {
 
   const handleScanAll = async () => {
     try {
+      const originalScan = new Map(pipelines.map((pipeline) => [pipeline.pipeline_id, pipeline.last_scan_at]));
       const res = await scanAllMutation.mutateAsync();
+      setBatch(res.queued_pipeline_ids.length ? { ids: res.queued_pipeline_ids, originalScan } : null);
       pushToast({
         message: res.message || `Queued scan for ${res.queued_count} pipeline(s).`,
         tone: res.queued_count > 0 ? "pass" : "neutral",
@@ -220,6 +237,7 @@ export function PipelinesPage() {
             connected GitHub {scannableCount === 1 ? "repository" : "repositories"}
             {unscannedCount > 0 ? ` · ${unscannedCount} never scanned` : ""}
           </div>
+          {batch && <span role="status" className="pg-body-sm pg-muted">{processed} of {batch.ids.length} processed{batchStopped ? " · Stopped at GitHub rate limit" : ""}</span>}
           <Button
             variant="secondary"
             size="compact"
@@ -322,23 +340,23 @@ export function PipelinesPage() {
                       <div className="space-y-1.5 pt-1">
                         <div className="flex items-center justify-between text-[12px]">
                           <span className="text-[var(--pg-text-muted)]">
-                            {isClean ? "Gate check" : "Max open score"}
+                            {isClean ? "Open findings" : "Max open score"}
                           </span>
                           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--pg-text)] pg-tnum">
                             <span style={{ color: meta.fgVar }}>
                               <SeverityShapeIcon shape={meta.shape} />
                             </span>
-                            {isClean ? `Clean · Gate ${CI_GATE_THRESHOLD}` : `${summary.maxScore} / 100`}
+                            {isClean ? "None recorded" : `${summary.maxScore} / 100`}
                           </span>
                         </div>
-                        <div className="relative h-2 w-full rounded-[4px] bg-[var(--pg-raised)] overflow-hidden">
+                        <div className="pg-scale-track relative h-2 w-full rounded-[4px] bg-[var(--pg-raised)] overflow-hidden" data-motion-scope>
                           <span
                             aria-hidden="true"
                             className="absolute top-0 bottom-0 w-px border-l border-dashed border-[var(--pg-line-strong)] z-10"
                             style={{ left: `${CI_GATE_THRESHOLD}%` }}
                           />
                           {barPct > 0 && (
-                            <div
+                            <span
                               className="h-full rounded-[4px]"
                               style={{
                                 width: `${barPct}%`,

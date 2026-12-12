@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { NotFound } from "./router";
 import { queryClient } from "./queryClient";
 import { TooltipProvider } from "../ui/Tabs";
 import { Panel, Skeleton } from "../ui/Panel";
@@ -107,7 +108,7 @@ export function DashboardRoutes() {
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </TooltipProvider>

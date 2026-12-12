@@ -402,7 +402,7 @@ export function FindingsTable({
             ))}
           </thead>
 
-          <tbody className="divide-y divide-[var(--pg-line)]">
+          <tbody key={JSON.stringify(sorting)} data-motion-scope className="pg-crossfade divide-y divide-[var(--pg-line)]">
             {loading
               ? [1, 2, 3, 4].map((idx) => (
                   <tr key={`skel-${idx}`} className="h-14">
