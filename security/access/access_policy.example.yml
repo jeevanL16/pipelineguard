@@ -51,6 +51,7 @@ route_operations:
   "POST /api/events": "events:ingest"
   "PATCH /api/events/*/status": "events:triage"
   "GET /api/audit-logs": "audit:read"
+  "GET /api/settings/about": "pipelines:read"
 
 # Env var names holding static service/role tokens (tokens are NEVER written in config)
 token_env_roles: {}

@@ -1,5 +1,4 @@
 import logging
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -27,22 +26,12 @@ from app.routes.github_proxy import router as github_proxy_router
 from app.routes.pipeline_runs import router as pipeline_runs_router
 from app.routes.pipelines import router as pipelines_router
 from app.routes.security_events import router as security_events_router
+from app.routes.settings_routes import router as settings_router
 from app.services.notifications import register_notification_hooks
 from app.services.repo_scanner import recover_stale_pipeline_scans
+from app.version import read_app_version
 
 DASHBOARD = Path(__file__).resolve().parents[2] / "dashboard"
-PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
-
-
-def read_app_version() -> str:
-    try:
-        text = PYPROJECT.read_text(encoding="utf-8")
-    except OSError:
-        return "1.0.0"
-    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    return match.group(1) if match else "1.0.0"
-
-
 APP_VERSION = read_app_version()
 
 
@@ -144,6 +133,7 @@ def create_app() -> FastAPI:
     app.include_router(audit_logs_router)
     app.include_router(auth_router)
     app.include_router(github_proxy_router)
+    app.include_router(settings_router)
     app.get("/.well-known/security.txt", include_in_schema=False)(security_contact)
     app.get("/api/health")(health_check)
     app.get("/api/test")(test_connection)

@@ -95,7 +95,7 @@ export function ArtifactsPage() {
   const [result, setResult] = useState<VerificationRecord | null>(null);
   const [history, setHistory] = useState<Array<VerificationRecord & { checkedAt: string }>>([]);
 
-  const fillActualHashForDemo = async () => {
+  const fillComputedHash = async () => {
     const buf = selectedFile
       ? await selectedFile.arrayBuffer()
       : new TextEncoder().encode(payloadText).buffer;
@@ -220,7 +220,7 @@ export function ArtifactsPage() {
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <Button variant="secondary" size="compact" onClick={fillActualHashForDemo}>
+              <Button variant="secondary" size="compact" onClick={fillComputedHash}>
                 Compute hash from input
               </Button>
               <Button

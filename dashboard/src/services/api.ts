@@ -154,6 +154,26 @@ export async function testBackendConnection() {
   return apiRequestWithMeta<{ message: string; backend: string }>("/api/test");
 }
 
+export interface ApiActiveCapability {
+  key: string;
+  label: string;
+  category: string;
+  active: boolean;
+}
+
+export interface ApiAboutSettings {
+  version: string;
+  commit_sha: string;
+  environment: string;
+  database_backend: string;
+  active_capabilities: ApiActiveCapability[];
+}
+
+export async function getSettingsAbout(): Promise<ApiAboutSettings> {
+  const { data } = await apiRequestWithMeta<ApiAboutSettings>("/api/settings/about");
+  return data;
+}
+
 export async function getPipelines(): Promise<ApiPipeline[]> {
   const { data } = await apiRequestWithMeta<ApiPipeline[]>("/api/pipelines");
   if (import.meta.env.DEV) {

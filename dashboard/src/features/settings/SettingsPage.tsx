@@ -6,6 +6,7 @@ import {
   ApiError,
   getBackendHealth,
   getOperatorSession,
+  getSettingsAbout,
   login,
   logout,
   SESSION_QUERY_KEY,
@@ -33,6 +34,11 @@ export function SettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
   const queryClient = useQueryClient();
   const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
+  const aboutQuery = useQuery({
+    queryKey: ["settings-about"],
+    queryFn: getSettingsAbout,
+    retry: false,
+  });
   const signedIn = session.data?.authenticated ?? false;
 
   const [username, setUsername] = useState("");
@@ -292,6 +298,75 @@ export function SettingsPage() {
               Sign in
             </Button>
           </form>
+        )}
+      </Panel>
+
+      {/* Active Build & Runtime Capabilities (About) */}
+      <Panel className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">About</h2>
+            <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
+              Active modules and build metadata verified from runtime configuration.
+            </p>
+          </div>
+          {aboutQuery.data && (
+            <Badge
+              severity="PASS"
+              label={`v${aboutQuery.data.version}`}
+            />
+          )}
+        </div>
+
+        {aboutQuery.isError && (
+          <ErrorPanel
+            message={
+              aboutQuery.error instanceof ApiError && aboutQuery.error.status === 401
+                ? "Sign in to view active runtime capabilities."
+                : "Could not load active build metadata."
+            }
+            requestId={aboutQuery.error instanceof ApiError ? aboutQuery.error.requestId : null}
+            onRetry={() => aboutQuery.refetch()}
+          />
+        )}
+
+        {aboutQuery.isPending && <Skeleton height="72px" />}
+
+        {aboutQuery.data && (
+          <div className="space-y-4">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 m-0 text-[13px]">
+              <div>
+                <dt className="pg-label-sm text-[var(--pg-text-muted)]">Version</dt>
+                <dd className="m-0 mt-0.5 pg-mono text-[var(--pg-text)]">{aboutQuery.data.version}</dd>
+              </div>
+              <div>
+                <dt className="pg-label-sm text-[var(--pg-text-muted)]">Commit SHA</dt>
+                <dd className="m-0 mt-0.5 pg-mono text-[var(--pg-text)]">{aboutQuery.data.commit_sha}</dd>
+              </div>
+              <div>
+                <dt className="pg-label-sm text-[var(--pg-text-muted)]">Environment</dt>
+                <dd className="m-0 mt-0.5 text-[var(--pg-text)]">{aboutQuery.data.environment}</dd>
+              </div>
+              <div>
+                <dt className="pg-label-sm text-[var(--pg-text-muted)]">Database</dt>
+                <dd className="m-0 mt-0.5 text-[var(--pg-text)]">{aboutQuery.data.database_backend}</dd>
+              </div>
+            </dl>
+
+            <div className="border-t border-[var(--pg-line)] pt-3 space-y-2">
+              <div className="pg-label-sm text-[var(--pg-text-muted)]">Active capabilities</div>
+              <ul className="m-0 pl-5 space-y-1 text-[13px] text-[var(--pg-text)]">
+                {aboutQuery.data.active_capabilities
+                  .filter((cap) => cap.active)
+                  .map((cap) => (
+                    <li key={cap.key}>
+                      <span className="font-medium">{cap.label}</span>{" "}
+                      <span className="text-[var(--pg-text-muted)]">({cap.category})</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          </div>
         )}
       </Panel>
     </div>

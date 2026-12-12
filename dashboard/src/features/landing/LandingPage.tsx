@@ -61,7 +61,7 @@ export function LandingPage() {
             <HeroScanDemo />
           </Suspense>
         </section>
-        <Suspense fallback={<div className="pg-lower-loading" role="status">Loading workflow examples?</div>}><LandingSections onOpenConnect={openConnect} onReady={setSectionsReady} /></Suspense>
+        <Suspense fallback={<div className="pg-lower-loading" role="status">Loading workflow examples…</div>}><LandingSections onOpenConnect={openConnect} onReady={setSectionsReady} /></Suspense>
       </main>
 
       {sectionsReady && <footer className="pg-site-footer">
