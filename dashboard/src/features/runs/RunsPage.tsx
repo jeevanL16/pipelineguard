@@ -9,12 +9,11 @@ import {
 } from "@tanstack/react-table/legacy";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { TablePager, useTablePage } from "../../ui/TablePager";
-import { Badge, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
+import { Badge, EmptyState, ErrorPanel, LocalTime, MonoChip, Panel, Skeleton } from "../../ui";
 import { getSeverityMeta } from "../../rules/severity";
 import { ApiError, type ApiPipelineRun } from "../../services/api";
 import { usePipelinesQuery, useRunsQuery } from "../pipelines/queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
-import { formatIsoDateTime, formatRelativeTimeAgo } from "../findings/utils";
 
 function formatDuration(start?: string | null, end?: string | null): string {
   if (!start || !end) return "In progress";
@@ -126,11 +125,8 @@ export function RunsPage() {
         cell: ({ row }) => {
           const ts = row.original.started_at || row.original.created_at;
           return (
-            <div
-              title={formatIsoDateTime(ts)}
-              className="text-right text-[13px] text-[var(--pg-text-muted)] pg-tnum whitespace-nowrap"
-            >
-              {formatRelativeTimeAgo(ts)}
+            <div className="text-right text-[13px] text-[var(--pg-text-muted)] pg-tnum whitespace-nowrap">
+              <LocalTime iso={ts} mode="relative" />
             </div>
           );
         },
@@ -215,9 +211,7 @@ export function RunsPage() {
                       <div className="pg-data-md text-[var(--pg-text)] pg-tnum">
                         {formatDuration(r.started_at, r.completed_at)}
                       </div>
-                      <div title={formatIsoDateTime(ts)} className="text-[12px] text-[var(--pg-text-muted)] pg-tnum">
-                        {formatRelativeTimeAgo(ts)}
-                      </div>
+                      <LocalTime iso={ts} mode="relative" className="text-[12px] text-[var(--pg-text-muted)] pg-tnum" />
                     </div>
                   </li>
                 );

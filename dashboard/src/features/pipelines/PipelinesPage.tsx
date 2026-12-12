@@ -1,15 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { NavLink, useOutletContext } from "react-router-dom";
 import { AlertTriangle, GitBranch, GitFork, Globe, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { Badge, Button, Dialog, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton, useToast } from "../../ui";
+import { Badge, Button, Dialog, EmptyState, ErrorPanel, LocalTime, MonoChip, Panel, Skeleton, useToast } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
 import { getSeverityMeta } from "../../rules/severity";
 import { ApiError, type ApiPipeline } from "../../services/api";
 import { useFindingsQuery } from "../findings/queries";
 import {
-  formatIsoDate,
-  formatRelativeTimeAgo,
   groupPipelineRiskSummaries,
   normalizeRepoKey,
 } from "../findings/utils";
@@ -357,7 +355,12 @@ export function PipelinesPage() {
                           <ScanStatusBadge pipeline={pipe} />
                           <span className="text-[12px] pg-mono text-[var(--pg-text-muted)] pg-tnum">
                             {pipe?.last_scan_ref ? pipe.last_scan_ref.slice(0, 7) : "—"}
-                            {pipe?.last_scan_at ? ` · ${formatRelativeTimeAgo(pipe.last_scan_at)}` : ""}
+                            {pipe?.last_scan_at && (
+                              <>
+                                {" · "}
+                                <LocalTime iso={pipe.last_scan_at} mode="relative" />
+                              </>
+                            )}
                           </span>
                         </div>
 

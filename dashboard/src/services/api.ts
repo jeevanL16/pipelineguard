@@ -85,6 +85,7 @@ export interface TimedResponse<T> {
   status: number;
   durationMs: number;
   requestId: string;
+  totalCount: number | null;
 }
 
 export async function apiRequestWithMeta<T>(
@@ -122,11 +123,14 @@ export async function apiRequestWithMeta<T>(
   }
 
   const data = (await response.json()) as T;
+  const totalHeader = response.headers.get("x-total-count");
+  const parsedTotal = totalHeader !== null && /^\d+$/.test(totalHeader) ? Number(totalHeader) : null;
   return {
     data,
     status: response.status,
     durationMs,
     requestId: resolvedRequestId,
+    totalCount: parsedTotal,
   };
 }
 
@@ -174,8 +178,39 @@ export async function getSettingsAbout(): Promise<ApiAboutSettings> {
   return data;
 }
 
+const LIST_PAGE_LIMIT = 500;
+const LIST_MAX_PAGES = 20;
+
+async function fetchAllPages<T>(basePath: string, queryParams: Record<string, string | null | undefined> = {}): Promise<T[]> {
+  const buildUrl = (offset: number) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(queryParams)) {
+      if (v) params.set(k, v);
+    }
+    params.set("limit", String(LIST_PAGE_LIMIT));
+    params.set("offset", String(offset));
+    return `${basePath}?${params.toString()}`;
+  };
+
+  const first = await apiRequestWithMeta<T[]>(buildUrl(0));
+  const combined = [...first.data];
+  const expectedTotal = first.totalCount;
+  if (expectedTotal === null || combined.length >= expectedTotal || first.data.length < LIST_PAGE_LIMIT) {
+    return combined;
+  }
+
+  let offset = first.data.length;
+  for (let page = 1; page < LIST_MAX_PAGES && combined.length < expectedTotal; page += 1) {
+    const next = await apiRequestWithMeta<T[]>(buildUrl(offset));
+    if (next.data.length === 0) break;
+    combined.push(...next.data);
+    offset += next.data.length;
+  }
+  return combined;
+}
+
 export async function getPipelines(): Promise<ApiPipeline[]> {
-  const { data } = await apiRequestWithMeta<ApiPipeline[]>("/api/pipelines");
+  const data = await fetchAllPages<ApiPipeline>("/api/pipelines");
   if (import.meta.env.DEV) {
     z.array(ApiPipelineSchema).parse(data);
   }
@@ -197,8 +232,7 @@ export async function createPipeline(payload: {
 }
 
 export async function getRuns(pipelineId?: string | null): Promise<ApiPipelineRun[]> {
-  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
-  const { data } = await apiRequestWithMeta<ApiPipelineRun[]>(`/api/runs${qs}`);
+  const data = await fetchAllPages<ApiPipelineRun>("/api/runs", { pipeline_id: pipelineId });
   if (import.meta.env.DEV) {
     z.array(ApiPipelineRunSchema).parse(data);
   }
@@ -206,8 +240,7 @@ export async function getRuns(pipelineId?: string | null): Promise<ApiPipelineRu
 }
 
 export async function getSecurityEvents(pipelineId?: string | null): Promise<ApiSecurityEvent[]> {
-  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
-  const { data } = await apiRequestWithMeta<ApiSecurityEvent[]>(`/api/events${qs}`);
+  const data = await fetchAllPages<ApiSecurityEvent>("/api/events", { pipeline_id: pipelineId });
   if (import.meta.env.DEV) {
     z.array(ApiSecurityEventSchema).parse(data);
   }
@@ -272,8 +305,7 @@ export async function updateSecurityEventStatus(
 }
 
 export async function getAuditLogs(pipelineId?: string | null): Promise<ApiAuditLog[]> {
-  const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : "";
-  const { data } = await apiRequestWithMeta<ApiAuditLog[]>(`/api/audit-logs${qs}`);
+  const data = await fetchAllPages<ApiAuditLog>("/api/audit-logs", { pipeline_id: pipelineId });
   if (import.meta.env.DEV) {
     z.array(ApiAuditLogSchema).parse(data);
   }

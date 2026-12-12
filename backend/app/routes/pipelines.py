@@ -1,6 +1,7 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import DashboardUser, Database
@@ -28,6 +29,7 @@ from app.services.repo_scanner import (
     enforce_scan_rate_limit,
     execute_pipeline_scan_task,
     execute_scan_all_pipelines_task,
+    is_pipeline_scan_inflight,
 )
 
 router = APIRouter(prefix="/api/pipelines", tags=["Pipelines"])
@@ -59,13 +61,20 @@ def _find_duplicate_repo_branch(
 
 @router.get("", response_model=list[PipelineResponse])
 def list_pipelines(
+    response: Response,
     _user: DashboardUser,
     db: Database,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     settings = get_settings()
+    query = apply_demo_filter(db.query(Pipeline), Pipeline, settings)
+    total = query.count()
+    response.headers["X-Total-Count"] = str(total)
     return (
-        apply_demo_filter(db.query(Pipeline), Pipeline, settings)
-        .order_by(Pipeline.id.desc())
+        query.order_by(Pipeline.id.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
 
@@ -200,7 +209,7 @@ def trigger_scan_all_pipelines(
         if not pipe.repository or parse_github_repo_url(str(pipe.repository), settings) is None:
             skipped_count += 1
             continue
-        if cur_status in {"queued", "running"}:
+        if cur_status in {"queued", "running"} or is_pipeline_scan_inflight(str(pipe.pipeline_id)):
             skipped_count += 1
             continue
         pipe.last_scan_status = "queued"
@@ -288,6 +297,11 @@ def trigger_pipeline_scan(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Pipeline does not reference an allowlisted GitHub repository URL",
         )
+
+    cur_status = str(pipeline.last_scan_status or "never").lower()
+    if cur_status in {"queued", "running"} or is_pipeline_scan_inflight(str(pipeline.pipeline_id)):
+        logger.info("pipeline_scan_already_active")
+        return pipeline
 
     pipeline.last_scan_status = "queued"
     pipeline.last_scan_error = None

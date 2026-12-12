@@ -34,6 +34,7 @@ class AccessControlMiddleware:
             "/api/test",
             "/api/auth/",
             "/.well-known/",
+            "/robots.txt",
         ),
     ) -> None:
         self.app = app

@@ -5,10 +5,12 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.database import engine, get_db
@@ -61,8 +63,16 @@ async def invalid_request(_request: Request, _error: RequestValidationError):
     return JSONResponse({"detail": "Invalid request data"}, status_code=422)
 
 
+async def internal_server_error(_request: Request, _error: Exception):
+    return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+
 def security_contact():
     return FileResponse(DASHBOARD / "public" / ".well-known" / "security.txt", media_type="text/plain")
+
+
+def robots_txt():
+    return PlainTextResponse("User-agent: *\nDisallow: /app\nDisallow: /api\n", media_type="text/plain")
 
 
 def health_check():
@@ -114,19 +124,34 @@ def create_app() -> FastAPI:
         redirect_slashes=False,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts), www_redirect=False)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.origins),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Authorization", "Content-Type", "X-PipelineGuard-CSRF"],
-        expose_headers=["X-Request-ID", "Retry-After"],
+        expose_headers=["X-Request-ID", "Retry-After", "X-Total-Count"],
     )
     app.add_middleware(SecurityMiddleware, settings=settings)
     if settings.access_enabled:
         mount_access_control(app, settings)
     register_observability(app, settings)
     app.add_exception_handler(RequestValidationError, invalid_request)
+    app.add_exception_handler(Exception, internal_server_error)
+    if settings.serve_dashboard:
+        @app.exception_handler(StarletteHTTPException)
+        async def custom_http_error(request: Request, exc: StarletteHTTPException):
+            if request.url.path.startswith("/api/"):
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+            if exc.status_code == 404:
+                return HTMLResponse(
+                    "<!doctype html><html><head><meta charset='utf-8'><title>Not found — PipelineGuard</title></head>"
+                    "<body><h1>404 Not Found</h1><p>The requested resource does not exist.</p>"
+                    "<p><a href='/'>Return to PipelineGuard</a></p></body></html>",
+                    status_code=404,
+                )
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     app.include_router(pipelines_router)
     app.include_router(pipeline_runs_router)
     app.include_router(security_events_router)
@@ -135,6 +160,7 @@ def create_app() -> FastAPI:
     app.include_router(github_proxy_router)
     app.include_router(settings_router)
     app.get("/.well-known/security.txt", include_in_schema=False)(security_contact)
+    app.get("/robots.txt", include_in_schema=False)(robots_txt)
     app.get("/api/health")(health_check)
     app.get("/api/test")(test_connection)
     if settings.serve_dashboard:

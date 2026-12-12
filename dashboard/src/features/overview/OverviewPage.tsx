@@ -6,6 +6,7 @@ import { NavLink, useNavigate, useOutletContext, useSearchParams } from "react-r
 import {
   DecisionList,
   ErrorPanel,
+  LocalTime,
   Panel,
   Skeleton,
   useToast,
@@ -25,8 +26,6 @@ import { ConnectRepositoryForm } from "../pipelines/components/ConnectRepository
 import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   formatOpenDurationPhrase,
-  formatIsoDate,
-  formatRelativeTimeAgo,
   inferRuleForEvent,
 } from "../findings/utils";
 
@@ -398,8 +397,13 @@ export function OverviewPage() {
                   {hasScore ? <><Badge severity={blocked ? "CRITICAL" : "PASS"} label={blocked ? "BLOCK" : "PASS"} />
                     <span className="pg-code-sm pg-tnum">{score}/100</span></> :
                     <span className="pg-body-sm pg-muted">No completed scan score</span>}
-                  {pipeline.last_scan_at && <time className="pg-body-sm pg-muted" dateTime={pipeline.last_scan_at}
-                    title={formatIsoDate(pipeline.last_scan_at)}>{formatRelativeTimeAgo(pipeline.last_scan_at)}</time>}
+                  {pipeline.last_scan_at && (
+                    <LocalTime
+                      iso={pipeline.last_scan_at}
+                      mode="relative"
+                      className="pg-body-sm pg-muted"
+                    />
+                  )}
                   {pipeline.last_scan_ref && <code className="pg-code-sm pg-muted"
                     title={pipeline.last_scan_ref}>{pipeline.last_scan_ref.slice(0, 8)}</code>}
                 </div>

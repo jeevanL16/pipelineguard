@@ -12,6 +12,7 @@ import {
   AgeBar,
   Badge,
   EmptyState,
+  LocalTime,
   MonoChip,
   Select,
   Skeleton,
@@ -22,8 +23,8 @@ import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiSecurityEvent } from "../../../services/api";
 import {
   extractOffendingEvidence,
-  formatIsoDate,
   formatShortAge,
+  formatUtcIso,
   inferRuleForEvent,
   splitFindingDescription,
 } from "../utils";
@@ -190,7 +191,7 @@ export function FindingsTable({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 lg:hidden pg-label-sm pg-muted">
                   <Badge severity={evt.severity} />
                   <span>{STATUS_LABELS[evt.status as FindingStatus] ?? evt.status}</span>
-                  <span title={formatIsoDate(evt.timestamp || evt.created_at)}>{formatShortAge(evt.timestamp || evt.created_at)}</span>
+                  <LocalTime iso={evt.timestamp || evt.created_at} mode="short-age" />
                 </div>
               </div>
             </div>
@@ -233,7 +234,7 @@ export function FindingsTable({
         cell: ({ row }) => {
           const ts = row.original.timestamp || row.original.created_at;
           return (
-            <div title={formatIsoDate(ts)} className="flex justify-end">
+            <div title={formatUtcIso(ts)} className="flex justify-end">
               <AgeBar
                 ageLabel={formatShortAge(ts)}
                 timestamp={ts}

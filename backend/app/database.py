@@ -5,12 +5,19 @@ from app.config import get_settings
 
 DATABASE_URL = get_settings().database_url
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(
-    DATABASE_URL,
-    connect_args=connect_args,
-    pool_pre_ping=True,
+is_sqlite = DATABASE_URL.startswith("sqlite")
+connect_args: dict[str, object] = (
+    {"check_same_thread": False, "timeout": 15.0} if is_sqlite else {"connect_timeout": 10}
 )
+engine_kwargs: dict[str, object] = {
+    "connect_args": connect_args,
+    "pool_pre_ping": True,
+}
+if not is_sqlite:
+    engine_kwargs["pool_timeout"] = 15
+    engine_kwargs["pool_recycle"] = 1800
+
+engine = create_engine(DATABASE_URL, **engine_kwargs)
 
 if engine.dialect.name == "sqlite":
     from sqlalchemy import event

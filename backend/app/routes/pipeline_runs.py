@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import DashboardUser, Database
@@ -21,9 +21,12 @@ logger = logging.getLogger("pipelineguard.audit")
 
 @router.get("", response_model=list[PipelineRunResponse])
 def list_runs(
+    response: Response,
     _user: DashboardUser,
     db: Database,
     pipeline_id: Annotated[Identifier | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     settings = get_settings()
     query = apply_demo_filter(db.query(PipelineRun), PipelineRun, settings)
@@ -31,7 +34,14 @@ def list_runs(
         query = query.join(Pipeline, PipelineRun.pipeline_id == Pipeline.id)
         query = apply_demo_filter(query, Pipeline, settings)
         query = query.filter(Pipeline.pipeline_id == pipeline_id)
-    return query.order_by(PipelineRun.id.desc()).all()
+    total = query.count()
+    response.headers["X-Total-Count"] = str(total)
+    return (
+        query.order_by(PipelineRun.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
 
 @router.post(

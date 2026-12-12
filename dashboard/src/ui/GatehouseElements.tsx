@@ -5,12 +5,11 @@ import { getSeverityMeta } from "../rules/severity";
 import type { ApiAuditLog } from "../services/api";
 import {
   formatAuditTransitionSummary,
-  formatIsoDateTime,
-  formatRelativeTimeAgo,
   getAgeFillFraction,
   type OffendingLine,
   type PipelineRiskSummary,
 } from "../features/findings/utils";
+import { LocalTime } from "./LocalTime";
 
 /**
  * 1px-outlined JetBrains Mono chip (>= 12px) for pipeline, rule, run, and digest IDs.
@@ -271,14 +270,8 @@ export function DecisionList({
     <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
       {entries.map((entry) => {
         const summary = formatAuditTransitionSummary(entry);
-        const rel = formatRelativeTimeAgo(entry.changed_at);
-        const iso = formatIsoDateTime(entry.changed_at);
-
         return (
-          <li
-            key={entry.id}
-            className="py-2.5 flex items-center justify-between gap-3 text-[13px]"
-          >
+          <li key={entry.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="shrink-0" style={{ color: "var(--pg-pass)" }}>
                 <SeverityShapeIcon shape="check" />
@@ -302,12 +295,11 @@ export function DecisionList({
               )}
             </div>
 
-            <span
-              title={iso}
+            <LocalTime
+              iso={entry.changed_at}
+              mode="relative"
               className="text-[12px] text-[var(--pg-text-muted)] pg-tnum shrink-0"
-            >
-              {rel}
-            </span>
+            />
           </li>
         );
       })}

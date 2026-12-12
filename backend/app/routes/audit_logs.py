@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.auth import DashboardUser, Database
 from app.config import get_settings
@@ -14,9 +14,12 @@ router = APIRouter(prefix="/api/audit-logs", tags=["Audit Logs"])
 
 @router.get("")
 def list_audit_logs(
+    response: Response,
     _user: DashboardUser,
     db: Database,
     pipeline_id: Annotated[Identifier | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     settings = get_settings()
     query = apply_demo_filter(db.query(AuditLog), AuditLog, settings)
@@ -24,9 +27,12 @@ def list_audit_logs(
         query = query.join(SecurityEvent, AuditLog.event_id == SecurityEvent.event_id)
         query = apply_demo_filter(query, SecurityEvent, settings)
         query = query.filter(SecurityEvent.pipeline_id == pipeline_id)
+    total = query.count()
+    response.headers["X-Total-Count"] = str(total)
     records = (
         query.order_by(AuditLog.changed_at.desc(), AuditLog.id.desc())
-        .limit(200)
+        .offset(offset)
+        .limit(limit)
         .all()
     )
 

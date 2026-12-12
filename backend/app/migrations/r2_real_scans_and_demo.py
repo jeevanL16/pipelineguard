@@ -56,6 +56,13 @@ _PG_TYPE_MAP: dict[str, str] = {
 }
 
 _FINGERPRINT_INDEX = "ix_security_events_fingerprint"
+_STATUS_INDEX = "ix_security_events_status"
+_CREATED_AT_INDEX = "ix_security_events_created_at"
+_SECURITY_EVENT_INDEXES: tuple[tuple[str, str], ...] = (
+    (_FINGERPRINT_INDEX, "fingerprint"),
+    (_STATUS_INDEX, "status"),
+    (_CREATED_AT_INDEX, "created_at"),
+)
 
 
 @dataclass(frozen=True)
@@ -180,23 +187,24 @@ def upgrade(engine: Engine, *, dry_run: bool = False) -> list[R2MigrationStep]:
     if "security_events" in tables:
         ev_cols = _existing_columns(engine, "security_events")
         indexes = _existing_indexes(engine, "security_events")
-        if ("fingerprint" in ev_cols or dry_run) and _FINGERPRINT_INDEX not in indexes:
-            idx_sql = (
-                f"CREATE INDEX IF NOT EXISTS {_FINGERPRINT_INDEX} "
-                "ON security_events (fingerprint)"
-            )
-            if not dry_run:
-                with engine.begin() as conn:
-                    conn.execute(text(idx_sql))
-            steps.append(
-                R2MigrationStep(
-                    table="security_events",
-                    column="fingerprint",
-                    action="create_index",
-                    sql=idx_sql,
-                    applied=not dry_run,
+        for idx_name, col_name in _SECURITY_EVENT_INDEXES:
+            if (col_name in ev_cols or dry_run) and idx_name not in indexes:
+                idx_sql = (
+                    f"CREATE INDEX IF NOT EXISTS {idx_name} "
+                    f"ON security_events ({col_name})"
                 )
-            )
+                if not dry_run:
+                    with engine.begin() as conn:
+                        conn.execute(text(idx_sql))
+                steps.append(
+                    R2MigrationStep(
+                        table="security_events",
+                        column=col_name,
+                        action="create_index",
+                        sql=idx_sql,
+                        applied=not dry_run,
+                    )
+                )
 
     steps.extend(_backfill_demo_flags(engine, dry_run=dry_run))
     return steps
@@ -207,20 +215,24 @@ def downgrade(engine: Engine, *, dry_run: bool = False) -> list[R2MigrationStep]
     steps: list[R2MigrationStep] = []
     tables = set(inspect(engine).get_table_names())
 
-    if "security_events" in tables and _FINGERPRINT_INDEX in _existing_indexes(engine, "security_events"):
-        drop_idx_sql = f"DROP INDEX IF EXISTS {_FINGERPRINT_INDEX}"
-        if not dry_run:
-            with engine.begin() as conn:
-                conn.execute(text(drop_idx_sql))
-        steps.append(
-            R2MigrationStep(
-                table="security_events",
-                column="fingerprint",
-                action="drop_index",
-                sql=drop_idx_sql,
-                applied=not dry_run,
+    if "security_events" in tables:
+        existing_idx = _existing_indexes(engine, "security_events")
+        for idx_name, col_name in reversed(_SECURITY_EVENT_INDEXES):
+            if idx_name not in existing_idx:
+                continue
+            drop_idx_sql = f"DROP INDEX IF EXISTS {idx_name}"
+            if not dry_run:
+                with engine.begin() as conn:
+                    conn.execute(text(drop_idx_sql))
+            steps.append(
+                R2MigrationStep(
+                    table="security_events",
+                    column=col_name,
+                    action="drop_index",
+                    sql=drop_idx_sql,
+                    applied=not dry_run,
+                )
             )
-        )
 
     specs = (
         ("audit_logs", tuple(reversed(AUDIT_LOGS_R2_COLUMNS))),

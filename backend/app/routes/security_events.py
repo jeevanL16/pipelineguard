@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
@@ -24,14 +24,24 @@ logger = logging.getLogger("pipelineguard.audit")
 
 @router.get("", response_model=list[SecurityEventResponse])
 def list_events(
+    response: Response,
     _user: DashboardUser,
     db: Database,
     pipeline_id: Annotated[Identifier | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     query = apply_demo_filter(db.query(SecurityEvent), SecurityEvent, get_settings())
     if pipeline_id is not None:
         query = query.filter(SecurityEvent.pipeline_id == pipeline_id)
-    return query.order_by(SecurityEvent.id.desc()).all()
+    total = query.count()
+    response.headers["X-Total-Count"] = str(total)
+    return (
+        query.order_by(SecurityEvent.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
 
 @router.post(

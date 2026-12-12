@@ -1,16 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { ArrowDownUp } from "lucide-react";
-import { Button, EmptyState, ErrorPanel, MonoChip, Panel, Skeleton } from "../../ui";
+import { Button, EmptyState, ErrorPanel, LocalTime, MonoChip, Panel, Skeleton } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
 import { ApiError } from "../../services/api";
 import { useAuditLogsQuery } from "../findings/queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
-import {
-  formatAuditTransitionSummary,
-  formatIsoDateTime,
-  formatRelativeTimeAgo,
-} from "../findings/utils";
+import { formatAuditTransitionSummary } from "../findings/utils";
 
 export function AuditLogPage() {
   const navigate = useNavigate();
@@ -82,8 +78,6 @@ export function AuditLogPage() {
             <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
               {records.map((entry) => {
                 const summary = formatAuditTransitionSummary(entry);
-                const iso = formatIsoDateTime(entry.changed_at);
-                const rel = formatRelativeTimeAgo(entry.changed_at);
 
                 return (
                   <li key={entry.id}>
@@ -125,10 +119,10 @@ export function AuditLogPage() {
 
                       <div className="text-right shrink-0 space-y-0.5">
                         <div className="text-[13px] font-medium text-[var(--pg-text)] pg-tnum">
-                          {rel}
+                          <LocalTime iso={entry.changed_at} mode="relative" />
                         </div>
                         <div className="text-[12px] text-[var(--pg-text-muted)] pg-tnum">
-                          {iso}
+                          <LocalTime iso={entry.changed_at} mode="datetime" />
                         </div>
                       </div>
                     </button>

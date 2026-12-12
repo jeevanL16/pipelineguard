@@ -1,11 +1,10 @@
 import React from "react";
-import { Badge, CodePanel, Drawer, Select, useToast } from "../../../ui";
+import { Badge, CodePanel, Drawer, LocalTime, Select, useToast } from "../../../ui";
 import { normalizeSeverity, STATUS_LABELS, STATUS_VERBS } from "../../../rules/severity";
 import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiAuditLog, ApiSecurityEvent } from "../../../services/api";
 import {
   buildEvidenceYamlForEvent,
-  formatIsoDateTime,
   inferRuleForEvent,
 } from "../utils";
 
@@ -218,7 +217,7 @@ export function FindingDrawer({
                     )}
                   </div>
                   <span className="text-[var(--pg-text-muted)] pg-data-md">
-                    {log.actor} · {formatIsoDateTime(log.changed_at)}
+                    {log.actor} · <LocalTime iso={log.changed_at} mode="datetime" />
                   </span>
                 </li>
               ))}

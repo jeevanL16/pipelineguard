@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import logging
 import re
+import threading
 import time
 import uuid
 from collections import deque
@@ -55,6 +56,14 @@ logger = logging.getLogger("pipelineguard.scanner")
 _SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
 _BATCH_SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
 _SCAN_TRANSPORT_OVERRIDE: httpx.BaseTransport | None = None
+_INFLIGHT_SCAN_LOCK = threading.Lock()
+_INFLIGHT_PIPELINES: set[str] = set()
+
+
+def is_pipeline_scan_inflight(pipeline_id: str) -> bool:
+    """Return True if a scan worker currently holds the single-flight lock for pipeline_id."""
+    with _INFLIGHT_SCAN_LOCK:
+        return pipeline_id in _INFLIGHT_PIPELINES
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 
@@ -679,79 +688,89 @@ def run_pipeline_scan_sync(
 ) -> Pipeline | None:
     """Execute a full scan synchronously on an open DB session."""
     cfg = settings or get_settings()
-    pipeline = db.query(Pipeline).filter(Pipeline.pipeline_id == pipeline_id).first()
-    if pipeline is None:
-        return None
-
-    started_at = datetime.now(timezone.utc)
-    pipe_any: Any = pipeline
-    pipe_any.last_scan_status = "running"
-    pipe_any.last_scan_error = None
-    pipe_any.last_scan_at = started_at
-    db.commit()
-    db.refresh(pipeline)
+    with _INFLIGHT_SCAN_LOCK:
+        if pipeline_id in _INFLIGHT_PIPELINES:
+            logger.info("pipeline_scan_skipped_inflight", extra={"pipeline_id": pipeline_id})
+            return db.query(Pipeline).filter(Pipeline.pipeline_id == pipeline_id).first()
+        _INFLIGHT_PIPELINES.add(pipeline_id)
 
     try:
-        commit_sha, fetched = fetch_repository_ci_files(
-            pipeline,
-            cfg,
-            transport_override=transport_override,
-        )
-        branch = (cast(str | None, pipeline.branch) or "main").strip() or "main"
-        if not fetched:
-            reconcile_scan_results(
-                db,
-                pipeline,
-                commit_sha=commit_sha,
-                files_scanned=0,
-                candidates=[],
-                run_risk_score=0,
-                started_at=started_at,
-                branch=branch,
-            )
-        else:
-            candidates, risk_score = _scan_files_in_memory(
-                str(pipeline.pipeline_id),
-                commit_sha,
-                fetched,
-                cfg,
-            )
-            reconcile_scan_results(
-                db,
-                pipeline,
-                commit_sha=commit_sha,
-                files_scanned=len(fetched),
-                candidates=candidates,
-                run_risk_score=risk_score,
-                started_at=started_at,
-                branch=branch,
-            )
+        pipeline = db.query(Pipeline).filter(Pipeline.pipeline_id == pipeline_id).first()
+        if pipeline is None:
+            return None
+
+        started_at = datetime.now(timezone.utc)
+        pipe_any: Any = pipeline
+        pipe_any.last_scan_status = "running"
+        pipe_any.last_scan_error = None
+        pipe_any.last_scan_at = started_at
         db.commit()
         db.refresh(pipeline)
-        logger.info(
-            "pipeline_scan_completed",
-            extra={
-                "pipeline_id": pipeline.pipeline_id,
-                "files": pipeline.last_scan_files,
-                "status": pipeline.last_scan_status,
-            },
-        )
-        return pipeline
-    except Exception as exc:
-        db.rollback()
-        failed_pipe = db.query(Pipeline).filter(Pipeline.pipeline_id == pipeline_id).first()
-        if failed_pipe is None:
-            return None
-        err_text = exc.message if isinstance(exc, GitHubClientError) else str(exc)
-        safe_err = redact_secret_text(err_text).strip()[:500] or "Repository scan failed"
-        failed_any: Any = failed_pipe
-        failed_any.last_scan_status = "failed"
-        failed_any.last_scan_error = safe_err
-        failed_any.last_scan_at = datetime.now(timezone.utc)
-        db.commit()
-        db.refresh(failed_pipe)
-        logger.warning("pipeline_scan_failed")
-        return failed_pipe
+
+        try:
+            commit_sha, fetched = fetch_repository_ci_files(
+                pipeline,
+                cfg,
+                transport_override=transport_override,
+            )
+            branch = (cast(str | None, pipeline.branch) or "main").strip() or "main"
+            if not fetched:
+                reconcile_scan_results(
+                    db,
+                    pipeline,
+                    commit_sha=commit_sha,
+                    files_scanned=0,
+                    candidates=[],
+                    run_risk_score=0,
+                    started_at=started_at,
+                    branch=branch,
+                )
+            else:
+                candidates, risk_score = _scan_files_in_memory(
+                    str(pipeline.pipeline_id),
+                    commit_sha,
+                    fetched,
+                    cfg,
+                )
+                reconcile_scan_results(
+                    db,
+                    pipeline,
+                    commit_sha=commit_sha,
+                    files_scanned=len(fetched),
+                    candidates=candidates,
+                    run_risk_score=risk_score,
+                    started_at=started_at,
+                    branch=branch,
+                )
+            db.commit()
+            db.refresh(pipeline)
+            logger.info(
+                "pipeline_scan_completed",
+                extra={
+                    "pipeline_id": pipeline.pipeline_id,
+                    "files": pipeline.last_scan_files,
+                    "status": pipeline.last_scan_status,
+                },
+            )
+            return pipeline
+        except Exception as exc:
+            db.rollback()
+            failed_pipe = db.query(Pipeline).filter(Pipeline.pipeline_id == pipeline_id).first()
+            if failed_pipe is None:
+                return None
+            err_text = exc.message if isinstance(exc, GitHubClientError) else str(exc)
+            safe_err = redact_secret_text(err_text).strip()[:500] or "Repository scan failed"
+            failed_any: Any = failed_pipe
+            failed_any.last_scan_status = "failed"
+            failed_any.last_scan_error = safe_err
+            failed_any.last_scan_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(failed_pipe)
+            logger.warning("pipeline_scan_failed")
+            return failed_pipe
+    finally:
+        with _INFLIGHT_SCAN_LOCK:
+            _INFLIGHT_PIPELINES.discard(pipeline_id)
 
 
 def recover_stale_pipeline_scans(db: Session) -> int:

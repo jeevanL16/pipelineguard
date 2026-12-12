@@ -14,7 +14,7 @@ class SecurityEvent(Base):
     event_type = Column(String(100), nullable=False)
     severity = Column(String(20), nullable=False)
     risk_score = Column(Integer, nullable=False, default=0)
-    status = Column(String(30), nullable=False, default="OPEN")
+    status = Column(String(30), nullable=False, default="OPEN", index=True)
     description = Column(Text, nullable=False)
     file_path = Column(String(500), nullable=True)
     line_number = Column(Integer, nullable=True)
@@ -27,4 +27,5 @@ class SecurityEvent(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+        index=True,
     )
