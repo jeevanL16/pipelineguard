@@ -1,5 +1,5 @@
 # Multi-stage, hardened non-root container for PipelineGuard Backend + Security Core
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS dashboard-builder
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS dashboard-builder
 WORKDIR /src
 COPY pyproject.toml /pyproject.toml
 COPY dashboard/package.json dashboard/package-lock.json ./
@@ -15,12 +15,16 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY backend/requirements.txt /build/backend/requirements.txt
 COPY security/workflow/requirements.txt /build/security/workflow/requirements.txt
-RUN pip install --no-cache-dir --upgrade pip==26.0.1 && \
+RUN pip install --no-cache-dir --upgrade pip==26.0.1 setuptools==84.2.1 wheel==0.48.0 && \
     pip install --no-cache-dir -r /build/backend/requirements.txt -r /build/security/workflow/requirements.txt
 
 FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS runtime
 
-RUN groupadd --gid 10001 appgroup && \
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir --upgrade pip==26.0.1 setuptools==84.2.1 wheel==0.48.0 && \
+    groupadd --gid 10001 appgroup && \
     useradd --uid 10001 --gid appgroup --home-dir /app --shell /usr/sbin/nologin appuser && \
     mkdir -p /app && chown 10001:10001 /app
 

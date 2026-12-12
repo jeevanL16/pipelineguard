@@ -1,0 +1,34 @@
+# PipelineGuard root Gitleaks policy
+# Extends all built-in Gitleaks detectors (useDefault = true) and allowlists
+# ONLY intentionally vulnerable lab workflows, synthetic dummy secret fixtures,
+# test suites that exercise redaction/detection, and 3 early placeholder commits
+# on backend/.env.example (replaced in HEAD with non-secret comments).
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Intentionally vulnerable CI labs, synthetic secret test fixtures, and unit tests"
+paths = [
+  '''^security/workflow/labs/''',
+  '''^security/workflow/tests/''',
+  '''^security/secrets/test/''',
+  '''^security/secrets/tests/''',
+  '''^security/secrets/protection/tests/''',
+  '''^security/secrets/protection/secrets_policy\.example\.yml$''',
+  '''^security/secrets/README\.md$''',
+  '''^security/response/tests/''',
+  '''^security/access/tests/''',
+  '''^security/artifacts/tests/''',
+  '''^security/artifacts/integrity/tests/''',
+  '''^security/ci/tests/''',
+  '''^backend/tests/''',
+  '''^backend/seed\.py$''',
+  '''^dashboard/scripts/verifyBundleIsolation\.mjs$''',
+  '''^dashboard/design/reference/overview-reference\.py$''',
+]
+commits = [
+  "95b6af04114ada51e368bbc23c1c73aad1683dce",
+  "72e4a7a668fdfc7475b721c141526b10c7567d20",
+  "df6b8667650a4534175e09b08727e90415281762",
+]

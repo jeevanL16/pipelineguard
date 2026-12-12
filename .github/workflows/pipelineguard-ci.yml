@@ -299,11 +299,15 @@ jobs:
       - name: Run PostgreSQL backup, restore drill, and preflight check
         env:
           PGPASSWORD: ci_ephemeral_pg_password
+          PYTHONPATH: backend:.
           DATABASE_URL: postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_test
         run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y postgresql-client-16
+          python -c "from app.database import engine; from app.integrations import ensure_g1_schema_preflight; ensure_g1_schema_preflight(engine)"
           psql -h 127.0.0.1 -U pguser -d pipelineguard_test -c "SELECT COUNT(*) FROM pipelines;"
           python -m backend.app.migrate upgrade --database-url "$DATABASE_URL" --json
           pg_dump -h 127.0.0.1 -U pguser -Fc --no-owner --no-acl -d pipelineguard_test -f /tmp/pg_backup.dump
+          dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_restore_drill
           createdb -h 127.0.0.1 -U pguser pipelineguard_restore_drill
           pg_restore -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill --no-owner --no-acl /tmp/pg_backup.dump
           PIPELINEGUARD_ENV=production \
@@ -322,7 +326,9 @@ jobs:
       - name: Run 20-pipeline / 5,000-finding load benchmark against PostgreSQL 16
         env:
           PGPASSWORD: ci_ephemeral_pg_password
+          PYTHONPATH: backend:.
         run: |
+          dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_bench
           createdb -h 127.0.0.1 -U pguser pipelineguard_bench
           python scripts/load_benchmark.py --database-url "postgresql+psycopg2://pguser:ci_ephemeral_pg_password@127.0.0.1:5432/pipelineguard_bench"
           dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_bench
@@ -660,7 +666,7 @@ jobs:
         run: |
           mkdir -p sboms
           python -m pip install --upgrade pip
-          pip install cyclonedx-bom==5.1.0
+          pip install cyclonedx-bom==9.0.2
           cyclonedx-py requirements backend/requirements.txt --of JSON -o sboms/backend-sbom.cdx.json
           cyclonedx-py requirements security/workflow/requirements.txt --of JSON -o sboms/workflow-sbom.cdx.json
           npm --prefix dashboard sbom --sbom-format=cyclonedx --package-lock-only --omit=dev > sboms/dashboard-sbom.cdx.json
