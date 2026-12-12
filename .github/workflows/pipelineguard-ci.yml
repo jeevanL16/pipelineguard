@@ -304,25 +304,31 @@ jobs:
           python -c "from app.database import engine; from app.integrations import ensure_g1_schema_preflight; ensure_g1_schema_preflight(engine)"
           python -m backend.app.migrate upgrade --database-url "$DATABASE_URL" --json
 
-      - name: Run pg_dump backup and restore drill using postgres:16-alpine client
+      - name: Run pg_dump backup using postgres:16-alpine client
         env:
           PGPASSWORD: ci_ephemeral_pg_password
           PG_IMAGE: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
         run: |
-          set -ex
           docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
             psql -h 127.0.0.1 -U pguser -d pipelineguard_test -c "SELECT COUNT(*) FROM pipelines;"
-          docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" -v /tmp:/backup "$PG_IMAGE" \
-            pg_dump -h 127.0.0.1 -U pguser -Fc --no-owner --no-acl -d pipelineguard_test -f /backup/pg_backup.dump
           docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
-            dropdb -h 127.0.0.1 -U pguser --if-exists pipelineguard_restore_drill
+            pg_dump -h 127.0.0.1 -U pguser -Fp --no-owner --no-acl pipelineguard_test > /tmp/pg_backup.sql
+          ls -lh /tmp/pg_backup.sql
+
+      - name: Create scratch DB and restore pg_dump backup
+        env:
+          PGPASSWORD: ci_ephemeral_pg_password
+          PG_IMAGE: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+        run: |
           docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
-            createdb -h 127.0.0.1 -U pguser pipelineguard_restore_drill
-          docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" -v /tmp:/backup "$PG_IMAGE" \
-            pg_restore -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill --no-owner --no-acl --exit-on-error /backup/pg_backup.dump
+            dropdb --maintenance-db=pipelineguard_test -h 127.0.0.1 -U pguser --if-exists pipelineguard_restore_drill
+          docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
+            createdb --maintenance-db=pipelineguard_test -h 127.0.0.1 -U pguser pipelineguard_restore_drill
+          docker run --rm -i --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
+            psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill < /tmp/pg_backup.sql >/dev/null
           docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" "$PG_IMAGE" \
             psql -h 127.0.0.1 -U pguser -d pipelineguard_restore_drill -tAc "SELECT COUNT(*) FROM pipelines;"
-          rm -f /tmp/pg_backup.dump
+          rm -f /tmp/pg_backup.sql
 
       - name: Run preflight check against restored PostgreSQL database
         env:
