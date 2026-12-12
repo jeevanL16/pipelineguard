@@ -6,7 +6,7 @@ description: Design system for the PipelineGuard landing page and dashboard. Evi
 
 # PipelineGuard design system: Gatehouse (v2)
 
-Last reviewed 2026-11-25. Built on the v1 Gatehouse concept and the current frontend catalog, then extended after checking the DESIGN.md spec, current browser support and current form-UX research (see Sources).
+Last reviewed 2026-12-12. Built on the v1 Gatehouse concept and the current frontend catalog, then extended after checking the DESIGN.md spec, current browser support and current form-UX research (see Sources).
 
 ## Overview
 
@@ -30,7 +30,7 @@ Last reviewed 2026-11-25. Built on the v1 Gatehouse concept and the current fron
 | Glassmorphic cards, glow, blur | Tonal layers and 1px lines; shadow only on overlays |
 | Pulsing "Live Guard Active", radar pulse, "Telemetry Live" | Static status plus "Updated 12s ago". No idle motion |
 | Hero banner with a big risk number | "Needs attention" queue ranked by severity, then age |
-| Dual-area gradient chart | One line, one threshold, labelled endpoints |
+| Dual-area gradient chart | One gate threshold and the last matching recorded scan per pipeline |
 | Eight page names in the tree, ten in the sidebar, two names per page | One canonical name per concept (see Voice) |
 | Custom history manager in `App.jsx` | URL-driven router, lazy route per feature |
 | One central `useDashboardData` hook | Per-feature queries with background refresh and optimistic updates |
@@ -47,140 +47,91 @@ Last reviewed 2026-11-25. Built on the v1 Gatehouse concept and the current fron
 
 Dark is the reference theme for the dashboard. Both themes ship from the same token names, follow `prefers-color-scheme`, and have a three-way toggle (System, Light, Dark). The landing hero code panel stays dark in both themes. Top-level `primary`, `primary-hover` and `on-primary` are the dark-theme values; `colors.light.*` overrides them.
 
-- **Primary, verdigris (#5CC9B0 dark, #0B6F5F light):** verified, protected, primary action, focus ring, links, the verification seal.
-- **Canvas, petrol (#0E181D dark, #F4F7F6 light):** page background. A cool paper in light mode, not cream.
-- **Panel (#142329 dark, #FFFFFF light):** tables, forms, drawers, dialogs.
-- **Raised (#1B2F36 dark, #E8EEEC light):** hover rows, selected chips, toasts, tooltips.
-- **Text, bone (#E9EFEC dark, #10201F light):** body and headings. Muted text is for secondary information only.
-- **Severity set:** critical red, high orange, medium amber, low blue, info grey. Each is always paired with a text label and an icon shape. Colour is never the only signal.
+The source of truth is [tokens.css](dashboard/src/styles/tokens.css). Dark mode uses canvas `#0B0F14`, panel `#11161D`, raised surface `#19212B`, borders `#1F2933`, text `#E6EDF3`, and muted text `#8B98A5`. Light mode uses cool off-white canvas, white panels, and dark ink. Both use the same roles with theme-specific values.
 
-```yaml
-colors:
-  primary: "#5CC9B0"
-  primary-hover: "#7FD6C2"
-  on-primary: "#0A1317"
-  scrim: "rgba(0, 0, 0, 0.6)"
-  dark:
-    canvas: "#0E181D"
-    panel: "#142329"
-    raised: "#1B2F36"
-    line: "#2A4048"
-    line-strong: "#628089"
-    text: "#E9EFEC"
-    text-muted: "#93A8AD"
-    critical: "#FF7A7A"
-    high: "#FF9F5A"
-    medium: "#F0C75E"
-    low: "#7FB2E5"
-    info: "#93A8AD"
-    pass: "#5CC9B0"
-    critical-tint: "#3A3136"
-    high-tint: "#3A3731"
-    medium-tint: "#373D31"
-    low-tint: "#253A47"
-    pass-tint: "#203E3F"
-  light:
-    primary: "#0B6F5F"
-    on-primary: "#FFFFFF"
-    canvas: "#F4F7F6"
-    panel: "#FFFFFF"
-    raised: "#E8EEEC"
-    line: "#CBD6D3"
-    line-strong: "#6F8782"
-    text: "#10201F"
-    text-muted: "#4A5F5C"
-    critical: "#C4262E"
-    high: "#A94A0C"
-    medium: "#8A6410"
-    low: "#1F5FA8"
-    info: "#4A5F5C"
-    pass: "#0B6F5F"
-    critical-tint: "#F9E9EA"
-    high-tint: "#F6EDE7"
-    medium-tint: "#F3F0E7"
-    low-tint: "#E9EFF6"
-    pass-tint: "#E7F1EF"
-```
+Use one restrained cyan accent for links, focus, active stages, and primary actions. Critical red, high orange, medium amber, and low blue have distinct labels and shapes. Green is reserved for passing checks. Use 1px borders and 4px or 6px surface corners. Overlay shadows are subtle. Navigation uses an opaque surface.
 
-Contrast rules: every text pair is at least 4.5:1 on the surface it is used on, and `line-strong` is at least 3:1 against panel and canvas so input borders stay visible. Light `high` text must not be placed on `raised`. Run `npx @google/design.md lint DESIGN.md` after any colour change.
+Diagram labels are HTML outside the icons, wrap, and stay at least 12px at each breakpoint. Text targets 4.5:1 contrast and diagram graphics target 3:1. Stage playback is optional and stays static under reduced motion. Landing sections render as their code loads, with no scroll-reveal dependency. Adjacent section content stays within a 96px vertical gap.
 
-Theme switching: generate CSS variables from the `light` and `dark` groups under `:root[data-theme="light"]` and `:root[data-theme="dark"]`, with a `prefers-color-scheme` default when no choice is stored. An inline script in `index.html` sets `data-theme` before first paint so there is no flash. Support `forced-colors` and `prefers-contrast: more` (stronger `line`, no tints as the only separator).
+## Console evidence
+
+Show current counts in a compact stat strip. Do not infer changes from creation dates. Only show a delta when two real scan records can be compared and label it ?since previous scan?. The gate row uses the completed scan run for the pipeline and recorded SHA. Mark scores of 70 or higher as BLOCK and lower scores as PASS. Leave the decision unavailable without a matching scan. Show open severity distribution, top rules, open findings by recorded source file, and the Needs attention evidence card. Use a dense findings table with sticky filters and literal rule IDs, source locations, and tabular risk scores.
 
 ## Typography
 
 One family for reading, one for literal machine strings. The headline itself is the visual element on the landing page.
 
-- **Instrument Sans** for headlines, interface and body. Display sizes use weight 600 with tight tracking. Below 640px use the `-sm` variants of display-xl, display-lg and headline-lg.
+- **Inter** for headlines, interface and body. Display sizes use weight 600 with tight tracking. Below 640px use the `-sm` variants of display-xl, display-lg and headline-lg.
 - **JetBrains Mono** only for things that are literally code or machine output: YAML, commands, SHA-256 digests, run IDs, rule IDs. Never for generic labels or decoration.
 - Sentence case everywhere. No all-caps labels, no tracked-out eyebrows.
 - Line length under 68 characters for prose. Tables use tabular numerals.
-- Load both from Google Fonts (or self-host) with `font-display: swap`, subset to Latin, and preload only the 600 and 400 weights of Instrument Sans. Define a metric-matched fallback (`size-adjust`) so the swap does not shift layout.
+- Self-host Latin Inter and JetBrains Mono with `font-display: swap`. Preload the shared variable Inter file and use metric-matched fallbacks.
 - Code uses ligatures off. Line numbers in code are `text-muted`, right-aligned, non-selectable.
 
 ```yaml
 typography:
   display-xl:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 64px
     fontWeight: 600
     lineHeight: 1.02
     letterSpacing: -0.03em
   display-lg:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 48px
     fontWeight: 600
     lineHeight: 1.05
     letterSpacing: -0.025em
   headline-lg:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 32px
     fontWeight: 600
     lineHeight: 1.15
     letterSpacing: -0.02em
   headline-md:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 24px
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: -0.015em
   headline-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 18px
     fontWeight: 600
     lineHeight: 1.3
   body-lg:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 18px
     fontWeight: 400
     lineHeight: 1.6
   body-md:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 16px
     fontWeight: 400
     lineHeight: 1.6
   body-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.5
   label-lg:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 15px
     fontWeight: 500
     lineHeight: 1
   label-md:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 14px
     fontWeight: 500
     lineHeight: 1.2
   label-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 12px
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: 0.01em
   data-md:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 14px
     fontWeight: 500
     lineHeight: 1.4
@@ -196,19 +147,19 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
   display-xl-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 40px
     fontWeight: 600
     lineHeight: 1.05
     letterSpacing: -0.03em
   display-lg-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 34px
     fontWeight: 600
     lineHeight: 1.1
     letterSpacing: -0.025em
   headline-lg-sm:
-    fontFamily: Instrument Sans
+    fontFamily: Inter
     fontSize: 26px
     fontWeight: 600
     lineHeight: 1.2
@@ -566,7 +517,7 @@ components:
 ## Brand mark and assets
 
 - **Mark:** a gate. Two vertical posts and a lintel on a 24px grid, with a 4px notch cut into the lintel centre. Posts and lintel use `text`; only the notch is verdigris (it is the "checked" part). One-colour version for favicons and small sizes.
-- **Wordmark:** "PipelineGuard" in Instrument Sans 600, tight tracking, no tagline lockup.
+- **Wordmark:** "PipelineGuard" in Inter 600, tight tracking, no tagline lockup.
 - **Imagery:** none. The product is the image. Product screenshots are real, in both themes, captured by the Playwright screenshot job rather than by hand.
 - **Open Graph image:** a static render of the hero in its final state (flagged lines, findings and seal). Regenerated in CI so it never shows an outdated UI.
 - **Favicon:** the gate mark; add a small critical shape badge variant for the browser tab when open critical findings exist (static, not animated).

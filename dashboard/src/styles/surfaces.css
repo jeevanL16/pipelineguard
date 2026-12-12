@@ -15,9 +15,8 @@
 
 .pg-sticky-bar {
   z-index: var(--pg-z-sticky);
-  background: color-mix(in srgb, var(--pg-canvas), transparent 7%);
+  background: var(--pg-canvas);
   border-bottom: 1px solid var(--pg-line);
-  backdrop-filter: blur(var(--pg-glass-blur));
 }
 
 .pg-section-link {
@@ -96,7 +95,7 @@
 }
 
 .pg-console-topbar {
-  min-block-size: 56px;
+  min-block-size: var(--pg-console-toolbar-height);
   padding-inline: var(--pg-gutter);
 }
 
@@ -172,12 +171,26 @@
 }
 
 @keyframes pg-quick-fade { from { opacity: 0; } to { opacity: 1; } }
-.pg-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pg-space-sm); }
-.pg-kpi { position: relative; padding: var(--pg-space-md); min-inline-size: 0; }
-.pg-kpi dt { color: var(--pg-text-muted); font-size: var(--pg-type-small); }
-.pg-kpi-value { font: 550 var(--pg-type-title)/1.2 var(--pg-font-mono); display: block; margin-block: var(--pg-space-xs); }
-.pg-kpi svg { inline-size: min(92px, 100%); block-size: 22px; color: var(--pg-primary); margin-block: var(--pg-space-xs); }
-
+.pg-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--pg-line);
+  border-radius: var(--pg-radius-md);
+  overflow: hidden;
+  background: var(--pg-line);
+}
+.pg-kpi { padding: 8px 12px; min-inline-size: 0; background: var(--pg-panel); }
+.pg-kpi dt { color: var(--pg-text-muted); font-size: var(--pg-type-caption); }
+.pg-kpi-value { font: 500 1.25rem/1.4 var(--pg-font-mono); font-variant-numeric: tabular-nums; }
+.pg-findings-filters {
+  position: sticky;
+  top: var(--pg-console-toolbar-height);
+  z-index: 5;
+  padding-block: 8px;
+  background: var(--pg-canvas);
+  border-block-end: 1px solid var(--pg-line);
+}
 @media (min-width: 640px) {
   .pg-toolbar-icon.pg-console-menu { display: none; }
   .pg-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -186,13 +199,4 @@
 @media (max-width: 639px) {
   .pg-toolbar-icon { min-inline-size: 44px; min-block-size: 44px; }
   .pg-console-drawer nav a, .pg-theme-choice, .pg-filter-chip { min-block-size: 44px; }
-}
-
-[data-iso-scene] :is(polygon, line, rect)[stroke] {
-  vector-effect: non-scaling-stroke;
-}
-
-[data-iso-scene] [data-label]:focus-visible rect {
-  stroke: var(--pg-primary);
-  stroke-width: 2;
 }

@@ -1,17 +1,16 @@
+import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
+import { Badge } from "../../ui/Badge";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { DeferredRiskTrend } from "./DeferredRiskTrend";
 import { OverviewMetric } from "./OverviewMetric";
 import { NavLink, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import {
   DecisionList,
   ErrorPanel,
   Panel,
-  PipelineRiskList,
   Skeleton,
   useToast,
 } from "../../ui";
 import { SeverityShapeIcon } from "../../ui/Badge";
-import { CI_GATE_THRESHOLD } from "../../rules/analyzer";
 import { ApiError, type ApiSecurityEvent } from "../../services/api";
 import {
   rankNeedsAttention,
@@ -26,7 +25,9 @@ import { ConnectRepositoryForm } from "../pipelines/components/ConnectRepository
 import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
   formatOpenDurationPhrase,
-  groupPipelineRiskSummaries,
+  formatIsoDate,
+  formatRelativeTimeAgo,
+  inferRuleForEvent,
 } from "../findings/utils";
 
 export function OverviewPage() {
@@ -41,7 +42,6 @@ export function OverviewPage() {
   const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
 
-  const [metricsDate] = useState(Date.now);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -175,39 +175,25 @@ export function OverviewPage() {
   }, [oldestTimestamp, openEvents.length]);
 
   const totalOpenForBar = criticalCount + highCount + mediumCount + lowCount;
-  const barSegments = useMemo(() => {
-    if (totalOpenForBar === 0) return [];
-    const defs = [
-      { key: "critical", count: criticalCount, label: `${criticalCount} critical`, color: "var(--pg-critical)", shape: "diamond" as const },
-      { key: "high", count: highCount, label: `${highCount} high`, color: "var(--pg-high)", shape: "triangle" as const },
-      { key: "medium", count: mediumCount, label: `${mediumCount} medium`, color: "var(--pg-medium)", shape: "square" as const },
-      { key: "low", count: lowCount, label: `${lowCount} low`, color: "var(--pg-low)", shape: "circle" as const },
-    ];
-    let cumPct = 0;
-    return defs.map((s) => {
-      const pct = (s.count / totalOpenForBar) * 100;
-      const startPct = cumPct;
-      if (s.count > 0) cumPct += pct;
-      return {
-        ...s,
-        pct,
-        startPct,
-      };
-    });
-  }, [criticalCount, highCount, lowCount, mediumCount, totalOpenForBar]);
-
-  const nonZeroSegments = barSegments.filter((s) => s.count > 0);
-  const lastNonZeroStart =
-    nonZeroSegments.length > 0 ? nonZeroSegments[nonZeroSegments.length - 1].startPct : 0;
-  const canAlignLegendToSegments =
-    nonZeroSegments.length > 0 &&
-    nonZeroSegments.every((s) => s.pct >= 18) &&
-    !(lowCount === 0 && lastNonZeroStart > 80);
-
-  const pipelineRiskRows = useMemo(
-    () => groupPipelineRiskSummaries(scopedPipelines, events),
-    [events, scopedPipelines]
-  );
+  const barSegments = [
+    { key: "critical", count: criticalCount, shape: "diamond" },
+    { key: "high", count: highCount, shape: "triangle" },
+    { key: "medium", count: mediumCount, shape: "square" },
+    { key: "low", count: lowCount, shape: "circle" },
+  ] as const;
+  const topRules = countFindings(openEvents, (event) =>
+    inferRuleForEvent(event)?.id ?? (/^PG-/.test(event.event_type) ? event.event_type : null));
+  const workflowFiles = countFindings(openEvents, (event) => event.file_path);
+  const scanRuns = new Map<number, (typeof runs)[number]>();
+  const pipelinesById = new Map(scopedPipelines.map((pipeline) => [pipeline.id, pipeline]));
+  for (const run of runs) {
+    const pipeline = pipelinesById.get(run.pipeline_id);
+    if (!pipeline || pipeline.last_scan_status !== "done" || !pipeline.last_scan_ref ||
+      !run.run_id.startsWith(`scan-${pipeline.last_scan_ref.slice(0, 8)}-`) ||
+      typeof run.risk_score !== "number") continue;
+    const recorded = scanRuns.get(run.pipeline_id);
+    if (!recorded || run.id > recorded.id) scanRuns.set(run.pipeline_id, run);
+  }
 
   const recentDecisions = useMemo(
     () =>
@@ -220,32 +206,6 @@ export function OverviewPage() {
         .slice(0, 3),
     [auditLogs]
   );
-
-  // Run risk chart only when >= 5 real recorded date points exist (DESIGN.md & brief §2.5)
-  const chartData = useMemo(() => {
-    const byDay = new Map<string, { sum: number; count: number; ts: number }>();
-    for (const evt of events) {
-      const rawDate = evt.timestamp || evt.created_at;
-      const ms = rawDate ? Date.parse(rawDate) : NaN;
-      if (Number.isNaN(ms)) continue;
-      const d = new Date(ms);
-      const dayKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-      const existing = byDay.get(dayKey);
-      if (existing) {
-        existing.sum += evt.risk_score;
-        existing.count += 1;
-      } else {
-        byDay.set(dayKey, { sum: evt.risk_score, count: 1, ts: ms });
-      }
-    }
-    return Array.from(byDay.entries())
-      .sort((a, b) => a[1].ts - b[1].ts)
-      .slice(-14)
-      .map(([day, agg]) => ({
-        day: day.slice(5),
-        risk: Math.round(agg.sum / agg.count),
-      }));
-  }, [events]);
 
   const handleMarkResolved = async (evt: ApiSecurityEvent) => {
     const prev = (evt.status || "OPEN") as "OPEN" | "INVESTIGATING" | "RESOLVED" | "FALSE_POSITIVE";
@@ -386,7 +346,7 @@ export function OverviewPage() {
                   ? `No CI files found in ${selectedPipelineMeta.pipeline_id}.`
                   : selectedPipelineMeta.last_scan_status === "never"
                   ? `${selectedPipelineMeta.pipeline_id} has not been scanned yet.`
-                  : `${selectedPipelineMeta.pipeline_id} passed workflow checks (${selectedPipelineMeta.last_scan_files ?? 0} files scanned).`
+                  : `No open findings for ${selectedPipelineMeta.pipeline_id}.`
                 : `No open findings across ${pipelines.length} connected pipeline${pipelines.length === 1 ? "" : "s"}.`}
             </h2>
             <p className="text-[15px] leading-[1.5] text-[var(--pg-text-muted)] m-0">
@@ -396,81 +356,57 @@ export function OverviewPage() {
 
         </div>
         <dl className="pg-kpis" aria-label="Pipeline metrics">
-          <OverviewMetric label="Open findings" dates={openEvents.map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
-          <OverviewMetric label={selectedPipelineId ? "Selected pipeline" : "Connected pipelines"} dates={scopedPipelines.map((item) => item.created_at)} now={metricsDate} />
-          <OverviewMetric label="Recorded runs" dates={runs.map((item) => item.started_at ?? item.created_at)} now={metricsDate} />
-          <OverviewMetric label="Open critical" dates={openEvents.filter((item) => item.severity.toUpperCase() === "CRITICAL").map((item) => item.timestamp ?? item.created_at)} now={metricsDate} />
+          <OverviewMetric label="Open findings" value={eventsQuery.isSuccess ? openEvents.length : null} />
+          <OverviewMetric label={selectedPipelineId ? "Selected pipelines" : "Connected pipelines"} value={pipelinesQuery.isSuccess ? scopedPipelines.length : null} />
+          <OverviewMetric label="Recorded runs" value={runsQuery.isSuccess ? runs.length : null} />
+          <OverviewMetric label="Open critical" value={eventsQuery.isSuccess ? criticalCount : null} />
         </dl>
 
-        {/* Stacked severity bar + legend */}
-        <div className="space-y-2.5">
-          <div
-            className="w-full h-3 rounded-[6px] overflow-hidden flex gap-0.5 bg-[var(--pg-raised)]"
-            role="img"
-            aria-label={`Open severity distribution: ${criticalCount} critical, ${highCount} high, ${mediumCount} medium, ${lowCount} low`}
-          >
-            {nonZeroSegments.map((seg) => (
-              <div
-                key={seg.key}
-                style={{
-                  width: `${seg.pct}%`,
-                  backgroundColor: seg.color,
-                }}
-              />
+        <div className="space-y-2">
+          <div className="flex h-2 overflow-hidden rounded-[4px] bg-[var(--pg-raised)]" aria-hidden="true">
+            {barSegments.map(({ key, count }) => count > 0 && (
+              <span key={key} style={{ flexGrow: count, backgroundColor: `var(--pg-${key})` }} />
             ))}
           </div>
-
-          {canAlignLegendToSegments ? (
-            <div className="hidden md:block relative h-5 text-[13px] font-medium">
-              {nonZeroSegments.map((seg) => (
-                <div
-                  key={seg.key}
-                  style={{ left: `${seg.startPct}%` }}
-                  className="absolute top-0 flex items-center gap-1.5"
-                >
-                  <span style={{ color: seg.color }}>
-                    <SeverityShapeIcon shape={seg.shape} />
-                  </span>
-                  <span className="text-[var(--pg-text)] pg-tnum whitespace-nowrap">
-                    {seg.label}
-                  </span>
-                </div>
-              ))}
-              {lowCount === 0 && (
-                <div className="absolute top-0 right-0 flex items-center gap-1.5 text-[var(--pg-text-muted)]">
-                  <span style={{ color: "var(--pg-low)" }}>
-                    <SeverityShapeIcon shape="circle" />
-                  </span>
-                  <span className="pg-tnum whitespace-nowrap">0 low</span>
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          <div
-            className={`${
-              canAlignLegendToSegments ? "md:hidden" : ""
-            } flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] font-medium`}
-          >
-            {barSegments.map((seg) => (
-              <div key={seg.key} className="flex items-center gap-1.5">
-                <span style={{ color: seg.color }}>
-                  <SeverityShapeIcon shape={seg.shape} />
-                </span>
-                <span
-                  className={
-                    seg.count > 0
-                      ? "text-[var(--pg-text)] pg-tnum"
-                      : "text-[var(--pg-text-muted)] pg-tnum"
-                  }
-                >
-                  {seg.label}
-                </span>
-              </div>
+          <ul aria-label="Open severity distribution" className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+            {barSegments.map(({ key, count, shape }) => (
+              <li key={key} className="flex items-center gap-1.5">
+                <span style={{ color: `var(--pg-${key})` }}><SeverityShapeIcon shape={shape} /></span>
+                <span><span className="pg-mono pg-tnum">{count}</span> {key}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
+
+      <Panel className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="pg-headline-sm">Pipeline gates</h2>
+          <p className="pg-body-sm pg-muted">Blocks at <span className="pg-mono">{CI_GATE_THRESHOLD}/100</span> or higher</p>
+        </div>
+        {pipelinesQuery.isLoading || runsQuery.isLoading ? <Skeleton height="72px" /> :
+          runsQuery.isError ? <ErrorPanel message="Scan runs could not be loaded." onRetry={() => runsQuery.refetch()} /> :
+          <ul className="divide-y divide-[var(--pg-line)]" aria-label="Gate status across pipelines">
+            {scopedPipelines.map((pipeline) => {
+              const score = scanRuns.get(pipeline.id)?.risk_score;
+              const blocked = typeof score === "number" && score >= CI_GATE_THRESHOLD;
+              const hasScore = typeof score === "number";
+              return <li key={pipeline.id} className="grid gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <NavLink className="self-center break-all pg-code-sm text-[var(--pg-primary)] hover:underline"
+                  to={`/app/findings?pipeline=${encodeURIComponent(pipeline.pipeline_id)}`}>{pipeline.pipeline_id}</NavLink>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {hasScore ? <><Badge severity={blocked ? "CRITICAL" : "PASS"} label={blocked ? "BLOCK" : "PASS"} />
+                    <span className="pg-code-sm pg-tnum">{score}/100</span></> :
+                    <span className="pg-body-sm pg-muted">No completed scan score</span>}
+                  {pipeline.last_scan_at && <time className="pg-body-sm pg-muted" dateTime={pipeline.last_scan_at}
+                    title={formatIsoDate(pipeline.last_scan_at)}>{formatRelativeTimeAgo(pipeline.last_scan_at)}</time>}
+                  {pipeline.last_scan_ref && <code className="pg-code-sm pg-muted"
+                    title={pipeline.last_scan_ref}>{pipeline.last_scan_ref.slice(0, 8)}</code>}
+                </div>
+              </li>;
+            })}
+          </ul>}
+      </Panel>
 
       {/* Main 8/4 Desktop Split: Needs attention (8 cols) | Pipeline risk + Recent decisions (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -487,43 +423,8 @@ export function OverviewPage() {
         </div>
 
         <div className="xl:col-span-4 space-y-6 min-w-0">
-          <Panel className="space-y-4">
-            <div>
-              <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
-                Pipeline risk against the gate
-              </h2>
-              <p className="text-[13px] leading-[1.4] text-[var(--pg-text-muted)] m-0 mt-0.5">
-                Highest finding score per pipeline
-              </p>
-            </div>
-
-            {pipelinesQuery.isLoading || eventsQuery.isLoading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="space-y-1.5">
-                    <Skeleton width="55%" height="14px" />
-                    <Skeleton width="100%" height="8px" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <PipelineRiskList
-                rows={pipelineRiskRows.slice(0, 5)}
-                threshold={CI_GATE_THRESHOLD}
-              />
-            )}
-
-            {scopedPipelines.length > 5 && (
-              <div className="pt-1">
-                <NavLink
-                  to="/app/pipelines"
-                  className="text-[13px] font-medium text-[var(--pg-primary)] hover:underline no-underline"
-                >
-                  View all pipelines
-                </NavLink>
-              </div>
-            )}
-          </Panel>
+          <FindingBreakdown heading="Top open rules" rows={topRules} empty="No open findings with a rule ID." />
+          <FindingBreakdown heading="Open findings by workflow file" rows={workflowFiles} empty="No open findings with a recorded file path." />
 
           <Panel className="space-y-2.5">
             <h2 className="text-[18px] leading-[1.3] font-semibold text-[var(--pg-text)] m-0">
@@ -564,32 +465,6 @@ export function OverviewPage() {
           </Panel>
         </div>
       </div>
-
-      {chartData.length >= 2 ? (
-        <Panel data-run-risk-chart="true" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">
-                Run risk by date
-              </h2>
-              <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-0.5">
-                Mean risk score across recorded findings against the {CI_GATE_THRESHOLD}-point CI gate threshold.
-              </p>
-            </div>
-            <div className="pg-data-md text-[var(--pg-text-muted)]">
-              Start {chartData[0].risk}/100 · Latest {chartData[chartData.length - 1].risk}/100
-            </div>
-          </div>
-
-          <DeferredRiskTrend data={chartData} />
-        </Panel>
-      ) : (
-        <Panel className="space-y-2">
-          <h2 className="pg-headline-sm">Run risk by date</h2>
-          {eventsQuery.isLoading ? <Skeleton height="120px" /> :
-            <p className="pg-body-sm pg-muted">The trend appears after findings are recorded on two different dates.</p>}
-        </Panel>
-      )}
 
       <Panel className="space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-2">
@@ -632,4 +507,25 @@ export function OverviewPage() {
       />
     </div>
   );
+}
+
+function countFindings(events: readonly ApiSecurityEvent[], getKey: (event: ApiSecurityEvent) => string | null | undefined) {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    const key = getKey(event);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b)).slice(0, 5);
+}
+
+function FindingBreakdown({ heading, rows, empty }: { heading: string; rows: [string, number][]; empty: string }) {
+  return <Panel className="space-y-2">
+    <h2 className="pg-headline-sm">{heading}</h2>
+    {rows.length ? <ul className="divide-y divide-[var(--pg-line)]">
+      {rows.map(([key, count]) => <li className="flex justify-between gap-3 py-1.5" key={key}>
+        <code className="min-w-0 break-all pg-code-sm">{key}</code>
+        <span className="pg-code-sm pg-tnum pg-muted">{count}</span>
+      </li>)}
+    </ul> : <p className="pg-body-sm pg-muted">{empty}</p>}
+  </Panel>;
 }

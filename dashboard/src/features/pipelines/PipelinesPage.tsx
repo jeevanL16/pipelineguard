@@ -276,7 +276,7 @@ export function PipelinesPage() {
                     style={{ backgroundColor: meta.fgVar }}
                   />
 
-                  <div className="flex-1 min-w-0 p-5 flex flex-col justify-between gap-4">
+                  <div className="flex-1 min-w-0 p-3 sm:p-4 flex flex-col justify-between gap-3">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex flex-wrap items-center gap-1.5">

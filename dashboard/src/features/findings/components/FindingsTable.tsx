@@ -14,7 +14,6 @@ import {
   EmptyState,
   MonoChip,
   Select,
-  SeverityEdgeRow,
   Skeleton,
   useToast,
 } from "../../../ui";
@@ -22,6 +21,7 @@ import { getSeverityMeta, SEVERITY_META, STATUS_LABELS, STATUS_VERBS } from "../
 import type { FindingStatus } from "../../../rules/schemas";
 import type { ApiSecurityEvent } from "../../../services/api";
 import {
+  extractOffendingEvidence,
   formatIsoDate,
   formatShortAge,
   inferRuleForEvent,
@@ -40,7 +40,7 @@ const DENSITY_ROW_HEIGHT: Record<TableDensity, string> = {
 
 const DENSITY_PAD: Record<TableDensity, string> = {
   compact: "py-1.5 px-3",
-  default: "py-2.5 px-4",
+  default: "py-2 px-3",
   comfortable: "py-3.5 px-4",
 };
 
@@ -71,7 +71,7 @@ export function FindingsTable({
   onClearFilters,
 }: FindingsTableProps) {
   const { pushToast } = useToast();
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [sorting, setSorting] = useState<SortingState>([{ id: "severity", desc: false }]);
   const [density, setDensity] = useState<TableDensity>(() => {
     try {
       const saved = localStorage.getItem(DENSITY_KEY);
@@ -162,11 +162,14 @@ export function FindingsTable({
           const rule = inferRuleForEvent(evt);
           const meta = getSeverityMeta(evt.severity);
           const split = splitFindingDescription(evt);
-          const displayId = rule?.id ?? evt.event_id;
-          const secondaryId = rule && rule.id !== evt.event_id ? `${evt.event_id} · ` : "";
+          const displayId = rule?.id ?? (/^PG-/.test(evt.event_type) ? evt.event_type : evt.event_id);
+          const evidence = extractOffendingEvidence(evt);
+          const path = evt.file_path ?? evidence?.filePath;
+          const line = evt.line_number ?? evidence?.lineNumber;
+          const location = path && `${path}${line != null ? `:${line}` : ""}`;
 
           return (
-            <div className="flex items-center gap-3 min-w-[240px] max-w-[440px]">
+            <div className="flex items-center gap-3 min-w-[168px] max-w-[400px]">
               <span
                 aria-hidden="true"
                 className="w-[3px] h-10 rounded-[1.5px] shrink-0"
@@ -175,25 +178,20 @@ export function FindingsTable({
               <div className="min-w-0 space-y-0.5">
                 <div
                   title={evt.description}
-                  className="text-[15px] leading-[1.35] font-semibold text-[var(--pg-text)] truncate"
+                  className="text-[13px] leading-[1.35] font-semibold text-[var(--pg-text)] break-words lg:truncate"
                 >
                   {split.headline}
                 </div>
-                {density !== "compact" && (
-                  <div className="text-[12px] text-[var(--pg-text-muted)] pg-mono pg-tnum truncate flex items-center gap-1.5">
-                    {evt.is_demo && (
-                      <span className="px-1.5 py-0 rounded-[3px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] text-[12px] font-sans text-[var(--pg-text-muted)] shrink-0">
-                        Demo
-                      </span>
-                    )}
-                    <span className="truncate">
-                      {secondaryId}
-                      {displayId}
-                      {" · "}
-                      {evt.source}
-                    </span>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-x-2 text-[12px] pg-muted">
+                  <code>{displayId}</code>
+                  {evt.is_demo && <span className="font-medium">Demo</span>}
+                </div>
+                {location && <code className="block break-all text-[12px] pg-muted">{location}</code>}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 lg:hidden pg-label-sm pg-muted">
+                  <Badge severity={evt.severity} />
+                  <span>{STATUS_LABELS[evt.status as FindingStatus] ?? evt.status}</span>
+                  <span title={formatIsoDate(evt.timestamp || evt.created_at)}>{formatShortAge(evt.timestamp || evt.created_at)}</span>
+                </div>
               </div>
             </div>
           );
@@ -268,7 +266,7 @@ export function FindingsTable({
         },
       },
     ],
-    [density]
+    []
   );
 
   const table = useLegacyTable({
@@ -325,7 +323,7 @@ export function FindingsTable({
       {/* Toolbar: density switcher + keyboard hint */}
       <div className="px-4 py-2.5 border-b border-[var(--pg-line)] flex flex-wrap items-center justify-between gap-3">
         <div className="pg-body-sm text-[var(--pg-text-muted)] pg-tnum">
-          {loading ? "Loading findings…" : `${rows.length} findings`}
+          {loading ? "Loading findings…" : `${pager.total} findings`}
         </div>
 
         <div className="flex items-center gap-3">
@@ -356,46 +354,7 @@ export function FindingsTable({
         </div>
       </div>
 
-      {/* Narrow viewports (< 768px): two-line SeverityEdgeRow cards */}
-      <div className="md:hidden">
-        {loading ? (
-          <div className="p-4 space-y-3">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} width="100%" height="56px" />
-            ))}
-          </div>
-        ) : (
-          <ul className="m-0 p-0 list-none divide-y divide-[var(--pg-line)]">
-            {rows.map((row, idx) => {
-              const evt = row.original;
-              const rule = inferRuleForEvent(evt);
-              const split = splitFindingDescription(evt);
-              const ts = evt.timestamp || evt.created_at;
-              return (
-                <li key={evt.event_id}>
-                  <SeverityEdgeRow
-                    severity={evt.severity}
-                    title={split.headline}
-                    ruleOrEventId={rule?.id ?? evt.event_id}
-                    pipelineId={evt.pipeline_id}
-                    ageLabel={formatShortAge(ts)}
-                    timestamp={ts}
-                    active={focusedIndex === idx || selectedFindingId === evt.event_id}
-                    badgeExtra={<span className="pg-tnum">· Risk {evt.risk_score}</span>}
-                    onClick={() => {
-                      setFocusedIndex(idx);
-                      onSelectFinding(evt.event_id);
-                    }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {/* Tablet & desktop (>= 768px): sortable sticky table with 3px left severity edge */}
-      <div className="hidden md:block overflow-x-auto max-h-[640px]">
+      <div className="pg-table-wrap" tabIndex={0} role="region" aria-label="Findings table">
         <table className="w-full border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-[var(--pg-panel)] border-b border-[var(--pg-line)]">
             {table.getHeaderGroups().map((hg) => (
@@ -413,7 +372,7 @@ export function FindingsTable({
                     <th
                       key={header.id}
                       aria-sort={header.column.getCanSort() ? ariaSort : undefined}
-                      className={`py-2.5 px-4 pg-label-sm text-[var(--pg-text-muted)] whitespace-nowrap bg-[var(--pg-panel)] ${
+                      className={`${header.id === "rule" ? "" : "hidden lg:table-cell"} py-2 px-2.5 pg-label-sm text-[var(--pg-text-muted)] whitespace-nowrap bg-[var(--pg-panel)] ${
                         alignRight ? "text-right" : ""
                       }`}
                     >
@@ -446,12 +405,12 @@ export function FindingsTable({
             {loading
               ? [1, 2, 3, 4].map((idx) => (
                   <tr key={`skel-${idx}`} className="h-14">
-                    <td className="px-4 py-2"><Skeleton width="260px" height="18px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="72px" height="22px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="32px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="130px" height="22px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="60px" height="16px" /></td>
-                    <td className="px-4 py-2"><Skeleton width="110px" height="28px" /></td>
+                    <td className="px-4 py-2"><Skeleton width="min(260px, 100%)" height="18px" /></td>
+                    <td className="hidden px-4 py-2 lg:table-cell"><Skeleton width="72px" height="22px" /></td>
+                    <td className="hidden px-4 py-2 lg:table-cell"><Skeleton width="32px" height="16px" /></td>
+                    <td className="hidden px-4 py-2 lg:table-cell"><Skeleton width="130px" height="22px" /></td>
+                    <td className="hidden px-4 py-2 lg:table-cell"><Skeleton width="60px" height="16px" /></td>
+                    <td className="hidden px-4 py-2 lg:table-cell"><Skeleton width="110px" height="28px" /></td>
                   </tr>
                 ))
               : rows.map((row, idx) => {
@@ -485,7 +444,7 @@ export function FindingsTable({
                       {row.getVisibleCells().map((cell) => (
                         <td
                           key={cell.id}
-                          className={`${DENSITY_PAD[density]} align-middle rounded-none`}
+                          className={`${cell.column.id === "rule" ? "" : "hidden lg:table-cell"} ${DENSITY_PAD[density]} align-middle rounded-none`}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>

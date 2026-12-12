@@ -8,13 +8,15 @@ import axe from "axe-core";
 import { chromium } from "playwright";
 
 const dashboard = resolve(import.meta.dirname, "..");
-const destination = resolve(dashboard, "../audit/after");
-const routes = [
+const releaseMatrix = process.argv.includes("--release-matrix");
+const destination = resolve(dashboard, releaseMatrix ? "../docs/ui-after" : "../audit/after");
+const allRoutes = [
   ["landing", "/"], ["overview", "/app"],
   ...["findings", "incidents", "workflows", "secrets", "artifacts", "pipelines", "runs", "audit", "settings"]
     .map((name) => [name, `/app/${name}`]),
 ];
-const sizes = [[360, 800], [768, 960], [1280, 900], [1920, 1080]];
+const routes = releaseMatrix ? allRoutes.filter(([name]) => ["landing", "overview", "findings", "pipelines"].includes(name)) : allRoutes;
+const sizes = releaseMatrix ? [[390, 844], [768, 960], [1024, 900], [1440, 900]] : [[360, 800], [768, 960], [1280, 900], [1920, 1080]];
 const themes = ["dark", "light"];
 const base = "http://127.0.0.1:4186";
 const executablePath = [
@@ -33,13 +35,6 @@ async function ready(page, path) {
     const preview = page.locator("#preview img");
     await preview.scrollIntoViewIfNeeded();
     await preview.evaluate((img) => img.decode());
-  } else if (path === "/app") {
-    await page.waitForLoadState("networkidle");
-    const chart = page.locator("[data-run-risk-chart]");
-    if (await chart.count()) {
-      await chart.scrollIntoViewIfNeeded();
-      await chart.locator("svg.recharts-surface").first().waitFor();
-    }
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForLoadState("networkidle");
@@ -57,6 +52,11 @@ async function capture(browser, width, height, theme) {
   await mkdir(folder, { recursive: true });
   const results = [];
   let errors = [];
+  let external = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (["http:", "https:"].includes(url.protocol) && url.origin !== base) external.push(url.origin);
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -64,10 +64,16 @@ async function capture(browser, width, height, theme) {
   try {
     for (const [name, path] of routes) {
       errors = [];
+      external = [];
       await ready(page, path);
       const layout = await page.evaluate(() => ({
         width: document.documentElement.scrollWidth,
         height: document.documentElement.scrollHeight,
+        gaps: Array.from(document.querySelectorAll(".pg-landing main > section, .pg-landing-band > section")).flatMap((section, index, sections) => {
+          if (index === 0) return [];
+          const gap = section.getBoundingClientRect().top - sections[index - 1].getBoundingClientRect().bottom;
+          return gap > 96 ? [Math.round(gap)] : [];
+        }),
       }));
       await page.screenshot({ path: join(folder, name + ".png"), fullPage: true, animations: "disabled" });
       await page.addScriptTag({ content: axe.source });
@@ -79,7 +85,15 @@ async function capture(browser, width, height, theme) {
           id, impact, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
         }));
       });
-      results.push({ name, path, ...layout, overflow: layout.width > width, errors, violations: review });
+      results.push({ name, path, ...layout, overflow: layout.width > width, errors, external: [...new Set(external)], violations: review });
+      if (releaseMatrix && width === 1440 && theme === "dark" && name === "landing") {
+        const evidence = join(destination, "evidence");
+        await mkdir(evidence, { recursive: true });
+        await page.locator("#playground").evaluate((element) => {
+          window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - 80);
+        });
+        await page.screenshot({ path: join(evidence, "playground.png"), animations: "disabled" });
+      }
     }
     console.log(`${width} ${theme}: ${results.length} routes captured and audited`);
     return { width, height, theme, results };
@@ -150,35 +164,35 @@ async function exerciseComponents(browser) {
       assert.ok(selection.scroll > 0);
       assert.equal(await playground.locator("[data-active-line]").count(), 1);
     });
-    await check("SVG callout bounds, anchor dots, and text", async () => {
-      const errors = await page.locator("[data-iso-scene]").evaluateAll((scenes) => scenes.flatMap((scene) => {
-        const issues = [];
-        const viewport = scene.getBoundingClientRect();
-        const callouts = [...scene.querySelectorAll("[data-scene-callout]")];
-        const boxes = callouts.map((rect) => rect.getBoundingClientRect());
-        const solids = [...scene.querySelectorAll("[data-scene-geometry]")].map((node) => node.getBoundingClientRect());
-        const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        const contains = (outer, inner) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 &&
-          inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
-        boxes.forEach((box, index) => {
-          if (!contains(viewport, box) || solids.some((solid) => overlaps(box, solid)) ||
-            boxes.some((other, later) => index < later && overlaps(box, other))) issues.push(["overlap", index]);
-          const label = callouts[index].parentElement;
-          if ([...label.querySelectorAll("text")].some((text) => text.textContent.trim() &&
-            !contains(box, text.getBoundingClientRect()))) issues.push(["text", index]);
-          if (!contains(solids[index], label.querySelector("circle").getBoundingClientRect())) issues.push(["anchor", index]);
-        });
-        for (const box of solids) if (!contains(viewport, box)) issues.push(["clipped solid"]);
-        return issues.map((issue) => [scene.dataset.isoScene, ...issue]);
-      }));
-      assert.deepEqual(errors, []);
+    await check("Flat diagrams have distinct objects, legible labels, and safe bounds", async () => {
+      for (const width of [390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const problems = await page.locator(".pg-stage-flow").evaluateAll((flows) => flows.flatMap((flow) => {
+          const icons = [...flow.querySelectorAll("svg")].map((svg) => svg.innerHTML);
+          const errors = [];
+          if (new Set(icons).size !== icons.length || icons.length < 4) errors.push("duplicate stage object");
+          const svgBounds = [...flow.querySelectorAll("svg")].map((svg) => svg.getBoundingClientRect());
+          for (const [index, button] of [...flow.querySelectorAll("button")].entries()) {
+            for (const label of button.querySelectorAll("strong, .pg-stage-caption, .pg-stage-detail")) {
+              const box = label.getBoundingClientRect();
+              const inner = button.getBoundingClientRect();
+              if (parseFloat(getComputedStyle(label).fontSize) < 12 || box.top < svgBounds[index].bottom ||
+                box.left < inner.left + 4 || box.right > inner.right - 4 || box.bottom > inner.bottom - 4 ||
+                label.scrollWidth > label.clientWidth + 1) errors.push(label.textContent);
+            }
+          }
+          return errors;
+        }));
+        assert.deepEqual(problems, [], `${width}px: ${problems}`);
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
     });
     await check("Reduced motion and manual diagram navigation", async () => {
       const diagram = page.locator("#architecture figure");
       assert.ok(await diagram.getByRole("button", { name: "Play", exact: true }).isDisabled());
       await diagram.getByRole("button", { name: "Next stage" }).click();
       assert.match(await diagram.locator(".pg-scene-toolbar").innerText(), /Stage 2 of 6/);
-      assert.equal(await diagram.locator("[data-iso-scene]").getAttribute("data-playing"), "false");
+      assert.equal(await diagram.locator(".pg-stage-flow").getAttribute("data-playing"), "false");
       await page.setViewportSize({ width: 360, height: 800 });
       assert.ok(await diagram.getByRole("list", { name: "PipelineGuard architecture stages" }).isVisible());
     });
@@ -186,7 +200,7 @@ async function exerciseComponents(browser) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.emulateMedia({ reducedMotion: "no-preference" });
       const diagram = page.locator("#architecture figure");
-      const svg = diagram.locator("[data-iso-scene]");
+      const svg = diagram.locator(".pg-stage-flow");
       await svg.scrollIntoViewIfNeeded();
       await diagram.getByRole("button", { name: "Play", exact: true }).click();
       await diagram.locator('[data-playing="true"]').waitFor();
@@ -229,6 +243,35 @@ async function exerciseComponents(browser) {
       await page.getByRole("button", { name: "High", pressed: true }).waitFor();
       assert.match(page.url(), /severity=HIGH/);
     });
+    if (!releaseMatrix) await check("Deleting a pipeline removes events, runs, and audit rows in All pipelines", async () => {
+      const pipelineId = "pipe-frontend-app";
+      const auditEvent = "EVT-PG-004";
+      const api = async (route) => {
+        const response = await page.request.get(base + "/api/" + route);
+        assert.equal(response.status(), 200);
+        return response.json();
+      };
+      const pipeline = (await api("pipelines")).find((row) => row.pipeline_id === pipelineId);
+      assert.ok(pipeline);
+      assert.ok((await api("events")).some((row) => row.pipeline_id === pipelineId));
+      assert.ok((await api("runs")).some((row) => row.pipeline_id === pipeline.id));
+      assert.ok((await api("audit-logs")).some((row) => row.event_id === auditEvent));
+
+      await ready(page, "/app/pipelines");
+      await page.getByRole("button", { name: `Delete pipeline ${pipelineId}` }).click();
+      await page.getByRole("dialog", { name: "Delete pipeline connection" }).getByRole("button", { name: "Delete pipeline", exact: true }).click();
+      await page.getByRole("button", { name: `Delete pipeline ${pipelineId}` }).waitFor({ state: "detached" });
+      assert.ok(!(await api("events")).some((row) => row.pipeline_id === pipelineId));
+      assert.ok(!(await api("runs")).some((row) => row.pipeline_id === pipeline.id));
+      assert.ok(!(await api("audit-logs")).some((row) => row.event_id === auditEvent));
+      assert.ok((await api("events")).length > 0);
+      assert.ok((await api("runs")).length > 0);
+      for (const route of ["findings", "runs", "audit"]) {
+        await ready(page, "/app/" + route);
+        assert.equal(await page.getByText(pipelineId, { exact: true }).count(), 0);
+        assert.equal(await page.getByText(auditEvent, { exact: true }).count(), 0);
+      }
+    });
   } finally {
     await context.close();
   }
@@ -262,16 +305,16 @@ try {
   }
   browser = await chromium.launch({ executablePath });
   await mkdir(destination, { recursive: true });
-  const components = await exerciseComponents(browser);
   const matrices = process.argv.includes("--components-only") ? [] : await Promise.all(sizes.flatMap(
     ([width, height]) => themes.map((theme) => capture(browser, width, height, theme))
   ));
+  const components = releaseMatrix ? [] : await exerciseComponents(browser);
   await writeFile(join(destination, "report.json"), JSON.stringify({ components, matrices }, null, 2));
   console.log(JSON.stringify(components, null, 2));
   const failures = matrices.flatMap(({ width, theme, results }) =>
-    results.filter(({ overflow, errors, violations }) => overflow || errors.length ||
-      violations.some(({ impact }) => impact === "serious" || impact === "critical"))
-      .map(({ name, overflow, errors, violations }) => ({ width, theme, name, overflow, errors, violations }))
+    results.filter(({ overflow, errors, violations, external, gaps }) => overflow || errors.length ||
+      violations.length || external.length || gaps.length)
+      .map(({ name, overflow, errors, violations, external, gaps }) => ({ width, theme, name, overflow, errors, violations, external, gaps }))
   );
   if (failures.length) console.error(JSON.stringify(failures, null, 2));
   if (failures.length || components.some(({ passed }) => !passed)) process.exitCode = 1;

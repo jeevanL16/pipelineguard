@@ -1,7 +1,8 @@
 import React from "react";
-import { IsometricScene } from "../IsometricScene";
+import { StageFlow } from "../StageFlow";
 import { ARCH_GATES, type GateStageSpec } from "./graph";
 
+const OBJECTS = ["file", "tree", "gate", "score", "record", "action"] as const;
 const CAPTIONS = [
   ["Workflow files", "Secrets and artifacts"],
   ["Parse workflow", "Map jobs and steps"],
@@ -20,11 +21,10 @@ export function ArchitectureIso({ tracingFinding, onSelectGate }: {
     title: gate.title,
     caption: CAPTIONS[index][0],
     detail: CAPTIONS[index][1],
-    legend: `${gate.line1()} ${gate.line2()}`,
-    tone: tracingFinding && index < 4 ? "critical" as const : gate.packetTone,
+    object: OBJECTS[index],
   }));
-  return <IsometricScene key={String(tracingFinding)} name="architecture" stages={stages}
-    label="PipelineGuard architecture" autoPlay={tracingFinding}
+  return <StageFlow name="architecture" stages={stages}
+    label="PipelineGuard architecture" trace={tracingFinding}
     onSelect={(id) => {
       const gate = ARCH_GATES.find((stage) => stage.id === id);
       if (gate) onSelectGate(gate.id);

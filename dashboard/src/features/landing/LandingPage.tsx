@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import React, { Suspense, lazy, useState } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { BrandWordmark } from "../../ui/BrandMark";
 import { Button, buttonClasses } from "../../ui/Button";
@@ -14,30 +14,9 @@ const ConnectRepositoryDialog = lazy(() => import("../pipelines/components/Conne
 
 export function LandingPage() {
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const [sectionsReady, setSectionsReady] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectOpener, setConnectOpener] = useState<HTMLElement | null>(null);
-  const [sectionsLoaded, setSectionsLoaded] = useState(Boolean(hash && hash !== "#top"));
-  const lowerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const target = lowerRef.current;
-    if (!target || sectionsLoaded) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setSectionsLoaded(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setSectionsLoaded(true);
-    });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [sectionsLoaded]);
-
-  useEffect(() => {
-    if (hash && hash !== "#top") setSectionsLoaded(true);
-  }, [hash]);
-
   const openConnect = (opener?: HTMLElement | null) => {
     setConnectOpener(opener ?? null);
     setConnectOpen(true);
@@ -82,22 +61,10 @@ export function LandingPage() {
             <HeroScanDemo />
           </Suspense>
         </section>
-        <div ref={lowerRef}>
-          {sectionsLoaded ? <Suspense fallback={<div className="pg-lower-loading" />}><LandingSections /></Suspense> :
-            <div className="pg-lower-loading" />}
-        </div>
-        <section className="pg-container pg-section" aria-labelledby="connect-title">
-          <div className="pg-panel pg-connect-cta">
-            <div>
-              <h2 className="pg-headline-lg" id="connect-title">Inspect a repository</h2>
-              <p className="pg-body-md pg-muted">Register a GitHub repository to track its workflows and review findings in the console.</p>
-            </div>
-            <Button onClick={(event) => openConnect(event.currentTarget)}>Connect repository</Button>
-          </div>
-        </section>
+        <Suspense fallback={<div className="pg-lower-loading" role="status">Loading workflow examples?</div>}><LandingSections onOpenConnect={openConnect} onReady={setSectionsReady} /></Suspense>
       </main>
 
-      <footer className="pg-site-footer">
+      {sectionsReady && <footer className="pg-site-footer">
         <div className="pg-container pg-footer-grid">
           <div className="pg-footer-brand">
             <BrandWordmark />
@@ -124,7 +91,7 @@ export function LandingPage() {
             <a href="https://github.com/jeevanL16/pipelineguard/issues" rel="noreferrer" target="_blank">Issues</a>
           </nav>
         </div>
-      </footer>
+      </footer>}
 
       <Suspense fallback={null}>
         {(connectOpen || connectOpener) && <ConnectRepositoryDialog

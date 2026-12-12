@@ -1,6 +1,6 @@
 # PipelineGuard Production Deployment Guide
 
-This runbook documents production deployment requirements derived directly from [`backend/app/config.py`](file:///d:/pipelineguard/backend/app/config.py), [`deploy/docker/`](file:///d:/pipelineguard/deploy/docker/), and [`backend/app/migrate.py`](file:///d:/pipelineguard/backend/app/migrate.py).
+This runbook documents production deployment requirements derived directly from [`backend/app/config.py`](../backend/app/config.py), [`deploy/docker/`](../deploy/docker/), and [`backend/app/migrate.py`](../backend/app/migrate.py).
 
 PipelineGuard **refuses to start** when `PIPELINEGUARD_ENV=production` and any mandatory security invariant is violated.
 
@@ -54,45 +54,93 @@ PipelineGuard **refuses to start** when `PIPELINEGUARD_ENV=production` and any m
 
 ---
 
-## 2. Database & Migration Procedure
+## 2. Build the approved release
 
-1. **Generate credentials & Argon2id password hash** (never reuse example secrets):
-   ```bash
-   python -c "import secrets; print('JWT=', secrets.token_urlsafe(32)); print('SCANNER=', secrets.token_urlsafe(32))"
-   python -c "from getpass import getpass; from backend.app.auth import hash_password; print(hash_password(getpass()))"
-   ```
-2. **Provision PostgreSQL 16** (managed instance or Compose `postgres` service; never ephemeral container-local SQLite).
-3. **Run idempotent schema upgrade before starting worker traffic:**
-   ```bash
-   python -m backend.app.migrate upgrade --database-url "$DATABASE_URL" --json
-   ```
-   *(App startup `ensure_g1_schema_preflight()` also verifies G1/R2 additive columns exist and runs `recover_stale_pipeline_scans()` so interrupted `queued`/`running` scans fail closed cleanly.)*
+Build once from the approved release commit and record that commit with the image ID or registry digest. Use the combined image so the dashboard, API, and operator session share the same origin and FastAPI serves the existing CSP.
 
----
+```bash
+RELEASE=$(git rev-parse --short=12 HEAD)
+export PIPELINEGUARD_RELEASE_IMAGE="pipelineguard:${RELEASE}"
+docker build --target with-dashboard -f deploy/docker/Dockerfile.backend \
+  -t "$PIPELINEGUARD_RELEASE_IMAGE" .
+```
 
-## 3. Container Build, Healthchecks & Smoke Verification
+Use a database backup and record the previous image or revision before upgrading. Generate distinct JWT and scanner secrets with `secrets.token_urlsafe(32)`. Generate the operator Argon2id hash using `backend.app.auth.hash_password` with a password entered through `getpass`. Keep credentials in a restricted env file or Secret Manager. If the Compose environment file contains an Argon2 hash, single-quote its complete value to preserve the literal dollar signs. Use a URL-safe PostgreSQL password with the Compose template or configure a percent-encoded PostgreSQL URL if the password contains reserved characters.
 
-- **Build images from the pinned release commit:**
-  ```bash
-  docker build -f deploy/docker/Dockerfile.backend -t pipelineguard-backend:release .
-  docker build -f deploy/docker/Dockerfile.dashboard -t pipelineguard-dashboard:release .
-  ```
-- **Deploy with Docker Compose** (copy [`deploy/docker/.env.example`](file:///d:/pipelineguard/deploy/docker/.env.example) -> `.env`, set all mandatory secrets + `GITHUB_TOKEN`):
-  ```bash
-  docker compose -f deploy/docker/docker-compose.yml up -d
-  ```
-- **Healthcheck Endpoints:**
-  - Backend API readiness: `GET http://127.0.0.1:8000/api/health` -> `{"status": "healthy", "service": "pipelineguard-api"}`
-  - Dashboard Nginx edge: `GET http://127.0.0.1:8080/healthz` -> `200 ok`
-- **Verify zero stale/demo rows:** Confirm `GET /api/pipelines` returns `[]` on a fresh database (demo mode off) until real repositories are connected and scanned.
+## 3. Docker Compose and Caddy TLS
 
----
+1. On a Linux host, point the public DNS record at the host and allow TCP 80 and 443. Install Docker Compose and Caddy. Keep application and database ports private.
+2. Copy `deploy/docker/.env.example` to the ignored `deploy/docker/.env`. Fill in the production secrets, set `PIPELINEGUARD_HOSTNAME` to the DNS name, and optionally set the read-only `GITHUB_TOKEN`. Compose validates all services during parsing, so set the required Grafana password in the env file even when starting only the database and API.
+3. Bring up and migrate PostgreSQL before serving traffic. The backend image tag below must point to the build from section 2.
 
-## 4. Rollback Procedure
+```bash
+pgcompose() {
+  docker compose --env-file deploy/docker/.env \
+    -f deploy/docker/docker-compose.yml -f deploy/docker/compose.edge.yml "$@"
+}
+pgcompose up -d --wait postgres
+pgcompose run --rm --no-deps backend python -c 'from app.database import engine; from app.integrations import ensure_g1_schema_preflight; from app.migrate import main; ensure_g1_schema_preflight(engine); raise SystemExit(main(["upgrade", "--json"]))'
+pgcompose up -d --no-build --wait backend
+curl -fsS http://127.0.0.1:8000/api/health
+```
 
-1. **Application Rollback:** Stop or redeploy the previous known-good container tag (e.g. `docker compose up -d` pointing at prior image digests / Git tag). Because all schema changes in G1 + R2 are additive and nullable, older code versions remain compatible with newly added columns.
-2. **Schema Downgrade (Only If Required):** Inspect affected row counts before dropping additive tables/columns (`downgrade` requires explicit `--yes`):
-   ```bash
-   python -m backend.app.migrate downgrade --yes --database-url "$DATABASE_URL" --json
-   ```
-3. **Post-Rollback Checks:** Verify `GET /api/health`, check `pipelineguard.audit` logs, and confirm operator login + existing `GET /api/events` responses succeed cleanly.
+Set the Caddyfile on the host to the following, replacing the hostname. Caddy obtains and renews the certificate and redirects HTTP to HTTPS. See [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https).
+
+```caddyfile
+guard.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+curl -fsS https://guard.example.com/api/health
+```
+
+## 4. Cloud Run and Cloud SQL
+
+1. Provision a PostgreSQL instance and database, enable backups and point-in-time recovery, and provision Artifact Registry. Use a dedicated runtime service account with `roles/cloudsql.client` and Secret Manager access scoped to the referenced secrets. Give the migration job a database user with schema privileges. Give the service database user the access needed by the running application.
+2. Publish the approved combined image to Artifact Registry and set `RELEASE_IMAGE` to its digest URL. Set `REGION`, `SERVICE`, `SERVICE_ACCOUNT`, and `CLOUD_SQL_INSTANCE` (the instance connection name `PROJECT:REGION:INSTANCE`). For the built-in Cloud SQL connector, use a URL like `postgresql+psycopg2://USER:ENCODED_PASSWORD@/pipelineguard?host=/cloudsql/PROJECT:REGION:INSTANCE` as the stored database secret. Private-IP-only database connectivity also requires VPC egress configured for the service and job. [Cloud SQL connection guide](https://docs.cloud.google.com/sql/docs/postgres/connect-run)
+3. Deploy and execute the separate migration job using the same image digest. Wait for a successful run before shifting service traffic.
+
+```bash
+gcloud run jobs deploy "${SERVICE}-migrate" --region "$REGION" \
+  --image "$RELEASE_IMAGE" --service-account "$SERVICE_ACCOUNT" \
+  --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" \
+  --set-env-vars "PIPELINEGUARD_ENV=development" \
+  --set-secrets "DATABASE_URL=pg-migration-db:1" \
+  --tasks 1 --max-retries 0 --command python \
+  --args='^|^-c|from app.database import engine; from app.integrations import ensure_g1_schema_preflight; from app.migrate import main; ensure_g1_schema_preflight(engine); raise SystemExit(main(["upgrade", "--json"]))'
+gcloud run jobs execute "${SERVICE}-migrate" --region "$REGION" --wait
+```
+
+4. Set `HOST` to the service's HTTPS hostname without a scheme. For an initial deployment, use a hostname provisioned for the service, or the deterministic Cloud Run service URL for your project and region. On an existing service, obtain the URL with `gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'`. Replace example Secret Manager version numbers with the approved versions. For an existing service, record its live revision and drain any in-flight scans before changing revisions.
+
+```bash
+gcloud run deploy "$SERVICE" --region "$REGION" \
+  --image "$RELEASE_IMAGE" --service-account "$SERVICE_ACCOUNT" \
+  --port 8000 --execution-environment gen2 --allow-unauthenticated \
+  --no-cpu-throttling --min-instances=1 --max-instances=1 \
+  --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" \
+  --set-env-vars "PIPELINEGUARD_ENV=production,PIPELINEGUARD_SERVE_DASHBOARD=true,PIPELINEGUARD_ALLOWED_HOSTS=$HOST,PIPELINEGUARD_ALLOWED_ORIGINS=https://$HOST,PIPELINEGUARD_DASHBOARD_USERNAME=operator" \
+  --set-secrets "DATABASE_URL=pg-service-db:1,PIPELINEGUARD_DASHBOARD_PASSWORD_HASH=pg-password-hash:1,PIPELINEGUARD_JWT_SECRET=pg-jwt:1,PIPELINEGUARD_SCANNER_API_TOKEN=pg-scanner:1,GITHUB_TOKEN=pg-github:1"
+```
+
+Omit the `GITHUB_TOKEN` binding if unused. Public ingress serves the landing page and sign-in. The app requires an operator session for the console API. Instance-based CPU allocation allows in-process scan work to continue after the HTTP response. Keep traffic on one revision because the scan queue lives in memory. A process restart can still interrupt scans. Review failed scans after a rollout and retry from the console. [Cloud Run deploy reference](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
+
+## 5. Acceptance smoke
+
+Run from a trusted host against the actual HTTPS origin with an operator account. Choose two public repositories with supported CI files and different expected scan findings. This example uses `main` for each repository. Use `--branch-a` and `--branch-b` if their default branch names differ.
+
+```bash
+python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node
+```
+
+The script checks health, unauthenticated HTTP 401, operator cookie login, connecting repositories, completion of a SHA-pinned scan for each, and different rule and source-location signatures. It deletes the connections it created. The password prompt avoids putting credentials on the command line. In automation, inject `PG_SMOKE_PASSWORD` from a secret store and set `PG_SMOKE_USERNAME` if the operator account differs.
+
+## 6. Rollback
+
+1. **Compose.** Restore the previous combined image tag or digest in `PIPELINEGUARD_RELEASE_IMAGE`, then run `pgcompose up -d --no-build --wait backend`. Keep the volume and Caddy configuration.
+2. **Cloud Run.** Direct all traffic to the previous known-good revision with `gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-revisions "${PREVIOUS_REVISION}=100"`. Verify the prior revision still has its pinned secrets and database access before redirecting traffic. [Cloud Run traffic rollback](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration)
+3. **Database.** Keep the upgraded schema if the prior application supports it. If it does not, stop writes and restore the verified pre-upgrade backup or use point-in-time recovery. Review the migration downgrade and data impact before using `python -m app.migrate downgrade --yes --json`. Re-run health, login, and the smoke test after rollback.

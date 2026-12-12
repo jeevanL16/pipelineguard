@@ -47,6 +47,8 @@ dist/
 node_modules/
 dashboard/dist/
 /audit/
+/docs/ui-before/
+/docs/ui-after/
 
 # Temporary and backup files
 *.bak

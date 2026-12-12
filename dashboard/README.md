@@ -40,8 +40,8 @@ python -m pytest -q security/workflow/tests security/secrets/tests security/arti
 
 The design tokens are in `src/styles/tokens.css`. Shared surfaces live in `src/styles/surfaces.css` and landing layouts in `src/styles/landing.css`. Inter and JetBrains Mono are self-hosted.
 
-The isometric scenes share one inline SVG projection and a numbered mobile legend. Use `packetTravelMs` in `src/motion/motion.ts` to adjust the 1.8-second travel per stage. Playback pauses when the diagram is out of view, hovered, focused, or in a hidden tab. Manual stage controls work with reduced motion.
+The flat diagrams use responsive inline SVG icons and HTML labels. Use `packetTravelMs` in `src/motion/motion.ts` to adjust the time between stages. Playback pauses while offscreen, hovered, focused, or in a hidden tab. Manual steps work with reduced motion.
 
-After building, run `npm run audit:visual` from `dashboard/` to start a local API against a temporary database. The script captures all 11 routes at 360, 768, 1280, and 1920 px in both themes, and writes screenshots and the axe-core report to `audit/after/`. Use `npm run audit:visual -- --components-only` to run only the interaction tests. Set `PG_VISUAL_PYTHON` or `PG_CHROME_PATH` if the required runtime is installed at a nonstandard path.
+After building, run `npm run audit:visual` from `dashboard/` to start a local API against a temporary database. The script captures all 11 routes at 360, 768, 1280, and 1920 px in both themes, and writes screenshots and the axe-core report to `audit/after/`. Use `npm run audit:visual -- --components-only` to run only the interaction tests. Use `npm run audit:visual -- --release-matrix` for the 32 release-review captures under `docs/ui-after/`. Set `PG_VISUAL_PYTHON` or `PG_CHROME_PATH` if the required runtime is installed at a nonstandard path.
 
 See the [repository README](../README.md#production-configuration) for HTTPS hosting and operator setup.

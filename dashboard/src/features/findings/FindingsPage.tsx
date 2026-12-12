@@ -1,18 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
-import { Chip, ErrorPanel, useToast } from "../../ui";
-import { ApiError, type ApiSecurityEvent } from "../../services/api";
+import { Chip, ErrorPanel } from "../../ui";
+import { ApiError } from "../../services/api";
 import type { FindingStatus, Severity } from "../../rules/schemas";
 import { STATUS_LABELS } from "../../rules/severity";
 import { usePipelinesQuery } from "../pipelines/queries";
 import type { DashboardOutletContext } from "../shell/DashboardShell";
 import {
-  rankNeedsAttention,
   useAuditLogsQuery,
   useFindingsQuery,
   useUpdateFindingStatusMutation,
 } from "./queries";
-import { FeaturedFindingCard } from "./components/FeaturedFindingCard";
 import { FindingsTable } from "./components/FindingsTable";
 import { FindingDrawer } from "./components/FindingDrawer";
 
@@ -27,12 +25,10 @@ const STATUS_FILTERS: readonly FindingStatus[] = [
 export function FindingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedPipelineId } = useOutletContext<DashboardOutletContext>();
-  const { pushToast } = useToast();
   const pipelinesQuery = usePipelinesQuery();
   const eventsQuery = useFindingsQuery(selectedPipelineId);
   const auditQuery = useAuditLogsQuery(selectedPipelineId);
   const statusMutation = useUpdateFindingStatusMutation();
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
   const selectedPipelineMeta = useMemo(
     () => (pipelinesQuery.data ?? []).find((p) => p.pipeline_id === selectedPipelineId) ?? null,
     [pipelinesQuery.data, selectedPipelineId]
@@ -94,47 +90,15 @@ export function FindingsPage() {
     [events, selectedSevs, selectedStatuses]
   );
 
-  const topOpenFinding = useMemo(
-    () => rankNeedsAttention(filtered)[0] ?? null,
-    [filtered]
-  );
-
   const activeFinding = drawerId
     ? events.find((e) => e.event_id === drawerId) ?? null
     : null;
-
-  const handleFeaturedResolve = async (evt: ApiSecurityEvent) => {
-    const prev = (evt.status || "OPEN") as FindingStatus;
-    setResolvingId(evt.event_id);
-    try {
-      await statusMutation.mutateAsync({
-        eventId: evt.event_id,
-        status: "RESOLVED",
-        previousStatus: prev,
-      });
-      pushToast({
-        message: `${evt.event_id} marked resolved.`,
-        tone: "pass",
-        durationMs: 6000,
-        actionLabel: "Undo",
-        onAction: async () => {
-          await statusMutation.mutateAsync({
-            eventId: evt.event_id,
-            status: prev,
-            previousStatus: "RESOLVED",
-          });
-        },
-      });
-    } finally {
-      setResolvingId(null);
-    }
-  };
 
   return (
     <div className="space-y-5">
 
       {/* URL-synced filter chips */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="pg-findings-filters flex flex-wrap items-center gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by severity">
           <span className="pg-label-sm text-[var(--pg-text-muted)] mr-1">Severity</span>
           {SEVERITY_FILTERS.map((sev) => (
@@ -189,17 +153,6 @@ export function FindingsPage() {
             eventsQuery.error instanceof ApiError ? eventsQuery.error.requestId : null
           }
           onRetry={() => eventsQuery.refetch()}
-        />
-      )}
-
-      {!eventsQuery.isLoading && topOpenFinding && (
-        <FeaturedFindingCard
-          heading="h2"
-          finding={topOpenFinding}
-          resolving={resolvingId === topOpenFinding.event_id}
-          onOpenEvidence={openDrawer}
-          onMarkResolved={handleFeaturedResolve}
-          hintText="Priority open finding"
         />
       )}
 
