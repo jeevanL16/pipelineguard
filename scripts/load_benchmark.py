@@ -1,7 +1,8 @@
-"""Scale and p95 latency benchmark seeding 20 pipelines + 5,000 findings cleanly in a temp DB."""
+"""Scale and p95 latency benchmark seeding 20 pipelines + 5,000 findings cleanly in SQLite or PostgreSQL."""
 
 from __future__ import annotations
 
+import argparse
 import os
 import secrets
 import shutil
@@ -41,9 +42,33 @@ def _p95(values: list[float]) -> float:
     return ordered[idx]
 
 
-def main() -> int:
-    tmpdir = Path(tempfile.mkdtemp(prefix="pg_load_"))
-    db_path = tmpdir / "load.db"
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--database-url",
+        default=os.getenv("PIPELINEGUARD_LOAD_DATABASE_URL", ""),
+        help="Optional isolated SQLAlchemy DSN (e.g. postgresql+psycopg2://...); defaults to temp SQLite",
+    )
+    args = parser.parse_args(argv)
+
+    external_db = bool(args.database_url.strip())
+    tmpdir: Path | None = None
+    if external_db:
+        db_url = args.database_url.strip()
+        engine = create_engine(db_url, pool_pre_ping=True)
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+    else:
+        tmpdir = Path(tempfile.mkdtemp(prefix="pg_load_"))
+        db_path = tmpdir / "load.db"
+        db_url = f"sqlite:///{db_path.as_posix()}"
+        engine = create_engine(
+            db_url,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(engine)
+
     origin = "https://bench.example.test"
     password = secrets.token_urlsafe(20)
     os.environ.update(
@@ -57,16 +82,12 @@ def main() -> int:
             "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
             "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
             "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
-            "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
+            "DATABASE_URL": db_url,
         }
     )
     get_settings.cache_clear()
-    engine = create_engine(
-        f"sqlite:///{db_path.as_posix()}",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
+
+    dialect_label = "postgresql" if db_url.startswith("postgresql") else "sqlite"
 
     with Session(engine) as db:
         pipes: list[Pipeline] = []
@@ -162,6 +183,7 @@ def main() -> int:
             ("GET /api/audit-logs?limit=200", "/api/audit-logs?limit=200&offset=0", 500),
         ]
 
+        print(f"LOAD_BENCHMARK_TARGET: dialect={dialect_label}")
         all_ok = True
         for label, url, expected_total in endpoints:
             samples_ms: list[float] = []
@@ -177,14 +199,17 @@ def main() -> int:
             mx = max(samples_ms)
             if p95 >= 300.0:
                 all_ok = False
-            print(f"BENCH {label:<50s} total={expected_total:5d} p50={p50:6.2f}ms p95={p95:6.2f}ms max={mx:6.2f}ms")
+            print(f"BENCH [{dialect_label}] {label:<50s} total={expected_total:5d} p50={p50:6.2f}ms p95={p95:6.2f}ms max={mx:6.2f}ms")
 
         return 0 if all_ok else 1
     finally:
         client.close()
+        if external_db:
+            Base.metadata.drop_all(engine)
         engine.dispose()
         get_settings.cache_clear()
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        if tmpdir is not None:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 if __name__ == "__main__":

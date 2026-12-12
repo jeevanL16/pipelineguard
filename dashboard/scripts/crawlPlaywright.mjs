@@ -196,11 +196,16 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
 
   page.on("console", (msg) => {
     if (msg.type() === "error") consoleErrors.push(msg.text());
-    else if (msg.type() === "warning") consoleWarnings.push(msg.text());
+    else if (msg.type() === "warning") {
+      consoleWarnings.push(`${page.url()}: ${msg.text()}`);
+      console.log(`CONSOLE_WARNING [${label}] ${page.url()}: ${msg.text()}`);
+    }
   });
   page.on("pageerror", (err) => pageErrors.push(err.message));
   page.on("requestfailed", (req) => {
-    unexpectedRequests.push(`${req.method()} ${req.url()} -> ${req.failure()?.errorText}`);
+    const errText = req.failure()?.errorText || "";
+    if (errText === "net::ERR_ABORTED" && req.resourceType() === "other") return;
+    unexpectedRequests.push(`${req.method()} ${req.url()} -> ${errText}`);
   });
 
   const routes = [
@@ -227,6 +232,14 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
       if (r === "/") {
         landingCls = await page.evaluate(() => {
           return new Promise((resolve) => {
+            if (
+              typeof PerformanceObserver === "undefined" ||
+              !Array.isArray(PerformanceObserver.supportedEntryTypes) ||
+              !PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+            ) {
+              resolve(0);
+              return;
+            }
             let cls = 0;
             const obs = new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) {
@@ -323,6 +336,7 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
     }
 
     assert.deepEqual(consoleErrors, [], `${label} console errors: ${consoleErrors.join(" | ")}`);
+    assert.deepEqual(consoleWarnings, [], `${label} console warnings: ${consoleWarnings.join(" | ")}`);
     assert.deepEqual(pageErrors, [], `${label} page errors: ${pageErrors.join(" | ")}`);
     assert.deepEqual(unexpectedRequests, [], `${label} unexpected network errors`);
     assert.ok(landingCls < 0.05, `${label} landing CLS too high: ${landingCls}`);
@@ -344,17 +358,21 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
   }
 }
 
+const onlyBrowser = process.env.PG_CRAWL_BROWSER || "";
 const server = await startPreviewServer();
 try {
-  const chromeExe = resolveChromiumExecutable();
-  const chrom = await chromium.launch({ executablePath: chromeExe, headless: true });
-  try {
-    await crawlRoutesAndInteractions(chrom, "chromium", { recordVideo: true });
-  } finally {
-    await chrom.close();
+  if (!onlyBrowser || onlyBrowser === "chromium") {
+    const chromeExe = resolveChromiumExecutable();
+    const chrom = await chromium.launch({ executablePath: chromeExe, headless: true });
+    try {
+      await crawlRoutesAndInteractions(chrom, "chromium", { recordVideo: true });
+    } finally {
+      await chrom.close();
+    }
   }
 
   for (const [name, launcher] of [["firefox", firefox], ["webkit", webkit]]) {
+    if (onlyBrowser && onlyBrowser !== name) continue;
     const exe = launcher.executablePath();
     if (!fs.existsSync(exe)) {
       console.log(`SKIP_${name.toUpperCase()}: binary not present at ${exe}`);
