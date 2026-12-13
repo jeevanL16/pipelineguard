@@ -259,19 +259,18 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
           });
         });
 
-        // Click "Show fix" in HeroScanDemo and verify risk score drops cleanly
-        await page.getByRole("button", { name: "Show fix" }).click();
-        await page.getByRole("button", { name: "Run scan again" }).waitFor();
+        // Click "View fixed scan" in HeroScanDemo and verify toggle back to original scan
+        await page.getByRole("button", { name: "View fixed scan" }).click();
+        await page.getByRole("button", { name: "View original scan" }).waitFor();
+        await page.getByRole("button", { name: "View original scan" }).click();
+        await page.getByRole("button", { name: "View fixed scan" }).waitFor();
 
-        // Check no dead hash links on landing nav
-        const hashTargets = await page.evaluate(() => {
-          const anchors = Array.from(document.querySelectorAll('a[href^="#"]'));
-          return anchors.map((a) => ({
-            href: a.getAttribute("href"),
-            exists: a.getAttribute("href") === "#top" || Boolean(document.querySelector(a.getAttribute("href"))),
-          }));
-        });
-        // Scroll down to ensure lazy LandingSections load before asserting anchors
+        // Ensure lazy LandingSections load before asserting all #hash nav targets exist
+        const loadExamplesBtn = page.getByRole("button", { name: "Load workflow examples", exact: true });
+        if (await loadExamplesBtn.isVisible().catch(() => false)) {
+          await loadExamplesBtn.click().catch(() => {});
+        }
+        await page.getByRole("heading", { name: "Questions", exact: true }).waitFor();
         await page.getByRole("heading", { name: "Questions", exact: true }).scrollIntoViewIfNeeded().catch(() => {});
         await page.waitForTimeout(300);
         const afterTargets = await page.evaluate(() => {
