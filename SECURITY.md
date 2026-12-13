@@ -20,7 +20,7 @@ Please include:
 2. Steps or proof-of-concept to reproduce the issue.
 3. Impact assessment and any suggested mitigation.
 
-We acknowledge vulnerability reports within **3 business days** and aim to publish verified remediations or coordinated advisories promptly based on severity.
+Vulnerability reports are reviewed on a **best-effort** basis.
 
 ## Test Material Scope Note
 
