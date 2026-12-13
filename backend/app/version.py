@@ -16,9 +16,9 @@ def read_app_version() -> str:
     try:
         text = PYPROJECT.read_text(encoding="utf-8")
     except OSError:
-        return "1.0.0"
+        return "1.1.0"
     match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    return match.group(1) if match else "1.0.0"
+    return match.group(1) if match else "1.1.0"
 
 
 @lru_cache(maxsize=1)

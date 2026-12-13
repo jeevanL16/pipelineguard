@@ -51,7 +51,7 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
         _require(h.status_code == 200, f"/api/health returned {h.status_code}")
         health = h.json()
         _require(health.get("status") == "healthy", f"Unhealthy status: {health}")
-        _require(health.get("version") == "1.0.0", f"Unexpected version: {health}")
+        _require(health.get("version") == "1.1.0", f"Unexpected version: {health}")
 
         robots = client.get("/robots.txt")
         _require(robots.status_code == 200 and "Disallow: /app" in robots.text, "/robots.txt check failed")
@@ -72,7 +72,7 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
         about_resp = client.get("/api/settings/about")
         _require(about_resp.status_code == 200, f"/api/settings/about failed: {about_resp.status_code}")
         about = about_resp.json()
-        _require(about["version"] == "1.0.0", f"About version mismatch: {about}")
+        _require(about["version"] == "1.1.0", f"About version mismatch: {about}")
 
         # 4. Pipeline creation (isolated synthetic slug), scoped event ingest + triage + cleanup
         pid = f"pipe-smoke-{secrets.token_hex(4)}"

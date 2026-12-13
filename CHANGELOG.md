@@ -3,6 +3,17 @@
 All notable changes to PipelineGuard are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- **Accessible Motion & Connected Flow Graphs (`polish/motion`)**: Replaced static isometric SVGs with connected, keyboard-operable (`ArrowLeft`/`ArrowRight`, `Home`/`End`, slider scrub, Play/Pause) flow graphs (`FlowGraph.tsx`), guard simulation (`#incidents`), and Python-generated sample report & workflow rule catalog (`dashboard/scripts/generate_sample.py` + `src/generated/*.json`).
+- **Reduced Motion & Pause Controls (`dashboard/src/motion/`)**: Added user motion pause/resume toggle, automatic pause on hidden tab or scrolled-out viewport, and `prefers-reduced-motion: reduce` support verified at zero running animations.
+- **Line-Ending Consistency (`.gitattributes`)**: Enforced LF endings for `dashboard/src/generated/*.json`, `*.sh`, `*.py`, `*.yml`, and `*.yaml` across Windows and Linux checkouts.
+
+### Fixed
+- **Firefox 159 Accessibility Compatibility (`LandingPage.tsx`)**: Switched the hero `<section>` accessible name from `aria-labelledby="hero-title"` to explicit `aria-label`, eliminating the Firefox 159 `axe-core` content-process crash without skipping Firefox checks.
+- **Cross-Browser Audits**: Verified `176`-view `--motion` audits across Chromium, Firefox 159 (`axeAudited: true`), and WebKit 27.2 (`axeAudited: true`), plus `100/100` Desktop and Mobile Lighthouse Performance & Accessibility scores.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added

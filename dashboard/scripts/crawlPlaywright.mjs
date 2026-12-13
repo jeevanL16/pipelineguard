@@ -118,7 +118,7 @@ function attachApiMocks(context) {
     const u = new URL(req.url());
     const p = u.pathname;
     if (p === "/api/health") {
-      return route.fulfill({ json: { status: "healthy", service: "pipelineguard-api", version: "1.0.0" } });
+      return route.fulfill({ json: { status: "healthy", service: "pipelineguard-api", version: "1.1.0" } });
     }
     if (p === "/api/test") {
       return route.fulfill({ json: { message: "React and FastAPI connection successful", backend: "PipelineGuard API" } });
@@ -129,7 +129,7 @@ function attachApiMocks(context) {
     if (p === "/api/settings/about") {
       return route.fulfill({
         json: {
-          version: "1.0.0",
+          version: "1.1.0",
           commit_sha: "e32d62a",
           environment: "development",
           database_backend: "sqlite",
@@ -299,7 +299,7 @@ async function crawlRoutesAndInteractions(browser, label, { recordVideo = false 
 
       if (r === "/app/settings") {
         await page.getByRole("heading", { name: "About", exact: true }).waitFor();
-        await page.getByText("v1.0.0").waitFor();
+        await page.getByText("v1.1.0").waitFor();
         await page.getByRole("button", { name: "Run connection test" }).click();
         await page.getByText("GET /api/health").waitFor();
       }

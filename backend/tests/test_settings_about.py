@@ -56,7 +56,7 @@ def test_settings_about_reports_only_active_capabilities(monkeypatch):
         resp = client.get("/api/settings/about")
         assert resp.status_code == 200
         body = resp.json()
-        assert body["version"] == "1.0.0"
+        assert body["version"] == "1.1.0"
         assert body["commit_sha"] == "deadbeef1234"
         assert body["environment"] == "production"
         assert body["database_backend"] == "sqlite"
