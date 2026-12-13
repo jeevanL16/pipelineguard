@@ -1,11 +1,11 @@
-# PipelineGuard v1.0.0 — Operator Deployment Handoff
+# PipelineGuard v1.1.0 — Operator Deployment Handoff
 
 - **Repository:** `https://github.com/jeevanL16/pipelineguard.git`
-- **Release Tag:** `v1.0.0` (`7b53490271e03db7cab43d879f7d2299d4307174`)
-- **Release Assets (SBOMs + Checksums):** `https://github.com/jeevanL16/pipelineguard/releases/tag/v1.0.0`
+- **Release Tag:** `v1.1.0` (`0bf04e564c85d64049b667e5ed3e9b3a384e7461`)
+- **Release Assets (SBOMs + Checksums):** `https://github.com/jeevanL16/pipelineguard/releases/tag/v1.1.0`
 - **Detailed Reference:** [`docs/DEPLOY.md`](./DEPLOY.md) | **Security Contact:** [`SECURITY.md`](../SECURITY.md)
 
-> Licensing is currently held pending co-author agreement; deploy internally from the approved `v1.0.0` tag only and keep all credentials outside git.
+> Licensing is currently held pending co-author agreement; deploy internally from the approved `v1.1.0` tag only and keep all credentials outside git.
 
 ---
 
@@ -15,10 +15,10 @@ Run on a Linux host with Docker Compose, Caddy, TCP `80`/`443` open, and DNS poi
 
 ```bash
 # 1. Clone pinned release tag
-git clone --branch v1.0.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
+git clone --branch v1.1.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
 
 # 2. Build combined API + Dashboard image (same-origin CSP & session cookie)
-export PIPELINEGUARD_RELEASE_IMAGE="pipelineguard:v1.0.0" PIPELINEGUARD_HOSTNAME="guard.example.com"
+export PIPELINEGUARD_RELEASE_IMAGE="pipelineguard:v1.1.0" PIPELINEGUARD_HOSTNAME="guard.example.com"
 docker build --target with-dashboard -f deploy/docker/Dockerfile.backend -t "$PIPELINEGUARD_RELEASE_IMAGE" .
 
 # 3. Copy env template and populate generated secrets (single-quote Argon2id $argon2id$... values)
@@ -50,8 +50,8 @@ Requires provisioned Artifact Registry (`REPO_URI`), Cloud SQL PostgreSQL 16 ins
 
 ```bash
 # 1. Clone pinned release tag and set target metadata
-git clone --branch v1.0.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
-export REGION="us-central1" SERVICE="pipelineguard" CLOUD_SQL_INSTANCE="PROJECT:REGION:INSTANCE" RELEASE_IMAGE="REGION-docker.pkg.dev/PROJECT/REPO/pipelineguard:v1.0.0"
+git clone --branch v1.1.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
+export REGION="us-central1" SERVICE="pipelineguard" CLOUD_SQL_INSTANCE="PROJECT:REGION:INSTANCE" RELEASE_IMAGE="REGION-docker.pkg.dev/PROJECT/REPO/pipelineguard:v1.1.0"
 
 # 2. Build combined image and push to Artifact Registry (record resulting @sha256: digest URL)
 docker build --target with-dashboard -f deploy/docker/Dockerfile.backend -t "$RELEASE_IMAGE" . && docker push "$RELEASE_IMAGE"
@@ -115,7 +115,7 @@ Optional security/feature flags (`PIPELINEGUARD_ACCESS_ENABLED`, `PIPELINEGUARD_
    ```
    Expected stdout (`exit 0`):
    ```text
-   SMOKE_TEST_OK: url=https://guard.example.com version=1.0.0 sha=7b53490271e03db7cab43d879f7d2299d4307174 pipeline=pipe-smoke-<8-hex>
+   SMOKE_TEST_OK: url=https://guard.example.com version=1.1.0 sha=0bf04e564c85d64049b667e5ed3e9b3a384e7461 pipeline=pipe-smoke-<8-hex>
    ```
    *(Optional real GitHub scan check: `python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node`.)*
 

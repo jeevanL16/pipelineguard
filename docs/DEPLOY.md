@@ -56,9 +56,10 @@ PipelineGuard **refuses to start** when `PIPELINEGUARD_ENV=production` and any m
 
 ## 2. Build the approved release
 
-Build once from the approved release commit and record that commit with the image ID or registry digest. Use the combined image so the dashboard, API, and operator session share the same origin and FastAPI serves the existing CSP.
+Build once from the approved release tag (current release: `v1.1.0`) and record that commit with the image ID or registry digest. Use the combined image so the dashboard, API, and operator session share the same origin and FastAPI serves the existing CSP.
 
 ```bash
+git clone --branch v1.1.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
 RELEASE=$(git rev-parse --short=12 HEAD)
 export PIPELINEGUARD_RELEASE_IMAGE="pipelineguard:${RELEASE}"
 docker build --target with-dashboard -f deploy/docker/Dockerfile.backend \
