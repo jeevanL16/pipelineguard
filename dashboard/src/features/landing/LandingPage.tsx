@@ -64,7 +64,7 @@ export function LandingPage() {
       <a className="pg-skip-link" href="#landing-content">Skip to content</a>
       <LandingNav onOpenConnect={openConnect} />
       <main id="landing-content" tabIndex={-1}>
-        <section className="pg-container pg-hero" aria-labelledby="hero-title">
+        <section className="pg-container pg-hero" aria-label="Review workflow risk before merge.">
           <div className="pg-hero-intro">
             <p className="pg-kicker">GitHub Actions security</p>
             <h1 className="pg-display-xl" id="hero-title">
