@@ -251,7 +251,7 @@ The Gitleaks integration suite requires the Gitleaks binary on `PATH`.
 ## Documentation Index
 
 - [Production Deployment Guide](./docs/DEPLOY.md)
-- [Security Policy](./SECURITY.md) & [License (Apache-2.0)](./LICENSE) & [Changelog](./CHANGELOG.md)
+- [Security Policy](./SECURITY.md) & [Changelog](./CHANGELOG.md)
 - [Blueprint Status & Evidence Matrix (`[PRJ-30]`)](./docs/blueprint_status.md)
 - [Feature Flags, Migrations & Live Verification Runbook](./docs/FEATURE_FLAGS_AND_RUNBOOK.md)
 - [Dashboard setup and design tokens](./dashboard/README.md)

@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "CI/CD Pipeline Security Gate and Workflow Analyzer"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = { text = "UNLICENSED - Pending Co-Author Agreement" }
 authors = [{ name = "PipelineGuard Security Team" }]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
