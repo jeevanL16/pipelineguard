@@ -51,7 +51,7 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_ACCESS_ENABLED": "false",
         "PIPELINEGUARD_INGEST_SCAN_ENABLED": "false",
     }
@@ -80,14 +80,20 @@ def _prepare_pre_g1_sqlite_db(dst_path: Path) -> bool:
     """
     real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
     if real_db.is_file():
-        shutil.copy2(real_db, dst_path)
-        tmp_eng = create_engine(f"sqlite:///{dst_path.as_posix()}")
+        probe = sqlite3.connect(real_db)
         try:
-            r2_downgrade(tmp_eng, dry_run=False)
-            g1_downgrade(tmp_eng, dry_run=False)
+            has_rows = probe.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0] > 0
         finally:
-            tmp_eng.dispose()
-        return True
+            probe.close()
+        if has_rows:
+            shutil.copy2(real_db, dst_path)
+            tmp_eng = create_engine(f"sqlite:///{dst_path.as_posix()}")
+            try:
+                r2_downgrade(tmp_eng, dry_run=False)
+                g1_downgrade(tmp_eng, dry_run=False)
+            finally:
+                tmp_eng.dispose()
+            return True
 
     conn = sqlite3.connect(dst_path)
     try:
@@ -248,7 +254,7 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
-        "DATABASE_URL": f"sqlite:///{db_copy.as_posix()}",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_ACCESS_ENABLED": "false",
     }.items():
         monkeypatch.setenv(k, v)
@@ -733,4 +739,29 @@ def test_integrations_helper_edges_and_jwt_rbac_binding(
     finally:
         client.close()
         db_eng.dispose()
+
+
+def test_all_core_models_are_registered_in_metadata() -> None:
+    from app.models import AuditLog, DashboardSession, Pipeline, PipelineRun, SecurityEvent
+
+    assert [
+        Pipeline.__tablename__,
+        PipelineRun.__tablename__,
+        SecurityEvent.__tablename__,
+        AuditLog.__tablename__,
+        DashboardSession.__tablename__,
+    ] == [
+        "pipelines",
+        "pipeline_runs",
+        "security_events",
+        "audit_logs",
+        "dashboard_sessions",
+    ]
+    assert {
+        "pipelines",
+        "pipeline_runs",
+        "security_events",
+        "audit_logs",
+        "dashboard_sessions",
+    } <= set(Base.metadata.tables)
 

@@ -22,7 +22,7 @@ def test_settings_about_reports_only_active_capabilities(monkeypatch):
     monkeypatch.setenv("PIPELINEGUARD_DASHBOARD_USERNAME", "operator")
     monkeypatch.setenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", hash_password(password))
     monkeypatch.setenv("PIPELINEGUARD_SCANNER_API_TOKEN", secrets.token_urlsafe(32))
-    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test")
     monkeypatch.setenv("PIPELINEGUARD_COMMIT_SHA", "deadbeef1234")
     monkeypatch.setenv("PIPELINEGUARD_SLACK_WEBHOOK_URL", "")
     monkeypatch.setenv("GITHUB_TOKEN", "")
@@ -59,7 +59,7 @@ def test_settings_about_reports_only_active_capabilities(monkeypatch):
         assert body["version"] == "1.1.0"
         assert body["commit_sha"] == "deadbeef1234"
         assert body["environment"] == "production"
-        assert body["database_backend"] == "sqlite"
+        assert body["database_backend"] == "postgresql"
         keys = {item["key"] for item in body["active_capabilities"]}
         assert {
             "workflow_scanning",

@@ -44,7 +44,7 @@ def _make_proxy_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str] | 
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_GITHUB_PROXY_ENABLED": "true",
     }
     if extra:

@@ -23,7 +23,7 @@ for _path_entry in (str(_REPO_ROOT), str(_BACKEND_DIR)):
     if _path_entry not in sys.path:
         sys.path.insert(0, _path_entry)
 
-from app.config import get_settings  # noqa: E402
+from app.config import get_settings, normalize_database_url  # noqa: E402
 from app.migrations import g1_additive_columns, r2_real_scans_and_demo  # noqa: E402
 from security.access.migrations import (  # noqa: E402
     m001_jit_grants,
@@ -207,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    db_url = args.database_url or get_settings().database_url
+    db_url = normalize_database_url(args.database_url or get_settings().database_url)
     connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
     engine = create_engine(db_url, connect_args=connect_args, pool_pre_ping=True)
     try:

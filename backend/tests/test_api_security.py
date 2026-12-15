@@ -33,7 +33,7 @@ def console(monkeypatch):
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
     }.items():
         monkeypatch.setenv(name, value)
     get_settings.cache_clear()

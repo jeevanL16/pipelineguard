@@ -105,8 +105,7 @@ def _make_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | No
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
-        "DATABASE_URL": "sqlite://",
-        "PIPELINEGUARD_ACCESS_ENABLED": "false",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
         "PIPELINEGUARD_SCAN_ON_CONNECT": "true",
     }
@@ -393,7 +392,7 @@ def test_r9_c_demo_isolation_seed_gate_and_purge_cli(
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
-        "DATABASE_URL": db_url,
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
     }.items():
         monkeypatch.setenv(k, v)
@@ -601,7 +600,15 @@ def test_r9_g_migration_idempotent_on_real_db_copy(tmp_path: Path) -> None:
     real_db = Path(__file__).resolve().parents[1] / "pipelineguard.db"
     db_copy = tmp_path / "real_copy_r9g.db"
 
+    real_db_has_rows = False
     if real_db.is_file():
+        probe = sqlite3.connect(real_db)
+        try:
+            real_db_has_rows = probe.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0] > 0
+        finally:
+            probe.close()
+
+    if real_db_has_rows:
         shutil.copy2(real_db, db_copy)
     else:
         # CI fallback replica matching real DB counts + duplicate repos + demo seeds
@@ -815,7 +822,7 @@ def test_robustness_2a_stale_scans_recovered_on_startup_and_rescan_allowed(
         "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
         "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
         "PIPELINEGUARD_SCAN_ON_CONNECT": "true",
     }.items():

@@ -1,9 +1,9 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-from app.config import get_settings
+from app.config import get_settings, normalize_database_url
 
-DATABASE_URL = get_settings().database_url
+DATABASE_URL = normalize_database_url(get_settings().database_url)
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
 connect_args: dict[str, object] = (

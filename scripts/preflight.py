@@ -34,6 +34,17 @@ class CheckResult:
     detail: str
 
 
+def normalize_database_url(database_url: str) -> str:
+    database_url = database_url.strip()
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + database_url[len("postgresql://") :]
+    if database_url.startswith("postgresql+psycopg://"):
+        return "postgresql+psycopg2://" + database_url[len("postgresql+psycopg://") :]
+    return database_url
+
+
 def _parse_bool(val: str | None, *, default: bool) -> bool:
     if val is None or not val.strip():
         return default
@@ -57,11 +68,13 @@ def evaluate_preflight(
     else:
         results.append(CheckResult("environment", "WARN", f"PIPELINEGUARD_ENV={mode} (not production)"))
 
-    db_url = env.get("DATABASE_URL", "").strip()
+    db_url = normalize_database_url(env.get("DATABASE_URL", ""))
     if not db_url:
         results.append(CheckResult("database_url", "FAIL", "DATABASE_URL is empty"))
     elif db_url.startswith("sqlite") and not allow_sqlite:
         results.append(CheckResult("database_url", "FAIL", "SQLite URL configured; production requires PostgreSQL"))
+    elif is_prod and not db_url.startswith("postgresql+"):
+        results.append(CheckResult("database_url", "FAIL", "DATABASE_URL must use PostgreSQL in production"))
     else:
         dialect = "sqlite" if db_url.startswith("sqlite") else db_url.split("://", 1)[0].split("+", 1)[0]
         results.append(CheckResult("database_url", "PASS", f"Configured ({dialect})"))

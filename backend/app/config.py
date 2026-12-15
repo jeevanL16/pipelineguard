@@ -26,6 +26,18 @@ def _list_setting(name: str, default: tuple[str, ...] = ()) -> tuple[str, ...]:
     return tuple(item.strip() for item in os.getenv(name, ",".join(default)).split(",") if item.strip())
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize managed-PostgreSQL URL schemes for SQLAlchemy + psycopg2."""
+    database_url = database_url.strip()
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + database_url[len("postgresql://") :]
+    if database_url.startswith("postgresql+psycopg://"):
+        return "postgresql+psycopg2://" + database_url[len("postgresql+psycopg://") :]
+    return database_url
+
+
 class Settings:
     def __init__(self) -> None:
         mode = os.getenv("PIPELINEGUARD_ENV", "development")
@@ -44,7 +56,9 @@ class Settings:
         self.serve_dashboard = os.getenv("PIPELINEGUARD_SERVE_DASHBOARD", "false").lower() == "true"
         self.allowed_hosts = _list_setting("PIPELINEGUARD_ALLOWED_HOSTS", () if self.production else LOCAL_HOSTS)
         self.origins = _list_setting("PIPELINEGUARD_ALLOWED_ORIGINS", () if self.production else DEV_ORIGINS)
-        self.database_url = os.getenv("DATABASE_URL") or ("" if self.production else "sqlite:///./pipelineguard.db")
+        self.database_url = normalize_database_url(
+            os.getenv("DATABASE_URL") or ("" if self.production else "sqlite:///./pipelineguard.db")
+        )
         self.jwt_secret = os.getenv("PIPELINEGUARD_JWT_SECRET", "")
         self.dashboard_username = os.getenv("PIPELINEGUARD_DASHBOARD_USERNAME", "")
         self.dashboard_password_hash = os.getenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", "")
@@ -123,6 +137,8 @@ class Settings:
             raise RuntimeError("PIPELINEGUARD_COOKIE_SECURE must be true in production")
         if not self.database_url:
             raise RuntimeError("DATABASE_URL is required in production")
+        if not self.database_url.startswith("postgresql+"):
+            raise RuntimeError("DATABASE_URL must use PostgreSQL in production")
         if not self.origins:
             raise RuntimeError("PIPELINEGUARD_ALLOWED_ORIGINS must list explicit HTTPS origins in production")
         self.validate_auth()

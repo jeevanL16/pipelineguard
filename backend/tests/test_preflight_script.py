@@ -43,6 +43,16 @@ def test_preflight_passes_valid_production_env(tmp_path, capsys):
     assert env["GITHUB_TOKEN"] not in captured.out
 
 
+def test_preflight_accepts_normalized_managed_postgres_and_neon_ssl():
+    env = _valid_prod_env()
+    env["DATABASE_URL"] = (
+        "postgres://neon-user:example@ep-example.neon.tech/pipelineguard"
+        "?sslmode=require&channel_binding=require"
+    )
+    checks = evaluate_preflight(env, allow_sqlite=False, check_db=False)
+    assert not any(check.status == "FAIL" for check in checks)
+
+
 def test_preflight_fails_on_insecure_production_invariants():
     base = _valid_prod_env()
     bad_cases = [

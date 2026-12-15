@@ -99,3 +99,33 @@ def test_production_defaults_keep_optional_security_flags_off(
         assert cfg.json_logging_enabled is False
     finally:
         get_settings.cache_clear()
+
+
+def test_psycopg_url_is_normalized_to_psycopg2(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _valid_prod_env()
+    env["DATABASE_URL"] = (
+        "postgresql+psycopg://neon-user:example@ep-example.neon.tech/pipelineguard"
+        "?sslmode=require"
+    )
+    _apply_env(monkeypatch, env)
+    try:
+        database_url = get_settings().database_url
+        assert database_url.startswith("postgresql+psycopg2://")
+        assert "+psycopg://" not in database_url
+        assert "sslmode=require" in database_url
+    finally:
+        get_settings.cache_clear()
+
+
+def test_managed_postgres_url_is_normalized(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _valid_prod_env()
+    env["DATABASE_URL"] = (
+        "postgresql://neon-user:example@ep-example.neon.tech/pipelineguard"
+        "?sslmode=require"
+    )
+    _apply_env(monkeypatch, env)
+    try:
+        assert get_settings().database_url.startswith("postgresql+psycopg2://")
+        assert "sslmode=require" in get_settings().database_url
+    finally:
+        get_settings.cache_clear()
