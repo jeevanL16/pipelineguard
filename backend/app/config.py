@@ -47,12 +47,6 @@ class Settings:
         raw_loopback = os.getenv("PIPELINEGUARD_LOOPBACK_ACCESS", "false").lower() == "true"
         self._loopback_env_enabled = raw_loopback
         self.loopback_access = not self.production and raw_loopback
-        raw_cookie_secure = os.getenv("PIPELINEGUARD_COOKIE_SECURE", "").strip().lower()
-        if raw_cookie_secure not in {"", "true", "false"}:
-            raise RuntimeError("PIPELINEGUARD_COOKIE_SECURE must be true or false")
-        self.cookie_secure = (
-            raw_cookie_secure == "true" if raw_cookie_secure else self.production
-        )
         self.serve_dashboard = os.getenv("PIPELINEGUARD_SERVE_DASHBOARD", "false").lower() == "true"
         self.allowed_hosts = _list_setting("PIPELINEGUARD_ALLOWED_HOSTS", () if self.production else LOCAL_HOSTS)
         self.origins = _list_setting("PIPELINEGUARD_ALLOWED_ORIGINS", () if self.production else DEV_ORIGINS)
@@ -60,10 +54,8 @@ class Settings:
             os.getenv("DATABASE_URL") or ("" if self.production else "sqlite:///./pipelineguard.db")
         )
         self.jwt_secret = os.getenv("PIPELINEGUARD_JWT_SECRET", "")
-        self.dashboard_username = os.getenv("PIPELINEGUARD_DASHBOARD_USERNAME", "")
-        self.dashboard_password_hash = os.getenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", "")
+        self.operator_api_token = os.getenv("PIPELINEGUARD_OPERATOR_API_TOKEN", "")
         self.scanner_api_token = os.getenv("PIPELINEGUARD_SCANNER_API_TOKEN", "")
-        self.jwt_expiry_minutes = int(os.getenv("PIPELINEGUARD_JWT_EXPIRY_MINUTES", "30"))
         self.access_enabled = os.getenv("PIPELINEGUARD_ACCESS_ENABLED", "false").lower() == "true"
         self.access_policy_path = os.getenv("PIPELINEGUARD_ACCESS_POLICY", "").strip()
         self.allow_dev_role_header = (
@@ -105,8 +97,6 @@ class Settings:
         )
 
     def validate(self) -> None:
-        if not 1 <= self.jwt_expiry_minutes <= 1440:
-            raise RuntimeError("PIPELINEGUARD_JWT_EXPIRY_MINUTES must be between 1 and 1440")
         if self.github_proxy_timeout_seconds <= 0 or self.github_proxy_max_bytes < 1024:
             raise RuntimeError("Invalid GitHub proxy timeout or max bytes configuration")
         if self.github_proxy_rate_limit_per_min < 1:
@@ -133,8 +123,6 @@ class Settings:
             raise RuntimeError("PIPELINEGUARD_LOOPBACK_ACCESS must be false in production")
         if self.demo_mode:
             raise RuntimeError("PIPELINEGUARD_DEMO_MODE must be false in production")
-        if not self.cookie_secure:
-            raise RuntimeError("PIPELINEGUARD_COOKIE_SECURE must be true in production")
         if not self.database_url:
             raise RuntimeError("DATABASE_URL is required in production")
         if not self.database_url.startswith("postgresql+"):
@@ -146,19 +134,22 @@ class Settings:
     def validate_auth(self) -> None:
         weak_defaults = {"changeme", "default", "secret", "password", "pipelineguard"}
         jwt_lower = self.jwt_secret.strip().lower()
+        operator_lower = self.operator_api_token.strip().lower()
         scanner_lower = self.scanner_api_token.strip().lower()
         if (
-            not 1 <= len(self.dashboard_username) <= 100
-            or not self.dashboard_password_hash.startswith("$argon2id$")
-            or len(self.jwt_secret.encode()) < 32
+            len(self.operator_api_token.encode()) < 32
             or len(self.scanner_api_token.encode()) < 32
-            or self.jwt_secret == self.scanner_api_token
-            or jwt_lower in weak_defaults
+            or self.operator_api_token == self.scanner_api_token
+            or operator_lower in weak_defaults
             or scanner_lower in weak_defaults
-            or self.jwt_secret.startswith("pipelineguard_secret_")
+            or self.operator_api_token.startswith("pipelineguard_operator_")
             or self.scanner_api_token.startswith("pipelineguard_scanner_")
+            or (self.jwt_secret and len(self.jwt_secret.encode()) < 32)
+            or (self.jwt_secret and self.jwt_secret in {self.operator_api_token, self.scanner_api_token})
+            or (self.jwt_secret and jwt_lower in weak_defaults)
+            or (self.jwt_secret and self.jwt_secret.startswith("pipelineguard_secret_"))
         ):
-            raise RuntimeError("Configure independent JWT and scanner secrets, an operator name, and an Argon2id hash")
+            raise RuntimeError("Configure independent operator and scanner API tokens, and a valid optional JWT secret")
 
 
 @lru_cache

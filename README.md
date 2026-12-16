@@ -103,7 +103,7 @@ pipelineguard/
 │   │   ├── models/              # Pipeline, PipelineRun, SecurityEvent, AuditLog
 │   │   ├── routes/              # auth, pipelines, pipeline_runs, security_events, audit_logs
 │   │   ├── schemas/             # Pydantic validation schemas
-│   │   ├── auth.py              # Operator cookies, API bearer credentials, and scanner role
+│   │   ├── auth.py              # Operator API bearer token, scanner credentials, and dev loopback check
 │   │   ├── config.py            # Environment & settings loader
 │   │   ├── database.py          # SQLAlchemy session (SQLite / PostgreSQL)
 │   │   └── main.py              # FastAPI app & CORS configuration
@@ -208,9 +208,7 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 |---|---|---|
 | `/api/health` | `GET` | Service health check |
 | `/api/test` | `GET` | Frontend-to-backend connectivity verification |
-| `/api/auth/login` | `POST` | Sign in as operator. Browser callers request a session cookie and API callers receive an expiring bearer token. |
-| `/api/auth/session` | `GET` | Check browser session and local development access |
-| `/api/auth/logout` | `POST` | Revoke the browser session |
+| `/api/auth/session` | `GET` | Report whether a valid operator API token or local development access is present; does not create a session |
 | `/api/pipelines` | `GET` / `POST` | List monitored repositories (filtered by `is_demo`) or register a repository (`409` on duplicate repo+branch) and queue an initial CI scan |
 | `/api/pipelines/{pipeline_id}` | `GET` / `DELETE` | Fetch single pipeline metadata or delete a pipeline and its scoped telemetry |
 | `/api/pipelines/{pipeline_id}/scan` | `POST` | Trigger a rate-limited background in-memory CI workflow & secret scan (`202 Accepted`) |
@@ -222,15 +220,15 @@ python artifact_cli.py verify PATH_TO_FILE --expected <64_HEX_SHA256>
 ### Production configuration
 
 - Set `PIPELINEGUARD_ENV=production`, `DATABASE_URL`, `PIPELINEGUARD_ALLOWED_HOSTS`, and `PIPELINEGUARD_ALLOWED_ORIGINS`. List exact public hostnames and HTTPS origins. Use a TLS reverse proxy, bind Uvicorn privately, and trust forwarding headers only from your proxy. Use the startup flags shown above to omit the server banner and raw access logs.
-- Configure the operator username and an Argon2id password hash in the environment or a secret manager. From `backend/`, run `python -c "from getpass import getpass; from app.auth import hash_password; print(hash_password(getpass()))"` to generate the hash for a password of at least 15 characters. Provision independent random values of at least 32 bytes for the JWT key and scanner token. Rotate any credential copied from an older environment example.
+- Configure independent `PIPELINEGUARD_OPERATOR_API_TOKEN` and `PIPELINEGUARD_SCANNER_API_TOKEN` secrets (at least 32 bytes) in the environment or a secret manager. Public dashboard reads need no login; writes, scan triggers, finding updates, and the optional GitHub proxy require the operator token, which is entered in Settings and held only in the current browser tab. `PIPELINEGUARD_JWT_SECRET` is optional and only used for legacy optional RBAC integrations.
 - Install `security/workflow/requirements.txt` into Python 3.11+ for sample generation, then run `npm run build` in `dashboard/` and set `PIPELINEGUARD_SERVE_DASHBOARD=true` to serve the build and API on the same origin. The built-in host serves only the build output and disclosure contact. Browser writes verify the origin and CSRF header. The database has one operator and one scanner role per deployment.
 - Configure shared rate limits and TLS at the proxy for multi-worker deployments. Ship the `pipelineguard.audit` logger to your log destination and enable private vulnerability reporting in the GitHub repository for the published security contact.
 
 ### Rotate credentials copied from an older example
 
-1. Generate a new operator password and Argon2id hash. Generate independent random JWT and scanner secrets.
-2. Replace `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH`, `PIPELINEGUARD_JWT_SECRET`, and `PIPELINEGUARD_SCANNER_API_TOKEN` in the local environment and in every deployment that used the example. Update the scanner token in CI jobs and scanner hosts.
-3. Restart the API and sign in with the new password. Verify a scanner submission with the new token and confirm the old sessions and scanner token have stopped working. Keep the new values in a secret manager or a private environment file.
+1. Generate independent random operator and scanner API tokens, each at least 32 bytes. Generate an optional JWT secret only if using legacy optional RBAC integrations.
+2. Replace `PIPELINEGUARD_OPERATOR_API_TOKEN` and `PIPELINEGUARD_SCANNER_API_TOKEN` in the local environment and every deployment. Update the scanner token in CI jobs and scanner hosts.
+3. Restart the API. Verify public dashboard reads, a token-authorized operator mutation, and a scanner submission with the new scanner token. Keep the values in a secret manager or a private environment file.
 
 ---
 

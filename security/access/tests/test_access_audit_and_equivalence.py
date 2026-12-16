@@ -176,14 +176,13 @@ def _ignore_ret(_val: str) -> None:
 
 
 def test_flag_off_byte_for_byte_equivalence_against_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.auth import hash_password  # type: ignore[import-not-found]
     from app.config import get_settings  # type: ignore[import-not-found]
     from app.database import Base, get_db
     from app.main import create_app  # type: ignore[import-not-found]
 
     origin = "https://console.example.test"
     csrf = {"Origin": origin, "X-PipelineGuard-CSRF": "1"}
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     env_vars = {
         "PIPELINEGUARD_ENV": "production",
@@ -192,10 +191,9 @@ def test_flag_off_byte_for_byte_equivalence_against_backend(monkeypatch: pytest.
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": origin,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
     }
     for key, val in env_vars.items():
         monkeypatch.setenv(key, val)
@@ -226,15 +224,11 @@ def test_flag_off_byte_for_byte_equivalence_against_backend(monkeypatch: pytest.
             r2 = c_mw.request(method, path)
             assert (r1.status_code, r1.text) == (r2.status_code, r2.text)
 
-        # 2. Operator login + pipeline + scanner ingest + status triage
-        login_payload = {"username": "operator", "password": password, "browser_session": True}
-        l1 = c_raw.post("/api/auth/login", headers=csrf, json=login_payload)
-        l2 = c_mw.post("/api/auth/login", headers=csrf, json=login_payload)
-        assert (l1.status_code, l1.json()) == (l2.status_code, l2.json())
-
+        # 2. Public reads, operator-token mutations, scanner ingest, and status triage
+        operator_hdr = {**csrf, "Authorization": f"Bearer {operator_token}"}
         pipe = {"pipeline_id": "pipe-eq-1", "name": "equiv-repo"}
-        p1 = c_raw.post("/api/pipelines", headers=csrf, json=pipe)
-        p2 = c_mw.post("/api/pipelines", headers=csrf, json=pipe)
+        p1 = c_raw.post("/api/pipelines", headers=operator_hdr, json=pipe)
+        p2 = c_mw.post("/api/pipelines", headers=operator_hdr, json=pipe)
         assert p1.status_code == p2.status_code == 201
         assert p1.json()["pipeline_id"] == p2.json()["pipeline_id"]
 
@@ -252,8 +246,8 @@ def test_flag_off_byte_for_byte_equivalence_against_backend(monkeypatch: pytest.
         assert e1.status_code == e2.status_code == 201
         assert e1.json()["event_id"] == e2.json()["event_id"]
 
-        t1 = c_raw.patch("/api/events/eq-ev-1/status", headers=csrf, json={"status": "RESOLVED"})
-        t2 = c_mw.patch("/api/events/eq-ev-1/status", headers=csrf, json={"status": "RESOLVED"})
+        t1 = c_raw.patch("/api/events/eq-ev-1/status", headers=operator_hdr, json={"status": "RESOLVED"})
+        t2 = c_mw.patch("/api/events/eq-ev-1/status", headers=operator_hdr, json={"status": "RESOLVED"})
         assert t1.status_code == t2.status_code == 200
         assert t1.json()["status"] == t2.json()["status"] == "RESOLVED"
 

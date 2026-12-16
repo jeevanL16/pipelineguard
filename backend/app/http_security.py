@@ -32,8 +32,6 @@ class RateLimit:
     def allow(self, path: str, address: str) -> bool:
         window = int(time.monotonic() // WINDOW_SECONDS)
         keys = [(("api", address), 600)]
-        if path == "/api/auth/login":
-            keys += [(("login", address), 8), (("login", "*"), 30)]
         with self._lock:
             if self._window != window:
                 self._counts.clear()
@@ -106,8 +104,6 @@ class SecurityMiddleware:
         if api and method != "OPTIONS":
             address = scope.get("client")
             if not self.limit.allow(path.rstrip("/"), address[0] if address else ""):
-                if path.rstrip("/") == "/api/auth/login":
-                    logger.warning("operator_login_rate_limited")
                 await reject(429, "Too many requests", {"Retry-After": str(WINDOW_SECONDS)})
                 return
 

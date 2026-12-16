@@ -8,7 +8,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from app.auth import create_access_token, hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.integrations import ensure_g1_schema_preflight
@@ -39,7 +38,7 @@ def _clear_settings_cache_after_monkeypatch(monkeypatch: pytest.MonkeyPatch):
 
 
 def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | None = None):
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     env = {
         "PIPELINEGUARD_ENV": "production",
@@ -48,8 +47,7 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_ACCESS_ENABLED": "false",
@@ -70,7 +68,7 @@ def _setup_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | N
 
     app.dependency_overrides[get_db] = test_db
     client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000))
-    return client, engine, password, scanner_token
+    return client, engine, operator_token, scanner_token
 
 
 def _prepare_pre_g1_sqlite_db(dst_path: Path) -> bool:
@@ -243,7 +241,7 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
     db_copy = tmp_path / "startup_pre_mig.db"
     used_real_db = _prepare_pre_g1_sqlite_db(db_copy)
 
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     for k, v in {
         "PIPELINEGUARD_ENV": "production",
         "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
@@ -251,8 +249,7 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_ACCESS_ENABLED": "false",
@@ -272,14 +269,6 @@ def test_app_startup_preflight_upgrades_real_old_db_and_fails_closed(
     try:
         app = main_mod.create_app()
         with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000)) as client:
-            assert (
-                client.post(
-                    "/api/auth/login",
-                    headers=CSRF,
-                    json={"username": "operator", "password": password, "browser_session": True},
-                ).status_code
-                == 200
-            )
             events_resp = client.get("/api/events")
             runs_resp = client.get("/api/runs")
             assert events_resp.status_code == 200
@@ -347,7 +336,7 @@ def test_g1_postgresql_ddl_syntax_generation() -> None:
 
 def test_security_event_redaction_and_optional_ingest_log_scan(monkeypatch: pytest.MonkeyPatch) -> None:
     raw_pat = "ghp_" + ("Ab12Cd34Ef" * 3) + "Xy9876"
-    client, engine, password, scanner_token = _setup_client(
+    client, engine, operator_token, scanner_token = _setup_client(
         monkeypatch, {"PIPELINEGUARD_INGEST_SCAN_ENABLED": "true"}
     )
     try:
@@ -381,19 +370,15 @@ def test_security_event_redaction_and_optional_ingest_log_scan(monkeypatch: pyte
         assert "[ingest_scan:" in body["description"]
 
         # Create PipelineRun with optional risk_score and verify response keeps all fields
-        assert client.post(
-            "/api/auth/login",
-            headers=CSRF,
-            json={"username": "operator", "password": password, "browser_session": True},
-        ).status_code == 200
+        operator_headers = {**CSRF, "Authorization": f"Bearer {operator_token}"}
         assert client.post(
             "/api/pipelines",
-            headers=CSRF,
+            headers=operator_headers,
             json={"pipeline_id": "pipe-1", "name": "CI"},
         ).status_code == 201
         run_res = client.post(
             "/api/runs",
-            headers=CSRF,
+            headers=operator_headers,
             json={"run_id": "run-1", "pipeline_id": 1, "branch": "main", "risk_score": 85},
         )
         assert run_res.status_code == 201
@@ -466,7 +451,7 @@ def test_access_middleware_mounted_only_when_enabled(
         "  'POST /api/events': 'events:ingest'\n",
         encoding="utf-8",
     )
-    client, engine, password, scanner_token = _setup_client(
+    client, engine, operator_token, scanner_token = _setup_client(
         monkeypatch,
         {
             "PIPELINEGUARD_ACCESS_ENABLED": "true",
@@ -485,24 +470,55 @@ def test_access_middleware_mounted_only_when_enabled(
             ).status_code
             == 401
         )
-        # P3: wrong JWT role claim rejected (401)
-        wrong_role_jwt = create_access_token("operator").replace(".", ".")
+        # P3: legacy JWTs (wrong role, arbitrary subject, or expired) are all rejected (401)
         import jwt as _jwt
 
-        forged = _jwt.encode(
+        for claim_payload in (
             {
                 "sub": "operator",
                 "role": "admin",
                 "iat": 1_700_000_000,
                 "exp": 9_999_999_999,
             },
-            get_settings().jwt_secret,
-            algorithm="HS256",
-        )
-        _ = wrong_role_jwt
+            {
+                "sub": "arbitrary-subject",
+                "role": "dashboard",
+                "iat": 1_700_000_000,
+                "exp": 9_999_999_999,
+            },
+            {
+                "sub": "operator",
+                "role": "dashboard",
+                "iat": 1_000_000_000,
+                "exp": 1_000_000_600,
+            },
+        ):
+            legacy_jwt = _jwt.encode(
+                claim_payload,
+                get_settings().jwt_secret,
+                algorithm="HS256",
+            )
+            assert (
+                client.get("/api/pipelines", headers={"Authorization": f"Bearer {legacy_jwt}"}).status_code
+                == 401
+            )
+            assert (
+                client.post(
+                    "/api/pipelines",
+                    headers={**CSRF, "Authorization": f"Bearer {legacy_jwt}"},
+                    json={"pipeline_id": "p-jwt-blocked", "name": "Blocked JWT"},
+                ).status_code
+                == 401
+            )
+
+        # Scanner token cannot perform operator actions (403 via RBAC)
         assert (
-            client.get("/api/pipelines", headers={"Authorization": f"Bearer {forged}"}).status_code
-            == 401
+            client.post(
+                "/api/pipelines",
+                headers={**CSRF, "Authorization": f"Bearer {scanner_token}"},
+                json={"pipeline_id": "p-scanner-blocked", "name": "Blocked Scanner"},
+            ).status_code
+            == 403
         )
 
         # Viewer token denied write (403)
@@ -514,25 +530,17 @@ def test_access_middleware_mounted_only_when_enabled(
             ).status_code
             == 403
         )
-        # P3: Cookie login works with RBAC middleware enabled
-        assert (
-            client.post(
-                "/api/auth/login",
-                headers=CSRF,
-                json={"username": "operator", "password": password, "browser_session": True},
-            ).status_code
-            == 200
-        )
-        assert client.get("/api/pipelines").status_code == 200
+        # Operator API token works with RBAC middleware enabled.
+        assert client.get("/api/pipelines", headers={"Authorization": f"Bearer {operator_token}"}).status_code == 200
         assert (
             client.post(
                 "/api/pipelines",
-                headers=CSRF,
+                headers={**CSRF, "Authorization": f"Bearer {operator_token}"},
                 json={"pipeline_id": "pipe-cookie", "name": "Cookie Pipe"},
             ).status_code
             == 201
         )
-        assert client.get("/api/events").status_code == 200
+        assert client.get("/api/events", headers={"Authorization": f"Bearer {operator_token}"}).status_code == 200
 
         # Scanner token allowed on /api/events via AccessControlMiddleware + route auth
         assert (
@@ -668,7 +676,6 @@ def test_integrations_helper_edges_and_jwt_rbac_binding(
 ) -> None:
     """Cover integrations helper edge paths (loopback parsing, snippet None, preflight missing cols, JWT + default SessionLocal)."""
     import app.integrations as integ_mod
-    from app.auth import create_access_token
     from app.integrations import (
         _close_request_db,
         _is_loopback_client,
@@ -721,7 +728,7 @@ def test_integrations_helper_edges_and_jwt_rbac_binding(
         "  'POST /api/pipelines': 'pipelines:create'\n",
         encoding="utf-8",
     )
-    client, db_eng, _, _ = _setup_client(
+    client, db_eng, operator_token, _ = _setup_client(
         monkeypatch,
         {
             "PIPELINEGUARD_ACCESS_ENABLED": "true",
@@ -729,10 +736,9 @@ def test_integrations_helper_edges_and_jwt_rbac_binding(
         },
     )
     try:
-        token = create_access_token("operator")
         res = client.post(
             "/api/pipelines",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={**CSRF, "Authorization": f"Bearer {operator_token}"},
             json={"pipeline_id": "p-jwt-rbac", "name": "JWT RBAC"},
         )
         assert res.status_code == 201

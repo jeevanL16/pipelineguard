@@ -25,7 +25,7 @@ from security.secrets.protection.config import (
     validate_secrets_config,
 )
 from security.secrets.protection.log_scanner import LogEnvScanner
-from security.secrets.protection.redact import resolve_fingerprint_salt
+from security.secrets.protection.redact import redact_secret_text, resolve_fingerprint_salt
 from security.secrets.protection.rotation import (
     RotationOrchestrator,
     RotationOutcome,
@@ -223,3 +223,54 @@ def test_rotation_cooldown_rate_limit_disabled_and_exception_paths(monkeypatch: 
     )
     assert orch.handle_leak(req_other_target).outcome == RotationOutcome.SKIPPED_RATE_LIMIT
     assert os.getenv("PG_EDGE_VTOK")
+
+
+def test_redact_quoted_multiword_and_multiline_pem_idempotent() -> None:
+    assert redact_secret_text('password="my secret phrase"') == "password=[REDACTED]"
+    assert redact_secret_text('token="example token with spaces"') == "token=[REDACTED]"
+    assert redact_secret_text("password='my secret phrase'") == "password=[REDACTED]"
+    assert redact_secret_text("token='example token with spaces'") == "token=[REDACTED]"
+
+    ordinary = "Workflow status: token policy reviewed; password check passed."
+    assert redact_secret_text(ordinary) == ordinary
+
+    for pem_label in ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "OPENSSH PRIVATE KEY"):
+        pem_block = (
+            f"header-context\n"
+            f"-----BEGIN {pem_label}-----\n"
+            f"Proc-Type: 4,ENCRYPTED\n"
+            f"SYNTHETIC_PEM_BODY_LINE_12345\n"
+            f"-----END {pem_label}-----\n"
+            f"footer-context"
+        )
+        once = redact_secret_text(pem_block)
+        twice = redact_secret_text(once)
+        assert once == "header-context\n[REDACTED]\nfooter-context"
+        assert twice == once
+        assert "BEGIN" not in once
+        assert "END" not in once
+        assert "SYNTHETIC_PEM_BODY_LINE_12345" not in once
+
+    for pem_label in ("PRIVATE KEY", "RSA PRIVATE KEY", "OPENSSH PRIVATE KEY"):
+        incomplete = (
+            f"Error: -----BEGIN {pem_label}-----\n"
+            f"INCOMPLETE_PRIVATE_BODY_12345\n"
+            f"More private data"
+        )
+        once_inc = redact_secret_text(incomplete)
+        twice_inc = redact_secret_text(once_inc)
+        assert once_inc == "Error: [REDACTED]"
+        assert twice_inc == once_inc
+        assert "INCOMPLETE_PRIVATE_BODY_12345" not in once_inc
+        assert "More private data" not in once_inc
+
+    # Incomplete PEM block stops at an independent subsequent BEGIN marker
+    mixed_pem = (
+        "Error: -----BEGIN PRIVATE KEY-----\nINCOMPLETE_BODY\n"
+        "-----BEGIN CERTIFICATE-----\nCERT_DATA\n-----END CERTIFICATE-----"
+    )
+    once_mixed = redact_secret_text(mixed_pem)
+    assert once_mixed == (
+        "Error: [REDACTED]-----BEGIN CERTIFICATE-----\nCERT_DATA\n-----END CERTIFICATE-----"
+    )
+    assert redact_secret_text(once_mixed) == once_mixed

@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { BrandWordmark, Button, Dialog, Panel, Skeleton, Tooltip } from "../../ui";
-import { buttonClasses } from "../../ui/Button";
+import { BrandWordmark, Button, Dialog, Panel, Tooltip } from "../../ui";
 import {
   ALL_DASHBOARD_PAGES,
   DASHBOARD_NAV_GROUPS,
@@ -15,10 +14,8 @@ import { CommandPalette } from "./CommandPalette";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getBackendHealth,
-  getOperatorSession,
   getPipelines,
   getSecurityEvents,
-  SESSION_QUERY_KEY,
 } from "../../services/api";
 import { syncCriticalFavicon } from "../../app/theme";
 import { runViewTransition } from "../../motion/motion";
@@ -43,7 +40,7 @@ const PAGE_DESCRIPTIONS: Record<string, string> = {
   pipelines: "Review monitored repositories and their highest open finding.",
   runs: "Track the status and duration of pipeline runs.",
   audit: "Review recorded changes to finding status.",
-  settings: "Manage your session, appearance, and API connection.",
+  settings: "Manage operator API access, appearance, and API connection.",
 };
 
 export interface DashboardOutletContext {
@@ -84,17 +81,6 @@ export function DashboardShell({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const cmdTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
-  const hasAccess = Boolean(session.data?.authenticated || session.data?.development_access);
-  const isSettings = /^\/app\/settings\/?$/.test(location.pathname);
-  const needsSignIn = session.isSuccess && !hasAccess && !isSettings;
-
-  useEffect(() => {
-    const refresh = () => void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
-    window.addEventListener("pipelineguard:unauthorized", refresh);
-    return () => window.removeEventListener("pipelineguard:unauthorized", refresh);
-  }, [queryClient]);
-
   // Health polling every 15s, paused when tab hidden, 2 failures -> Degraded
   const healthQuery = useQuery({
     queryKey: ["health"],
@@ -123,7 +109,6 @@ export function DashboardShell({
     },
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
-    enabled: hasAccess,
   });
 
   const pipelinesQuery = useQuery({
@@ -137,7 +122,6 @@ export function DashboardShell({
       return 15_000;
     },
     refetchIntervalInBackground: false,
-    enabled: hasAccess,
   });
 
   const events = eventsQuery.data ?? [];
@@ -417,7 +401,6 @@ export function DashboardShell({
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenMobileNav={() => setMobileOpen(true)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
-          signedIn={Boolean(session.data?.authenticated)}
           commandButtonRef={cmdTriggerRef}
           onRefresh={handleManualRefresh}
           isFetching={isFetching}
@@ -432,7 +415,7 @@ export function DashboardShell({
               <p className="pg-body-md pg-muted">{PAGE_DESCRIPTIONS[activeConfig.id]}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              {hasAccess && pipelines.length > 0 && SCOPED_NAV_IDS.has(activeConfig.id) && (
+              {pipelines.length > 0 && SCOPED_NAV_IDS.has(activeConfig.id) && (
                 <div className="flex items-center gap-2">
                   <label htmlFor="pipeline-scope-select" className="pg-label-sm text-[var(--pg-text-muted)]">
                     Pipeline
@@ -454,12 +437,12 @@ export function DashboardShell({
                   </select>
                 </div>
               )}
-              {hasAccess && ["overview", "pipelines"].includes(activeConfig.id) && (
+              {["overview", "pipelines"].includes(activeConfig.id) && (
                 <Button onClick={(event) => onOpenConnect(event.currentTarget)}>Connect repository</Button>
               )}
             </div>
           </header>
-          {hasAccess && hasDemoRows && (
+          {hasDemoRows && (
             <div
               role="status"
               className="mb-4 rounded-[8px] border border-[var(--pg-line-strong)] bg-[var(--pg-raised)] px-3.5 py-2 text-[13px] text-[var(--pg-text-muted)]"
@@ -468,27 +451,15 @@ export function DashboardShell({
             </div>
           )}
           <div key={location.pathname} className="pg-route-enter">
-            {session.isPending && !isSettings ? (
-              <Panel><Skeleton width="65%" /></Panel>
-            ) : needsSignIn ? (
-              <Panel className="space-y-3">
-                <h2 className="pg-headline-md m-0">Sign in to the console</h2>
-                <p className="pg-body-md text-[var(--pg-text-muted)] m-0">
-                  Use the operator account to view pipeline telemetry and findings.
-                </p>
-                <NavLink className={buttonClasses("primary")} to="/app/settings">Go to sign in</NavLink>
-              </Panel>
-            ) : (
-              <Outlet
-                context={
-                  {
-                    openConnectDialog: onOpenConnect,
-                    selectedPipelineId,
-                    setSelectedPipelineId,
-                  } satisfies DashboardOutletContext
-                }
-              />
-            )}
+            <Outlet
+              context={
+                {
+                  openConnectDialog: onOpenConnect,
+                  selectedPipelineId,
+                  setSelectedPipelineId,
+                } satisfies DashboardOutletContext
+              }
+            />
           </div>
         </main>
       </div>

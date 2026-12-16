@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import DashboardUser, Database, ScannerClient
+from app.auth import Bearer, DashboardUser, Database, ScannerClient, operator_token_is_valid
 from app.config import get_settings
 from app.integrations import sanitize_code_snippet, scan_and_redact_ingest_log
 from app.models.audit_log import AuditLog
@@ -17,15 +17,38 @@ from app.schemas.security_event import (
     SecurityEventStatusUpdate,
 )
 from app.schemas.validation import Identifier, IdentifierPath
+from security.secrets.protection.redact import redact_secret_text
 
 router = APIRouter(prefix="/api/events", tags=["Security Events"])
 logger = logging.getLogger("pipelineguard.audit")
 
 
+def _serialize_security_event(
+    event: SecurityEvent,
+    *,
+    has_operator_access: bool,
+) -> dict[str, object]:
+    """Serialize a SecurityEvent with public-access masking and secret redaction."""
+    return {
+        **SecurityEventResponse.model_validate(event).model_dump(),
+        "description": (
+            redact_secret_text(event.description)
+            if has_operator_access else "Finding details require operator access."
+        ),
+        "file_path": event.file_path if has_operator_access else None,
+        "code_snippet": (
+            redact_secret_text(event.code_snippet)
+            if has_operator_access and event.code_snippet else None
+        ),
+        "fingerprint": event.fingerprint if has_operator_access else None,
+        "commit_sha": event.commit_sha if has_operator_access else None,
+    }
+
+
 @router.get("", response_model=list[SecurityEventResponse])
 def list_events(
     response: Response,
-    _user: DashboardUser,
+    credentials: Bearer,
     db: Database,
     pipeline_id: Annotated[Identifier | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
@@ -36,12 +59,17 @@ def list_events(
         query = query.filter(SecurityEvent.pipeline_id == pipeline_id)
     total = query.count()
     response.headers["X-Total-Count"] = str(total)
-    return (
+    events = (
         query.order_by(SecurityEvent.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
     )
+    has_operator_access = bool(credentials and operator_token_is_valid(credentials.credentials))
+    return [
+        _serialize_security_event(event, has_operator_access=has_operator_access)
+        for event in events
+    ]
 
 
 @router.post(
@@ -95,7 +123,7 @@ def create_event(
         raise
 
     logger.info("security_event_ingested")
-    return event
+    return _serialize_security_event(event, has_operator_access=True)
 
 
 @router.patch("/{event_id}/status", response_model=SecurityEventResponse)
@@ -122,7 +150,7 @@ def update_event_status(
     previous_status = event.status
 
     if previous_status == new_status:
-        return event
+        return _serialize_security_event(event, has_operator_access=True)
 
     audit_log = AuditLog(
         event_id=event.event_id,
@@ -147,4 +175,4 @@ def update_event_status(
         raise
 
     logger.info("security_event_status_changed")
-    return event
+    return _serialize_security_event(event, has_operator_access=True)

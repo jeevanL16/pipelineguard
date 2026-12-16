@@ -16,13 +16,11 @@ PipelineGuard **refuses to start** when `PIPELINEGUARD_ENV=production` and any m
 | `DATABASE_URL` | Persistent PostgreSQL URL (`postgresql+psycopg2://user:pass@host:5432/db`) | Empty value (never deploy containers with ephemeral local SQLite) |
 | `PIPELINEGUARD_ALLOWED_HOSTS` | Explicit comma-separated hostnames (e.g. `guard.example.com,backend`) | Empty list or wildcard (`*`) |
 | `PIPELINEGUARD_ALLOWED_ORIGINS` | Explicit comma-separated HTTPS origins (e.g. `https://guard.example.com`) | Empty list, non-HTTPS (`http://`), path/userinfo, or wildcard (`*`) |
-| `PIPELINEGUARD_DASHBOARD_USERNAME` | Operator account username (`1..100` chars) | Empty or `> 100` chars |
-| `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH` | Argon2id password hash (`$argon2id$...`) | Empty or non-Argon2id hash |
-| `PIPELINEGUARD_JWT_SECRET` | Random secret (`>= 32` bytes), distinct from scanner token | Empty, `< 32` bytes, equal to scanner token, or default (`pipelineguard_secret_*`, `changeme`, etc.) |
-| `PIPELINEGUARD_SCANNER_API_TOKEN` | Random bearer token (`>= 32` bytes), distinct from JWT secret | Empty, `< 32` bytes, equal to JWT secret, or default (`pipelineguard_scanner_*`, `changeme`, etc.) |
+| `PIPELINEGUARD_OPERATOR_API_TOKEN` | Random bearer token (`>= 32` bytes), distinct from scanner token | Empty, `< 32` bytes, equal to scanner token, or weak/default value |
+| `PIPELINEGUARD_SCANNER_API_TOKEN` | Random bearer token (`>= 32` bytes), distinct from operator token | Empty, `< 32` bytes, equal to operator token, or default (`pipelineguard_scanner_*`, `changeme`, etc.) |
+| `PIPELINEGUARD_JWT_SECRET` | Optional random secret (`>= 32` bytes) for legacy optional RBAC integrations | If set: `< 32` bytes, reused, or default value |
 | `PIPELINEGUARD_LOOPBACK_ACCESS` | `"false"` *(must be false or unset)* | `"true"` in production |
 | `PIPELINEGUARD_DEMO_MODE` | `"false"` *(must be false or unset)* | `"true"` in production |
-| `PIPELINEGUARD_COOKIE_SECURE` | `"true"` *(defaults to `"true"` in production)* | `"false"` in production |
 
 ### 1.2 GitHub Scanning Token (Strongly Recommended)
 
@@ -56,7 +54,7 @@ PipelineGuard **refuses to start** when `PIPELINEGUARD_ENV=production` and any m
 
 ## 2. Build the approved release
 
-Build once from the approved release commit and record that commit with the image ID or registry digest. Use the combined image so the dashboard, API, and operator session share the same origin and FastAPI serves the existing CSP.
+Build once from the approved release commit and record that commit with the image ID or registry digest. Use the combined image so the dashboard, API, and operator-token requests share the same origin and FastAPI serves the existing CSP.
 
 ```bash
 RELEASE=$(git rev-parse --short=12 HEAD)
@@ -65,7 +63,7 @@ docker build --target with-dashboard -f deploy/docker/Dockerfile.backend \
   -t "$PIPELINEGUARD_RELEASE_IMAGE" .
 ```
 
-Use a database backup and record the previous image or revision before upgrading. Generate distinct JWT and scanner secrets with `secrets.token_urlsafe(32)`. Generate the operator Argon2id hash using `backend.app.auth.hash_password` with a password entered through `getpass`. Keep credentials in a restricted env file or Secret Manager. If the Compose environment file contains an Argon2 hash, single-quote its complete value to preserve the literal dollar signs. Use a URL-safe PostgreSQL password with the Compose template or configure a percent-encoded PostgreSQL URL if the password contains reserved characters.
+Use a database backup and record the previous image or revision before upgrading. Generate distinct operator and scanner API tokens with `secrets.token_urlsafe(32)`. Keep credentials in a restricted env file or Secret Manager. Public dashboard reads require no token; mutations and sensitive GitHub proxy lookups require the operator token.
 
 ## 3. Docker Compose and Caddy TLS
 
@@ -125,27 +123,27 @@ gcloud run deploy "$SERVICE" --region "$REGION" \
   --port 8000 --execution-environment gen2 --allow-unauthenticated \
   --no-cpu-throttling --min-instances=1 --max-instances=1 \
   --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" \
-  --set-env-vars "PIPELINEGUARD_ENV=production,PIPELINEGUARD_SERVE_DASHBOARD=true,PIPELINEGUARD_ALLOWED_HOSTS=$HOST,PIPELINEGUARD_ALLOWED_ORIGINS=https://$HOST,PIPELINEGUARD_DASHBOARD_USERNAME=operator" \
-  --set-secrets "DATABASE_URL=pg-service-db:1,PIPELINEGUARD_DASHBOARD_PASSWORD_HASH=pg-password-hash:1,PIPELINEGUARD_JWT_SECRET=pg-jwt:1,PIPELINEGUARD_SCANNER_API_TOKEN=pg-scanner:1,GITHUB_TOKEN=pg-github:1"
+  --set-env-vars "PIPELINEGUARD_ENV=production,PIPELINEGUARD_SERVE_DASHBOARD=true,PIPELINEGUARD_ALLOWED_HOSTS=$HOST,PIPELINEGUARD_ALLOWED_ORIGINS=https://$HOST" \
+  --set-secrets "DATABASE_URL=pg-service-db:1,PIPELINEGUARD_OPERATOR_API_TOKEN=pg-operator-token:1,PIPELINEGUARD_SCANNER_API_TOKEN=pg-scanner:1,GITHUB_TOKEN=pg-github:1"
 ```
 
-Omit the `GITHUB_TOKEN` binding if unused. Public ingress serves the landing page and sign-in. The app requires an operator session for the console API. Instance-based CPU allocation allows in-process scan work to continue after the HTTP response. Keep traffic on one revision because the scan queue lives in memory. A process restart can still interrupt scans. Review failed scans after a rollout and retry from the console. [Cloud Run deploy reference](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
+Omit the `GITHUB_TOKEN` binding if unused. Public ingress serves the dashboard and public telemetry. Pipeline mutations, scan triggers, finding updates, and the optional GitHub proxy require the operator API token. Instance-based CPU allocation allows in-process scan work to continue after the HTTP response. Keep traffic on one revision because the scan queue lives in memory. A process restart can still interrupt scans. Review failed scans after a rollout and retry from the console. [Cloud Run deploy reference](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
 
 ## 5. Acceptance smoke
 
-Run from a trusted host against the actual HTTPS origin with an operator account. For a quick single-origin API + auth + scoping check (without external GitHub calls), run:
+Run from a trusted host against the actual HTTPS origin with the operator and scanner tokens. For a quick single-origin API + authorization + scoping check (without external GitHub calls), run:
 
 ```bash
-PG_SMOKE_PASSWORD="..." PG_SMOKE_SCANNER_TOKEN="..." python scripts/smoke_test.py --base-url https://guard.example.com
+PG_SMOKE_OPERATOR_API_TOKEN="..." PG_SMOKE_SCANNER_TOKEN="..." python scripts/smoke_test.py --base-url https://guard.example.com
 ```
 
 For full real GitHub repository scanning acceptance, choose two public repositories with supported CI files and different expected scan findings. This example uses `main` for each repository. Use `--branch-a` and `--branch-b` if their default branch names differ.
 
 ```bash
-python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node
+PG_SMOKE_OPERATOR_API_TOKEN="..." python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node
 ```
 
-The script checks health, unauthenticated HTTP 401, operator cookie login, connecting repositories, completion of a SHA-pinned scan for each, and different rule and source-location signatures. It deletes the connections it created. The password prompt avoids putting credentials on the command line. In automation, inject `PG_SMOKE_PASSWORD` from a secret store and set `PG_SMOKE_USERNAME` if the operator account differs.
+The script checks health, public dashboard reads, token-authorized repository connections and scans, completion of a SHA-pinned scan for each, and different rule and source-location signatures. It deletes the connections it created. Inject `PG_SMOKE_OPERATOR_API_TOKEN` from a secret store; never put the token in source control or a frontend build.
 
 ## 6. Backups, Monitoring & Alerting
 
@@ -163,4 +161,4 @@ pg_restore --clean --if-exists --no-owner --no-acl -d "$SCRATCH_DATABASE_URL" pi
 
 1. **Compose.** Restore the previous combined image tag or digest in `PIPELINEGUARD_RELEASE_IMAGE`, then run `pgcompose up -d --no-build --wait backend`. Keep the volume and Caddy configuration.
 2. **Cloud Run.** Direct all traffic to the previous known-good revision with `gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-revisions "${PREVIOUS_REVISION}=100"`. Verify the prior revision still has its pinned secrets and database access before redirecting traffic. [Cloud Run traffic rollback](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration)
-3. **Database.** Keep the upgraded schema if the prior application supports it. If it does not, stop writes and restore the verified pre-upgrade backup or use point-in-time recovery. Review the migration downgrade and data impact before using `python -m app.migrate downgrade --yes --json`. Re-run health, login, and the smoke test after rollback.
+3. **Database.** Keep the upgraded schema if the prior application supports it. If it does not, stop writes and restore the verified pre-upgrade backup or use point-in-time recovery. Review the migration downgrade and data impact before using `python -m app.migrate downgrade --yes --json`. Re-run health, public dashboard checks, and the smoke test after rollback.

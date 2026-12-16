@@ -1,6 +1,5 @@
 import secrets
 
-from app.auth import hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -12,15 +11,13 @@ from sqlalchemy.pool import StaticPool
 
 
 def test_settings_about_reports_only_active_capabilities(monkeypatch):
-    password = secrets.token_urlsafe(20)
     monkeypatch.setenv("PIPELINEGUARD_ENV", "production")
     monkeypatch.setenv("PIPELINEGUARD_LOOPBACK_ACCESS", "false")
     monkeypatch.setenv("PIPELINEGUARD_SERVE_DASHBOARD", "false")
     monkeypatch.setenv("PIPELINEGUARD_ALLOWED_HOSTS", "console.example.test")
     monkeypatch.setenv("PIPELINEGUARD_ALLOWED_ORIGINS", "https://console.example.test")
     monkeypatch.setenv("PIPELINEGUARD_JWT_SECRET", secrets.token_urlsafe(32))
-    monkeypatch.setenv("PIPELINEGUARD_DASHBOARD_USERNAME", "operator")
-    monkeypatch.setenv("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", hash_password(password))
+    monkeypatch.setenv("PIPELINEGUARD_OPERATOR_API_TOKEN", secrets.token_urlsafe(32))
     monkeypatch.setenv("PIPELINEGUARD_SCANNER_API_TOKEN", secrets.token_urlsafe(32))
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test")
     monkeypatch.setenv("PIPELINEGUARD_COMMIT_SHA", "deadbeef1234")
@@ -43,16 +40,6 @@ def test_settings_about_reports_only_active_capabilities(monkeypatch):
     app.dependency_overrides[get_db] = override_db
     client = TestClient(app, base_url="https://console.example.test", client=("127.0.0.1", 40000))
     try:
-        unauth = client.get("/api/settings/about")
-        assert unauth.status_code == 401
-
-        login_resp = client.post(
-            "/api/auth/login",
-            headers={"Origin": "https://console.example.test", "X-PipelineGuard-CSRF": "1"},
-            json={"username": "operator", "password": password, "browser_session": True},
-        )
-        assert login_resp.status_code == 200
-
         resp = client.get("/api/settings/about")
         assert resp.status_code == 200
         body = resp.json()

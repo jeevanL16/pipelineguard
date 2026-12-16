@@ -19,7 +19,6 @@ export interface TopBarProps {
   onOpenShortcuts: () => void;
   onOpenMobileNav: () => void;
   onOpenCommandPalette: () => void;
-  signedIn: boolean;
   commandButtonRef?: React.RefObject<HTMLButtonElement | null>;
   onRefresh: () => void;
   isFetching: boolean;
@@ -32,7 +31,6 @@ export function TopBar({
   onOpenShortcuts,
   onOpenMobileNav,
   onOpenCommandPalette,
-  signedIn,
   commandButtonRef,
   onRefresh,
   isFetching,
@@ -153,9 +151,9 @@ export function TopBar({
           <div className="pg-panel" data-tone="raised">
             <button type="button" className="text-left pg-body-sm cursor-pointer" aria-keyshortcuts="?"
               onClick={onOpenShortcuts}>Keyboard shortcuts <Kbd>?</Kbd></button>
-            <p className="pg-body-sm pg-muted">{signedIn ? "Operator signed in" : "Operator account"}</p>
+            <p className="pg-body-sm pg-muted">Public dashboard</p>
             <NavLink to="/app/settings" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>
-              Account settings
+              Settings
             </NavLink>
           </div>
         </details>

@@ -9,8 +9,14 @@ import os
 import re
 import traceback
 from collections.abc import Iterable
+from typing import Any
 
 _CTRL_OR_BIDI_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_PEM_BLOCK_RE = re.compile(
+    r"-----BEGIN ([A-Z0-9 ]{0,24}PRIVATE KEY(?:\s+BLOCK)?)-----"
+    r"(?:(?!-----BEGIN )[\s\S])*?"
+    r"(?:-----END \1-----|(?=(?:-----BEGIN |$)))"
+)
 _KNOWN_SECRET_RE = re.compile(
     r"(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|"
     r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{8,}|"
@@ -18,9 +24,20 @@ _KNOWN_SECRET_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]{0,24}PRIVATE KEY-----)"
 )
 _KV_RE = re.compile(
-    r"(?i)\b(authorization|token|secret|password|passwd|api[_-]?key|x-vault-token)\b\s*([:=])\s*['\"]?([^\s,'\";\)]+)['\"]?"
+    r"(?i)\b(authorization|token|secret|password|passwd|api[_-]?key|x-vault-token)\b['\"]?\s*([:=])\s*"
+    r"(?:(\[REDACTED\]|\"\[REDACTED\]\"|'\[REDACTED\]')|"
+    r"\"((?:[^\"\\\r\n]|\\.)+)\"|'((?:[^'\\\r\n]|\\.)+)'|['\"]?([^\s,'\";\)\}\]]+))"
+)
+_SENSITIVE_KEY_RE = re.compile(
+    r"(?i)(?:^|.*[_-])(?:authorization|token|secret|password|passwd|api[_-]?key|x-vault-token)$"
 )
 _BEARER_RE = re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._\-+/=]{6,}", re.IGNORECASE)
+
+
+def _replace_kv(match: re.Match[str]) -> str:
+    if match.group(3) is not None:
+        return match.group(0)
+    return f"{match.group(1)}{match.group(2)}[REDACTED]"
 
 
 def redact_secret_text(text: str | None, extra_secrets: Iterable[str] = ()) -> str:
@@ -31,10 +48,31 @@ def redact_secret_text(text: str | None, extra_secrets: Iterable[str] = ()) -> s
     for secret in extra_secrets:
         if secret and len(secret) >= 4:
             cleaned = cleaned.replace(secret, "[REDACTED]")
+    cleaned = _PEM_BLOCK_RE.sub("[REDACTED]", cleaned)
     cleaned = _KNOWN_SECRET_RE.sub("[REDACTED]", cleaned)
     cleaned = _BEARER_RE.sub(lambda m: f"{m.group(1)} [REDACTED]", cleaned)
-    cleaned = _KV_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]", cleaned)
+    cleaned = _KV_RE.sub(_replace_kv, cleaned)
     return cleaned
+
+
+def redact_secret_data(value: Any, extra_secrets: Iterable[str] = ()) -> Any:
+    """Recursively redact secrets inside nested mappings, lists, tuples, and strings."""
+    secrets_tuple = tuple(s for s in extra_secrets if s)
+    if isinstance(value, str):
+        return redact_secret_text(value, secrets_tuple)
+    if isinstance(value, list):
+        return [redact_secret_data(item, secrets_tuple) for item in value]
+    if isinstance(value, tuple):
+        return tuple(redact_secret_data(item, secrets_tuple) for item in value)
+    if isinstance(value, dict):
+        redacted: dict[Any, Any] = {}
+        for key, item in value.items():
+            if isinstance(key, str) and _SENSITIVE_KEY_RE.fullmatch(key.strip()) and isinstance(item, str):
+                redacted[key] = "[REDACTED]" if item else item
+            else:
+                redacted[key] = redact_secret_data(item, secrets_tuple)
+        return redacted
+    return value
 
 
 def redact_exception_and_traceback(exc: BaseException, extra_secrets: Iterable[str] = ()) -> str:

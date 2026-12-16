@@ -1,8 +1,6 @@
 """Verify the deployed operator workflow against two public GitHub repositories."""
 
 import argparse
-import getpass
-import http.cookiejar
 import json
 import os
 import re
@@ -19,8 +17,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(opener, base, path, method="GET", body=None, expected=200):
+def request(opener, base, path, method="GET", body=None, expected=200, operator_token=""):
     headers = {"Accept": "application/json"}
+    if operator_token:
+        headers["Authorization"] = f"Bearer {operator_token}"
     if method != "GET":
         headers.update({"Origin": base, "X-PipelineGuard-CSRF": "1"})
     if body is not None:
@@ -37,11 +37,11 @@ def request(opener, base, path, method="GET", body=None, expected=200):
         return json.loads(response.read()) if expected != 401 else None
 
 
-def scan(opener, base, pipeline_id, timeout):
+def scan(opener, base, pipeline_id, timeout, operator_token):
     path = "/api/pipelines/" + pipeline_id
     initial = request(opener, base, path)
     if initial["last_scan_status"] == "never":
-        request(opener, base, path + "/scan", "POST", expected=202)
+        request(opener, base, path + "/scan", "POST", expected=202, operator_token=operator_token)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         pipeline = request(opener, base, path)
@@ -51,7 +51,7 @@ def scan(opener, base, pipeline_id, timeout):
             if not pipeline.get("last_scan_ref") or not pipeline.get("last_scan_files") or pipeline.get("is_demo"):
                 raise RuntimeError(f"Expected a SHA-pinned scan with CI files for {pipeline_id}")
             query = urllib.parse.urlencode({"pipeline_id": pipeline_id})
-            rows = request(opener, base, "/api/events?" + query)
+            rows = request(opener, base, "/api/events?" + query, operator_token=operator_token)
             if any(row.get("pipeline_id") != pipeline_id or row.get("is_demo") or
                    row.get("commit_sha") != pipeline["last_scan_ref"] or not row.get("file_path") for row in rows):
                 raise RuntimeError(f"Findings failed attribution checks for {pipeline_id}")
@@ -78,19 +78,18 @@ def main():
     if args.repositories[0].casefold() == args.repositories[1].casefold() or args.timeout < 1:
         parser.error("provide two distinct repositories and a positive timeout")
 
-    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener = urllib.request.build_opener(NoRedirect())
     health = request(opener, base, "/api/health")
     if health.get("status") != "healthy":
         raise RuntimeError("API health check failed")
-    request(opener, base, "/api/pipelines", expected=401)
-    print("Health and unauthenticated 401 verified")
-
-    username = os.environ.get("PG_SMOKE_USERNAME", "operator")
-    password = os.environ.get("PG_SMOKE_PASSWORD") or getpass.getpass(f"Password for {username}: ")
-    request(opener, base, "/api/auth/login", "POST",
-            {"username": username, "password": password, "browser_session": True})
     request(opener, base, "/api/pipelines")
-    print("Operator cookie login verified")
+    print("Health and public dashboard read verified")
+
+    operator_token = os.environ.get("PG_SMOKE_OPERATOR_API_TOKEN", "")
+    if len(operator_token.encode()) < 32:
+        parser.error("set PG_SMOKE_OPERATOR_API_TOKEN to the configured operator API token")
+    request(opener, base, "/api/auth/session", operator_token=operator_token)
+    print("Operator token configured")
 
     created = []
     cleanup_failed = []
@@ -102,15 +101,15 @@ def main():
             request(opener, base, "/api/pipelines", "POST", {
                 "pipeline_id": pipeline_id, "name": f"Deployment smoke {repo}",
                 "repository": "https://github.com/" + repo, "branch": branch,
-            }, expected=201)
+            }, expected=201, operator_token=operator_token)
             created.append(pipeline_id)
-            signatures.append(scan(opener, base, pipeline_id, args.timeout))
+            signatures.append(scan(opener, base, pipeline_id, args.timeout, operator_token))
         if signatures[0] == signatures[1]:
             raise RuntimeError("Expected the two repository scans to have different rule and file signatures")
     finally:
         for pipeline_id in created:
             try:
-                request(opener, base, "/api/pipelines/" + pipeline_id, "DELETE")
+                request(opener, base, "/api/pipelines/" + pipeline_id, "DELETE", operator_token=operator_token)
             except (OSError, RuntimeError) as error:
                 cleanup_failed.append(pipeline_id)
                 print(f"Cleanup failed for {pipeline_id}: {error}", file=sys.stderr)

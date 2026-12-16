@@ -109,44 +109,43 @@ def evaluate_preflight(
     else:
         results.append(CheckResult("allowed_origins", "PASS", f"{len(origins)} origin(s) validated"))
 
-    username = env.get("PIPELINEGUARD_DASHBOARD_USERNAME", "")
-    pw_hash = env.get("PIPELINEGUARD_DASHBOARD_PASSWORD_HASH", "")
-    if not 1 <= len(username) <= 100:
-        results.append(CheckResult("operator_username", "FAIL" if is_prod else "WARN", "PIPELINEGUARD_DASHBOARD_USERNAME missing or >100 chars"))
-    else:
-        results.append(CheckResult("operator_username", "PASS", "Operator username set"))
-
-    if not pw_hash.startswith("$argon2id$"):
-        results.append(CheckResult("operator_password_hash", "FAIL" if is_prod else "WARN", "Missing $argon2id$ operator password hash"))
-    else:
-        results.append(CheckResult("operator_password_hash", "PASS", "Argon2id hash configured"))
-
     weak = {"changeme", "default", "secret", "password", "pipelineguard"}
     jwt_secret = env.get("PIPELINEGUARD_JWT_SECRET", "")
+    operator_token = env.get("PIPELINEGUARD_OPERATOR_API_TOKEN", "")
     scanner_token = env.get("PIPELINEGUARD_SCANNER_API_TOKEN", "")
-    jwt_ok = (
-        len(jwt_secret.encode()) >= 32
-        and jwt_secret.strip().lower() not in weak
-        and not jwt_secret.startswith("pipelineguard_secret_")
+    operator_ok = (
+        len(operator_token.encode()) >= 32
+        and operator_token.strip().lower() not in weak
+        and not operator_token.startswith("pipelineguard_operator_")
     )
     scanner_ok = (
         len(scanner_token.encode()) >= 32
         and scanner_token.strip().lower() not in weak
         and not scanner_token.startswith("pipelineguard_scanner_")
     )
-    if not jwt_ok:
-        results.append(CheckResult("jwt_secret", "FAIL" if is_prod else "WARN", "JWT secret missing, <32 bytes, or uses weak prefix"))
+    if not operator_ok:
+        results.append(CheckResult("operator_api_token", "FAIL" if is_prod else "WARN", "Operator API token missing, <32 bytes, or uses a weak value"))
     else:
-        results.append(CheckResult("jwt_secret", "PASS", f"Configured ({len(jwt_secret.encode())} bytes)"))
+        results.append(CheckResult("operator_api_token", "PASS", f"Configured ({len(operator_token.encode())} bytes)"))
 
-    if not scanner_ok or (jwt_ok and scanner_ok and jwt_secret == scanner_token):
-        results.append(CheckResult("scanner_token", "FAIL" if is_prod else "WARN", "Scanner token missing, <32 bytes, weak, or equal to JWT secret"))
+    if not scanner_ok or (operator_ok and scanner_ok and operator_token == scanner_token):
+        results.append(CheckResult("scanner_token", "FAIL" if is_prod else "WARN", "Scanner token missing, <32 bytes, weak, or equal to operator token"))
     else:
         results.append(CheckResult("scanner_token", "PASS", f"Configured ({len(scanner_token.encode())} bytes)"))
 
+    jwt_ok = not jwt_secret or (
+        len(jwt_secret.encode()) >= 32
+        and jwt_secret.strip().lower() not in weak
+        and not jwt_secret.startswith("pipelineguard_secret_")
+        and jwt_secret not in {operator_token, scanner_token}
+    )
+    if not jwt_ok:
+        results.append(CheckResult("jwt_secret", "FAIL", "Optional JWT secret is invalid or reused"))
+    elif jwt_secret:
+        results.append(CheckResult("jwt_secret", "PASS", f"Configured ({len(jwt_secret.encode())} bytes)"))
+
     loopback = _parse_bool(env.get("PIPELINEGUARD_LOOPBACK_ACCESS"), default=False)
     demo_mode = _parse_bool(env.get("PIPELINEGUARD_DEMO_MODE"), default=False)
-    cookie_secure = _parse_bool(env.get("PIPELINEGUARD_COOKIE_SECURE"), default=is_prod)
     if is_prod and loopback:
         results.append(CheckResult("loopback_access", "FAIL", "PIPELINEGUARD_LOOPBACK_ACCESS must be false in production"))
     else:
@@ -158,11 +157,6 @@ def evaluate_preflight(
         results.append(CheckResult("demo_mode", "WARN", "demo_mode=true (fixtures visible)"))
     else:
         results.append(CheckResult("demo_mode", "PASS", "demo_mode=false"))
-
-    if is_prod and not cookie_secure:
-        results.append(CheckResult("cookie_secure", "FAIL", "PIPELINEGUARD_COOKIE_SECURE must be true in production"))
-    else:
-        results.append(CheckResult("cookie_secure", "PASS", f"cookie_secure={str(cookie_secure).lower()}"))
 
     if _parse_bool(env.get("PIPELINEGUARD_METRICS_ENABLED"), default=False) and len(env.get("PIPELINEGUARD_METRICS_TOKEN", "").encode()) < 16:
         results.append(CheckResult("metrics_token", "FAIL", "PIPELINEGUARD_METRICS_ENABLED=true requires a >=16-byte PIPELINEGUARD_METRICS_TOKEN"))

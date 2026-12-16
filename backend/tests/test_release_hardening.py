@@ -6,7 +6,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from app.auth import SESSION_COOKIE, hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -27,7 +26,7 @@ CSRF = {"Origin": ORIGIN, "X-PipelineGuard-CSRF": "1"}
 
 
 def _build_test_app(monkeypatch, *, extra_env: dict[str, str] | None = None):
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     env = {
         "PIPELINEGUARD_ENV": "production",
@@ -36,8 +35,7 @@ def _build_test_app(monkeypatch, *, extra_env: dict[str, str] | None = None):
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_SCAN_ON_CONNECT": "false",
@@ -58,13 +56,7 @@ def _build_test_app(monkeypatch, *, extra_env: dict[str, str] | None = None):
 
     app.dependency_overrides[get_db] = override_db
     client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000), raise_server_exceptions=False)
-    login_resp = client.post(
-        "/api/auth/login",
-        headers=CSRF,
-        json={"username": "operator", "password": password, "browser_session": True},
-    )
-    assert login_resp.status_code == 200
-    assert SESSION_COOKIE in client.cookies
+    client.headers.update({"Authorization": f"Bearer {operator_token}"})
     return client, engine, scanner_token
 
 

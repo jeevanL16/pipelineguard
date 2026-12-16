@@ -17,11 +17,11 @@ Run on a Linux host with Docker Compose, Caddy, TCP `80`/`443` open, and DNS poi
 # 1. Clone pinned release tag
 git clone --branch v1.0.0 --depth 1 https://github.com/jeevanL16/pipelineguard.git && cd pipelineguard
 
-# 2. Build combined API + Dashboard image (same-origin CSP & session cookie)
+# 2. Build combined API + Dashboard image (same-origin CSP & API)
 export PIPELINEGUARD_RELEASE_IMAGE="pipelineguard:v1.0.0" PIPELINEGUARD_HOSTNAME="guard.example.com"
 docker build --target with-dashboard -f deploy/docker/Dockerfile.backend -t "$PIPELINEGUARD_RELEASE_IMAGE" .
 
-# 3. Copy env template and populate generated secrets (single-quote Argon2id $argon2id$... values)
+# 3. Copy env template and populate independent operator/scanner API tokens
 cp deploy/docker/.env.example deploy/docker/.env && chmod 600 deploy/docker/.env  # then edit secrets
 
 # 4. Start PostgreSQL and wait until healthy
@@ -46,7 +46,7 @@ sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo sy
 
 ## 2. Quick Start — Option B: Google Cloud Run + Cloud SQL (8 Commands)
 
-Requires provisioned Artifact Registry (`REPO_URI`), Cloud SQL PostgreSQL 16 instance (`PROJECT:REGION:INSTANCE`, PITR/backups enabled), service account (`SERVICE_ACCOUNT` with `roles/cloudsql.client` + Secret Manager access), and Secret Manager secrets (`pg-migration-db`, `pg-service-db`, `pg-password-hash`, `pg-jwt`, `pg-scanner`, optional `pg-github`):
+Requires provisioned Artifact Registry (`REPO_URI`), Cloud SQL PostgreSQL 16 instance (`PROJECT:REGION:INSTANCE`, PITR/backups enabled), service account (`SERVICE_ACCOUNT` with `roles/cloudsql.client` + Secret Manager access), and Secret Manager secrets (`pg-migration-db`, `pg-service-db`, `pg-operator-token`, `pg-scanner`, optional `pg-github`):
 
 ```bash
 # 1. Clone pinned release tag and set target metadata
@@ -56,7 +56,7 @@ export REGION="us-central1" SERVICE="pipelineguard" CLOUD_SQL_INSTANCE="PROJECT:
 # 2. Build combined image and push to Artifact Registry (record resulting @sha256: digest URL)
 docker build --target with-dashboard -f deploy/docker/Dockerfile.backend -t "$RELEASE_IMAGE" . && docker push "$RELEASE_IMAGE"
 
-# 3. Store the Cloud SQL connection URLs & secrets in Secret Manager (`pg-migration-db`, `pg-service-db`, `pg-password-hash`, `pg-jwt`, `pg-scanner`, optional `pg-github`)
+# 3. Store the Cloud SQL connection URLs & secrets in Secret Manager (`pg-migration-db`, `pg-service-db`, `pg-operator-token`, `pg-scanner`, optional `pg-github`)
 printf '%s' "postgresql+psycopg2://USER:ENCODED_PASS@/pipelineguard?host=/cloudsql/${CLOUD_SQL_INSTANCE}" | gcloud secrets create pg-service-db --data-file=-
 
 # 4. Deploy one-shot migration Cloud Run Job using the exact same image
@@ -67,12 +67,12 @@ gcloud run jobs execute "${SERVICE}-migrate" --region "$REGION" --wait
 
 # 6. Resolve HTTPS host (`HOST`) and deploy single-instance gen2 Cloud Run service (in-memory scan queue requires min=max=1 and --no-cpu-throttling)
 export HOST="${SERVICE}-HASH-uc.a.run.app"  # or your mapped HTTPS custom domain (no scheme)
-gcloud run deploy "$SERVICE" --region "$REGION" --image "$RELEASE_IMAGE" --service-account "$SERVICE_ACCOUNT" --port 8000 --execution-environment gen2 --allow-unauthenticated --no-cpu-throttling --min-instances=1 --max-instances=1 --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" --set-env-vars "PIPELINEGUARD_ENV=production,PIPELINEGUARD_SERVE_DASHBOARD=true,PIPELINEGUARD_ALLOWED_HOSTS=$HOST,PIPELINEGUARD_ALLOWED_ORIGINS=https://$HOST,PIPELINEGUARD_DASHBOARD_USERNAME=operator" --set-secrets "DATABASE_URL=pg-service-db:latest,PIPELINEGUARD_DASHBOARD_PASSWORD_HASH=pg-password-hash:latest,PIPELINEGUARD_JWT_SECRET=pg-jwt:latest,PIPELINEGUARD_SCANNER_API_TOKEN=pg-scanner:latest,GITHUB_TOKEN=pg-github:latest"
+gcloud run deploy "$SERVICE" --region "$REGION" --image "$RELEASE_IMAGE" --service-account "$SERVICE_ACCOUNT" --port 8000 --execution-environment gen2 --allow-unauthenticated --no-cpu-throttling --min-instances=1 --max-instances=1 --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" --set-env-vars "PIPELINEGUARD_ENV=production,PIPELINEGUARD_SERVE_DASHBOARD=true,PIPELINEGUARD_ALLOWED_HOSTS=$HOST,PIPELINEGUARD_ALLOWED_ORIGINS=https://$HOST" --set-secrets "DATABASE_URL=pg-service-db:latest,PIPELINEGUARD_OPERATOR_API_TOKEN=pg-operator-token:latest,PIPELINEGUARD_SCANNER_API_TOKEN=pg-scanner:latest,GITHUB_TOKEN=pg-github:latest"
 
 # 7. Confirm live HTTPS service health
 SERVICE_URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)') && curl -fsS "${SERVICE_URL}/api/health"
 
-# 8. Run authenticated acceptance smoke checks (with PG_SMOKE_PASSWORD & PG_SMOKE_SCANNER_TOKEN exported)
+# 8. Run acceptance smoke checks (with PG_SMOKE_OPERATOR_API_TOKEN & PG_SMOKE_SCANNER_TOKEN exported)
 python scripts/smoke_test.py --base-url "$SERVICE_URL"
 ```
 
@@ -86,11 +86,9 @@ python scripts/smoke_test.py --base-url "$SERVICE_URL"
 | `DATABASE_URL` | PostgreSQL URL (`postgresql+psycopg2://...`); SQLite refused | Managed DB / Compose `postgres` service |
 | `PIPELINEGUARD_ALLOWED_HOSTS` | Explicit comma-separated hosts (no `*`) | `guard.example.com,backend` |
 | `PIPELINEGUARD_ALLOWED_ORIGINS` | Explicit `https://` origins (no path/userinfo/`*`) | `https://guard.example.com` |
-| `PIPELINEGUARD_DASHBOARD_USERNAME` | Operator login (`1..100` chars) | `operator` |
-| `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH` | `$argon2id$...` hash (password `15..1024` chars) | `python -c "import getpass, sys; sys.path.insert(0,'backend'); from app.auth import hash_password; print(hash_password(getpass.getpass()))"` |
-| `PIPELINEGUARD_JWT_SECRET` | Random `>= 32` bytes, distinct from scanner token | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| `PIPELINEGUARD_SCANNER_API_TOKEN` | Random `>= 32` bytes, distinct from JWT secret | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| `PIPELINEGUARD_COOKIE_SECURE` | `"true"` (default in production) | `true` |
+| `PIPELINEGUARD_OPERATOR_API_TOKEN` | Random `>= 32` byte token for protected operations, distinct from scanner token | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `PIPELINEGUARD_SCANNER_API_TOKEN` | Random `>= 32` byte token for scanner ingestion, distinct from operator token | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `PIPELINEGUARD_JWT_SECRET` | Optional random `>= 32` byte key for legacy optional RBAC integrations | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `PIPELINEGUARD_LOOPBACK_ACCESS` | `"false"` (refused if `true` in production) | `false` |
 | `PIPELINEGUARD_DEMO_MODE` | `"false"` (refused if `true` in production) | `false` |
 | `GITHUB_TOKEN` | Recommended fine-grained PAT (`Contents: Read`, `Metadata: Read`) | Raises GitHub API limit `60` -> `5,000 req/hr` |
@@ -111,13 +109,13 @@ Optional security/feature flags (`PIPELINEGUARD_ACCESS_ENABLED`, `PIPELINEGUARD_
 
 2. **End-to-End Smoke Test (No external GitHub calls):**
    ```bash
-   PG_SMOKE_PASSWORD="<prompted>" PG_SMOKE_SCANNER_TOKEN="<from-secret-store>" python scripts/smoke_test.py --base-url https://guard.example.com
+  PG_SMOKE_OPERATOR_API_TOKEN="<from-secret-store>" PG_SMOKE_SCANNER_TOKEN="<from-secret-store>" python scripts/smoke_test.py --base-url https://guard.example.com
    ```
    Expected stdout (`exit 0`):
    ```text
-   SMOKE_TEST_OK: url=https://guard.example.com version=1.0.0 sha=7b53490271e03db7cab43d879f7d2299d4307174 pipeline=pipe-smoke-<8-hex>
+  SMOKE_TEST_OK: url=https://guard.example.com version=1.1.0 sha=<current-commit> pipeline=pipe-smoke-<8-hex>
    ```
-   *(Optional real GitHub scan check: `python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node`.)*
+  *(Optional real GitHub scan check: `PG_SMOKE_OPERATOR_API_TOKEN=<from-secret-store> python scripts/smoke_deploy.py https://guard.example.com actions/checkout actions/setup-node`.)*
 
 ---
 

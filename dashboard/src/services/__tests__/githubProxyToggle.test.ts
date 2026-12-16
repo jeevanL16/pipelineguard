@@ -1,9 +1,42 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { RepositoryLookupError, resolveRepositoryUrl } from "../api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  apiRequestWithMeta,
+  RepositoryLookupError,
+  resolveRepositoryUrl,
+  setOperatorToken,
+} from "../api";
+
+let sessionValues: Map<string, string>;
 
 describe("G2 resolveRepositoryUrl proxy flag behavior", () => {
+  beforeEach(() => {
+    sessionValues = new Map();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => sessionValues.get(key) ?? null,
+      setItem: (key: string, value: string) => sessionValues.set(key, value),
+      removeItem: (key: string) => sessionValues.delete(key),
+    });
+  });
+
   afterEach(() => {
+    setOperatorToken("");
     vi.unstubAllGlobals();
+  });
+
+  it("adds the operator bearer token and CSRF marker to mutations without a cookie session", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Response(JSON.stringify({ ok: true }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setOperatorToken("test-operator-token-that-is-not-a-production-secret");
+
+    await apiRequestWithMeta("/api/pipelines", { method: "POST", body: "{}" });
+
+    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const headers = new Headers(requestInit.headers);
+    expect(headers.get("Authorization")).toBe("Bearer test-operator-token-that-is-not-a-production-secret");
+    expect(headers.get("X-PipelineGuard-CSRF")).toBe("1");
+    expect(requestInit.credentials).toBe("same-origin");
   });
 
   it("calls direct https://api.github.com by default when proxy flag is off", async () => {

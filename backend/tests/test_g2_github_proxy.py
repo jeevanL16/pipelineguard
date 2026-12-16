@@ -6,7 +6,6 @@ import secrets
 
 import httpx
 import pytest
-from app.auth import hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -33,7 +32,7 @@ def _reset_proxy_state(monkeypatch: pytest.MonkeyPatch):
 
 
 def _make_proxy_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str] | None = None):
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     env = {
         "PIPELINEGUARD_ENV": "production",
         "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
@@ -41,8 +40,7 @@ def _make_proxy_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str] | 
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_GITHUB_PROXY_ENABLED": "true",
@@ -62,27 +60,20 @@ def _make_proxy_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str] | 
 
     app.dependency_overrides[get_db] = test_db
     client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000))
-    return client, engine, password
+    return client, engine, operator_token
 
 
-def _login(client: TestClient, password: str) -> None:
-    assert (
-        client.post(
-            "/api/auth/login",
-            headers=CSRF,
-            json={"username": "operator", "password": password, "browser_session": True},
-        ).status_code
-        == 200
-    )
+def _authorize(client: TestClient, token: str) -> None:
+    client.headers.update({"Authorization": f"Bearer {token}"})
 
 
 def test_github_proxy_disabled_by_default_and_requires_auth(monkeypatch: pytest.MonkeyPatch) -> None:
-    client, engine, password = _make_proxy_client(
+    client, engine, token = _make_proxy_client(
         monkeypatch, {"PIPELINEGUARD_GITHUB_PROXY_ENABLED": "false"}
     )
     try:
         assert client.get("/api/integrations/github/repository?owner=acme&repo=app").status_code == 401
-        _login(client, password)
+        _authorize(client, token)
         assert client.get("/api/integrations/github/repository?owner=acme&repo=app").status_code == 404
     finally:
         client.close()
@@ -90,9 +81,9 @@ def test_github_proxy_disabled_by_default_and_requires_auth(monkeypatch: pytest.
 
 
 def test_github_proxy_blocks_ssrf_and_invalid_identifiers(monkeypatch: pytest.MonkeyPatch) -> None:
-    client, engine, password = _make_proxy_client(monkeypatch)
+    client, engine, token = _make_proxy_client(monkeypatch)
     try:
-        _login(client, password)
+        _authorize(client, token)
         bad_pairs = [
             ("user@evil.com", "repo"),
             ("acme", "repo@evil.com"),
@@ -119,7 +110,7 @@ def test_github_proxy_blocks_ssrf_and_invalid_identifiers(monkeypatch: pytest.Mo
 
 def test_github_proxy_allowlist_redirects_and_upstream_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     # Non-allowlisted base host rejected cleanly
-    c_bad_host, e_bad, pw_bad = _make_proxy_client(
+    c_bad_host, e_bad, token_bad = _make_proxy_client(
         monkeypatch,
         {
             "PIPELINEGUARD_GITHUB_API_BASE_URL": "https://ghes.evil.example/api/v3",
@@ -127,7 +118,7 @@ def test_github_proxy_allowlist_redirects_and_upstream_errors(monkeypatch: pytes
         },
     )
     try:
-        _login(c_bad_host, pw_bad)
+        _authorize(c_bad_host, token_bad)
         assert c_bad_host.get("/api/integrations/github/repository?owner=acme&repo=app").status_code == 500
     finally:
         c_bad_host.close()
@@ -135,7 +126,7 @@ def test_github_proxy_allowlist_redirects_and_upstream_errors(monkeypatch: pytes
 
     # Valid GHES host + mocked upstream responses (403, 404, 429, 502 redirect, 500, timeout, oversized, 200)
     monkeypatch.setenv("GITHUB_PROXY_TEST_TOK", "ghp_server_side_secret")
-    client, engine, password = _make_proxy_client(
+    client, engine, token = _make_proxy_client(
         monkeypatch,
         {
             "PIPELINEGUARD_GITHUB_API_BASE_URL": "https://ghes.company.test/api/v3",
@@ -146,7 +137,7 @@ def test_github_proxy_allowlist_redirects_and_upstream_errors(monkeypatch: pytes
         },
     )
     try:
-        _login(client, password)
+        _authorize(client, token)
         mode = {"val": "ok"}
         seen_auth: list[str] = []
 

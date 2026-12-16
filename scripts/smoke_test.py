@@ -22,7 +22,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from pwdlib import PasswordHash
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -39,7 +38,7 @@ def _require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str) -> None:
+def run_smoke(base_url: str, *, operator_token: str, scanner_token: str) -> None:
     parsed = urlsplit(base_url.rstrip("/"))
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError(f"Unsupported base URL scheme/host: {base_url!r}")
@@ -56,18 +55,11 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
         robots = client.get("/robots.txt")
         _require(robots.status_code == 200 and "Disallow: /app" in robots.text, "/robots.txt check failed")
 
-        # 2. Unauthenticated rejection
-        unauth = client.get("/api/pipelines")
-        _require(unauth.status_code == 401, f"Expected 401 on unauthenticated /api/pipelines, got {unauth.status_code}")
-
-        # 3. Operator cookie login + Settings > About
+        # 2. Public dashboard reads and runtime metadata
+        public_pipelines = client.get("/api/pipelines")
+        _require(public_pipelines.status_code == 200, f"Public /api/pipelines failed: {public_pipelines.status_code}")
         csrf = {"Origin": origin, "X-PipelineGuard-CSRF": "1"}
-        login_resp = client.post(
-            "/api/auth/login",
-            headers=csrf,
-            json={"username": username, "password": password, "browser_session": True},
-        )
-        _require(login_resp.status_code == 200, f"Login failed: {login_resp.status_code}")
+        operator_headers = {**csrf, "Authorization": f"Bearer {operator_token}"}
 
         about_resp = client.get("/api/settings/about")
         _require(about_resp.status_code == 200, f"/api/settings/about failed: {about_resp.status_code}")
@@ -78,7 +70,7 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
         pid = f"pipe-smoke-{secrets.token_hex(4)}"
         create_resp = client.post(
             "/api/pipelines",
-            headers=csrf,
+            headers=operator_headers,
             json={"pipeline_id": pid, "name": "Smoke Verification", "branch": "main", "status": "ACTIVE"},
         )
         _require(create_resp.status_code == 201, f"Create pipeline returned {create_resp.status_code}")
@@ -110,7 +102,7 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
 
         patch_resp = client.patch(
             f"/api/events/{ev_id}/status",
-            headers=csrf,
+            headers=operator_headers,
             json={"status": "RESOLVED"},
         )
         _require(
@@ -118,7 +110,7 @@ def run_smoke(base_url: str, *, username: str, password: str, scanner_token: str
             f"Patch status failed: {patch_resp.status_code}",
         )
 
-        del_resp = client.delete(f"/api/pipelines/{pid}", headers=csrf)
+        del_resp = client.delete(f"/api/pipelines/{pid}", headers=operator_headers)
         _require(del_resp.status_code == 200, f"Cleanup DELETE returned {del_resp.status_code}")
 
         print(f"SMOKE_TEST_OK: url={origin} version={about['version']} sha={about['commit_sha']} pipeline={pid}")
@@ -135,19 +127,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.spawn_local:
-        username = os.environ.get("PG_SMOKE_USERNAME", "operator")
-        password = os.environ.get("PG_SMOKE_PASSWORD", "")
+        operator_token = os.environ.get("PG_SMOKE_OPERATOR_API_TOKEN", "")
         scanner_token = os.environ.get("PG_SMOKE_SCANNER_TOKEN", "")
-        if not password or not scanner_token:
-            print("Set PG_SMOKE_PASSWORD and PG_SMOKE_SCANNER_TOKEN or pass --spawn-local", file=sys.stderr)
+        if not operator_token or not scanner_token:
+            print("Set PG_SMOKE_OPERATOR_API_TOKEN and PG_SMOKE_SCANNER_TOKEN or pass --spawn-local", file=sys.stderr)
             return 2
-        run_smoke(args.base_url, username=username, password=password, scanner_token=scanner_token)
+        run_smoke(args.base_url, operator_token=operator_token, scanner_token=scanner_token)
         return 0
 
     port = _free_port()
     tmpdir = Path(tempfile.mkdtemp(prefix="pg_smoke_"))
     db_file = tmpdir / "smoke.db"
-    password = secrets.token_urlsafe(20)
+    operator_token = secrets.token_urlsafe(32)
     jwt_secret = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     env = dict(os.environ)
@@ -163,8 +154,7 @@ def main(argv: list[str] | None = None) -> int:
             "PIPELINEGUARD_DEMO_MODE": "false",
             "PIPELINEGUARD_ALLOWED_HOSTS": "127.0.0.1,localhost",
             "PIPELINEGUARD_ALLOWED_ORIGINS": f"http://127.0.0.1:{port}",
-            "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-            "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": PasswordHash.recommended().hash(password),
+            "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
             "PIPELINEGUARD_JWT_SECRET": jwt_secret,
             "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
             "DATABASE_URL": f"sqlite:///{db_file.as_posix()}",
@@ -206,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             err = (proc.stderr.read() if proc.stderr else b"").decode("utf-8", errors="replace")
             raise RuntimeError(f"Spawned uvicorn failed to become ready: {err[:500]}")
 
-        run_smoke(base_url, username="operator", password=password, scanner_token=scanner_token)
+        run_smoke(base_url, operator_token=operator_token, scanner_token=scanner_token)
         return 0
     finally:
         proc.terminate()

@@ -1,15 +1,12 @@
-import React, { useActionState, useRef, useState } from "react";
-import { z } from "zod";
+import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, ErrorPanel, Field, Panel, Skeleton, useToast } from "../../ui";
+import { Badge, Button, ErrorPanel, Panel, Skeleton, useToast } from "../../ui";
 import {
   ApiError,
   getBackendHealth,
-  getOperatorSession,
+  getOperatorToken,
   getSettingsAbout,
-  login,
-  logout,
-  SESSION_QUERY_KEY,
+  setOperatorToken,
   testBackendConnection,
 } from "../../services/api";
 import { ThemeSwitch } from "../shell/ThemeSwitch";
@@ -22,31 +19,18 @@ interface ConnectionCheckRow {
   ok: boolean;
 }
 
-const LoginSchema = z.object({
-  username: z.string().trim().min(1, "Enter your dashboard username.").max(100),
-  password: z.string().min(1, "Enter your dashboard password.").max(1024),
-});
-
 export function SettingsPage() {
   const { pushToast } = useToast();
   const [testing, setTesting] = useState(false);
   const [rows, setRows] = useState<ConnectionCheckRow[]>([]);
-  const [signingOut, setSigningOut] = useState(false);
   const queryClient = useQueryClient();
-  const session = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: getOperatorSession, retry: false });
+  const [operatorToken, setOperatorTokenInput] = useState("");
+  const [hasOperatorToken, setHasOperatorToken] = useState(() => Boolean(getOperatorToken()));
   const aboutQuery = useQuery({
     queryKey: ["settings-about"],
     queryFn: getSettingsAbout,
     retry: false,
   });
-  const signedIn = session.data?.authenticated ?? false;
-
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
-  const userInputRef = useRef<HTMLInputElement | null>(null);
-  const passInputRef = useRef<HTMLInputElement | null>(null);
 
   const runConnectionTest = async () => {
     setTesting(true);
@@ -94,54 +78,27 @@ export function SettingsPage() {
     setTesting(false);
   };
 
-  const [, authFormAction, authPending] = useActionState(async () => {
-    const check = LoginSchema.safeParse({ username, password });
-    if (!check.success) {
-      const nextErrs: { username?: string; password?: string } = {};
-      for (const issue of check.error.issues) {
-        const key = issue.path[0];
-        if (key === "username" && !nextErrs.username) nextErrs.username = issue.message;
-        if (key === "password" && !nextErrs.password) nextErrs.password = issue.message;
-      }
-      setFieldErrors(nextErrs);
-      setAuthError(check.error.issues[0]?.message || "Enter valid credentials.");
-      requestAnimationFrame(() => {
-        if (nextErrs.username) userInputRef.current?.focus();
-        else if (nextErrs.password) passInputRef.current?.focus();
-      });
-      return null;
-    }
-    setFieldErrors({});
-    setAuthError(null);
+  const saveOperatorToken = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     try {
-      await login(check.data.username, check.data.password);
-      await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
-      setPassword("");
-      pushToast({ message: "Signed in.", tone: "pass" });
-      return null;
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Authentication failed.");
-      return null;
-    }
-  }, null);
-
-  const signOut = async () => {
-    setSigningOut(true);
-    try {
-      await logout();
-      await queryClient.cancelQueries();
-      queryClient.setQueryData(SESSION_QUERY_KEY, {
-        authenticated: false,
-        development_access: session.data?.development_access ?? false,
-      });
-      queryClient.removeQueries({
-        predicate: ({ queryKey }) => queryKey[0] !== SESSION_QUERY_KEY[0] && queryKey[0] !== "health",
-      });
-      pushToast({ message: "Signed out.", tone: "neutral" });
+      setOperatorToken(operatorToken.trim());
+      setHasOperatorToken(Boolean(operatorToken.trim()));
+      setOperatorTokenInput("");
+      void queryClient.invalidateQueries();
+      pushToast({ message: "Operator API token saved for this tab.", tone: "pass" });
     } catch (error) {
-      pushToast({ message: error instanceof Error ? error.message : "Sign-out failed.", tone: "critical" });
-    } finally {
-      setSigningOut(false);
+      pushToast({ message: error instanceof Error ? error.message : "Could not save operator token.", tone: "critical" });
+    }
+  };
+
+  const clearOperatorToken = () => {
+    try {
+      setOperatorToken("");
+      setHasOperatorToken(false);
+      void queryClient.invalidateQueries();
+      pushToast({ message: "Operator API token cleared from this tab.", tone: "neutral" });
+    } catch (error) {
+      pushToast({ message: error instanceof Error ? error.message : "Could not clear operator token.", tone: "critical" });
     }
   };
 
@@ -221,84 +178,50 @@ export function SettingsPage() {
         </div>
       </Panel>
 
-      {/* Optional JWT Authentication (when accessing non-loopback or explicit session) */}
+      {/* Optional operator API token for protected actions */}
       <Panel className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Dashboard authentication</h2>
+            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Operator API access</h2>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
-              {session.data?.development_access
-                ? "Loopback access is enabled for this development instance."
-                : "Sign in with the operator account to access console data."}
+              Dashboard data is public. A server-configured operator token is needed for repository changes, scans, and finding updates.
             </p>
           </div>
           <Badge
-            severity={signedIn ? "PASS" : "INFO"}
-            label={signedIn ? "Signed in" : session.data?.development_access ? "Development access" : "Signed out"}
+            severity={hasOperatorToken ? "PASS" : "INFO"}
+            label={hasOperatorToken ? "Token set for this tab" : "Public access"}
           />
         </div>
 
-        {session.isError && <ErrorPanel message="The operator session could not be checked." onRetry={() => session.refetch()} />}
-        {session.isPending ? <Skeleton height="48px" /> : signedIn ? (
-          <div>
+        <form onSubmit={saveOperatorToken} className="space-y-3 max-w-[520px]">
+          <label htmlFor="operator-api-token" className="pg-label-sm text-[var(--pg-text-muted)] block">
+            Operator API token
+          </label>
+          <input
+            id="operator-api-token"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={operatorToken}
+            onChange={(event) => setOperatorTokenInput(event.target.value)}
+            placeholder={hasOperatorToken ? "Enter a replacement token" : "Enter the operator token"}
+            className="w-full h-10 rounded-[8px] border border-[var(--pg-line)] bg-[var(--pg-panel)] px-3 text-[13px] text-[var(--pg-text)]"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="primary" disabled={!operatorToken.trim()}>
+              Save token for this tab
+            </Button>
+            {hasOperatorToken && (
             <Button
               variant="secondary"
               size="compact"
-              pending={signingOut}
-              onClick={signOut}
+              onClick={clearOperatorToken}
             >
-              Sign out
+              Clear token
             </Button>
-          </div>
-        ) : (
-          <form action={authFormAction} noValidate className="space-y-4 max-w-[380px]">
-            {authError && (
-              <div
-                role="alert"
-                className="p-3 rounded-[8px] border border-[var(--pg-critical)] bg-[var(--pg-critical-tint)] pg-body-sm text-[var(--pg-critical)]"
-              >
-                {authError}
-              </div>
             )}
-
-            <Field
-              ref={userInputRef}
-              id="settings-auth-user"
-              label="Username"
-              autoComplete="username"
-              disabled={authPending}
-              value={username}
-              error={fieldErrors.username}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                if (fieldErrors.username && e.target.value.trim()) {
-                  setFieldErrors((p) => ({ ...p, username: undefined }));
-                }
-              }}
-            />
-
-            <Field
-              ref={passInputRef}
-              id="settings-auth-pass"
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              disabled={authPending}
-              value={password}
-              error={fieldErrors.password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (fieldErrors.password && e.target.value.length > 0) {
-                  setFieldErrors((p) => ({ ...p, password: undefined }));
-                }
-              }}
-            />
-
-            <Button type="submit" variant="primary" pending={authPending} pendingText="Signing in…">
-              Sign in
-            </Button>
-          </form>
-        )}
+          </div>
+        </form>
       </Panel>
 
       {/* Active Build & Runtime Capabilities (About) */}
@@ -322,7 +245,7 @@ export function SettingsPage() {
           <ErrorPanel
             message={
               aboutQuery.error instanceof ApiError && aboutQuery.error.status === 401
-                ? "Sign in to view active runtime capabilities."
+                ? "Could not load active runtime capabilities."
                 : "Could not load active build metadata."
             }
             requestId={aboutQuery.error instanceof ApiError ? aboutQuery.error.requestId : null}

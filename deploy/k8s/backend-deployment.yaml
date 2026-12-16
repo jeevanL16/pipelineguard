@@ -44,16 +44,12 @@ spec:
                 secretKeyRef:
                   name: pipelineguard-secrets
                   key: jwt-secret
-            - name: PIPELINEGUARD_DASHBOARD_USERNAME
+                  optional: true
+            - name: PIPELINEGUARD_OPERATOR_API_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: pipelineguard-secrets
-                  key: dashboard-username
-            - name: PIPELINEGUARD_DASHBOARD_PASSWORD_HASH
-              valueFrom:
-                secretKeyRef:
-                  name: pipelineguard-secrets
-                  key: dashboard-password-hash
+                  key: operator-api-token
             - name: PIPELINEGUARD_SCANNER_API_TOKEN
               valueFrom:
                 secretKeyRef:

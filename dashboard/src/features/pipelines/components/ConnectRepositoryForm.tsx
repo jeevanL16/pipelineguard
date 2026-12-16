@@ -6,7 +6,6 @@ import { SeverityShapeIcon } from "../../../ui/Badge";
 import {
   ApiError,
   createPipeline,
-  getOperatorSession,
   getPipelines,
   RepositoryLookupError,
   resolveRepositoryUrl,
@@ -40,8 +39,7 @@ export function ConnectRepositoryForm({
 
   useEffect(() => {
     let active = true;
-    getOperatorSession()
-      .then((session) => active && (session.authenticated || session.development_access) ? getPipelines() : [])
+    getPipelines()
       .then((list) => {
         if (active) setExistingIds(list.map((p) => p.pipeline_id.toLowerCase()));
       })
@@ -317,7 +315,7 @@ export function ConnectRepositoryForm({
           </div>
           {actionState.signInRequired && (
             <NavLink to="/app/settings" className="pg-label-sm text-[var(--pg-primary)] underline shrink-0">
-              Go to sign in
+              Set operator token
             </NavLink>
           )}
           {actionState.networkFailure && (

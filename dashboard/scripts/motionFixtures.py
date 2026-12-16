@@ -6,7 +6,6 @@ import time
 
 import httpx
 import uvicorn
-from app.auth import hash_password
 from app.config import get_settings
 from app.services.repo_scanner import set_scan_transport_for_tests
 from seed import seed
@@ -47,9 +46,8 @@ def github(request: httpx.Request) -> httpx.Response:
 
 
 if __name__ == "__main__":
-    os.environ["PIPELINEGUARD_DASHBOARD_USERNAME"] = "motion-operator"
-    os.environ["PIPELINEGUARD_DASHBOARD_PASSWORD_HASH"] = hash_password("motion-local-fixture")
-    os.environ["PIPELINEGUARD_COOKIE_SECURE"] = "false"
+    os.environ["PIPELINEGUARD_OPERATOR_API_TOKEN"] = "motion-local-operator-token-keep-private"
+    os.environ["PIPELINEGUARD_SCANNER_API_TOKEN"] = secrets.token_urlsafe(32)
     os.environ["PIPELINEGUARD_SCAN_ON_CONNECT"] = "true"
     get_settings.cache_clear()
     seed()

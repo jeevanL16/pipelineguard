@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import os
-from typing import Annotated
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.auth import require_dashboard_user
 from app.config import get_settings
 from app.services.notifications import get_notification_config
 from app.version import read_app_version, read_commit_sha
@@ -32,7 +29,7 @@ class AboutResponse(BaseModel):
 
 
 @router.get("/about", response_model=AboutResponse)
-def get_about(_user: Annotated[dict[str, object], Depends(require_dashboard_user)]) -> AboutResponse:
+def get_about() -> AboutResponse:
     """Return runtime build metadata and only genuinely active capabilities."""
     settings = get_settings()
     notif_cfg = get_notification_config()

@@ -11,7 +11,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from app.auth import hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -93,7 +92,7 @@ def _reset_test_state(monkeypatch: pytest.MonkeyPatch):
 
 
 def _make_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | None = None):
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     env = {
         "PIPELINEGUARD_ENV": "production",
@@ -102,8 +101,7 @@ def _make_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | No
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
@@ -125,18 +123,11 @@ def _make_client(monkeypatch: pytest.MonkeyPatch, extra_env: dict[str, str] | No
 
     app.dependency_overrides[get_db] = test_db
     client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000))
-    return client, engine, password, scanner_token
+    return client, engine, operator_token, scanner_token
 
 
-def _login(client: TestClient, password: str) -> None:
-    assert (
-        client.post(
-            "/api/auth/login",
-            headers=CSRF,
-            json={"username": "operator", "password": password, "browser_session": True},
-        ).status_code
-        == 200
-    )
+def _authorize(client: TestClient, operator_token: str) -> None:
+    client.headers.update({"Authorization": f"Bearer {operator_token}"})
 
 
 def _b64(text: str) -> dict[str, object]:
@@ -146,7 +137,7 @@ def _b64(text: str) -> dict[str, object]:
 
 def test_r9_a_two_repos_different_findings_and_clean_repo_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     """R9(a): Connecting clean repo and vulnerable repo produces distinct, file:line-pinned real scan results."""
-    client, engine, password, scanner_token = _make_client(monkeypatch)
+    client, engine, operator_token, scanner_token = _make_client(monkeypatch)
     sha_clean = hashlib.sha1(b"clean").hexdigest()
     sha_vuln = hashlib.sha1(b"vuln").hexdigest()
     fake_secret = "ghp_" + "Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56Qr78"
@@ -187,7 +178,7 @@ def test_r9_a_two_repos_different_findings_and_clean_repo_zero(monkeypatch: pyte
 
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         r_clean = client.post(
             "/api/pipelines",
             headers=CSRF,
@@ -290,11 +281,11 @@ def test_r9_a_two_repos_different_findings_and_clean_repo_zero(monkeypatch: pyte
 
 def test_r9_b_pipeline_scoping_and_invalid_params(monkeypatch: pytest.MonkeyPatch) -> None:
     """R9(b): /api/events, /api/runs, and /api/audit-logs enforce pipeline_id scoping and validate params."""
-    client, engine, password, scanner_token = _make_client(
+    client, engine, operator_token, scanner_token = _make_client(
         monkeypatch, {"PIPELINEGUARD_SCAN_ON_CONNECT": "false"}
     )
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         assert client.post("/api/pipelines", headers=CSRF, json={"pipeline_id": "pipe-a", "name": "A"}).status_code == 201
         assert client.post("/api/pipelines", headers=CSRF, json={"pipeline_id": "pipe-b", "name": "B"}).status_code == 201
         pipes = {p["pipeline_id"]: p["id"] for p in client.get("/api/pipelines").json()}
@@ -379,9 +370,9 @@ def test_r9_c_demo_isolation_seed_gate_and_purge_cli(
         db.add(Pipeline(pipeline_id="pipe-real-user", name="Real User", status="ACTIVE", is_demo=False))
         db.commit()
 
-    client, _, pw_off, _ = _make_client(monkeypatch)
+    client, _, _, _ = _make_client(monkeypatch)
     client.close()  # use helper only to inspect env pattern cleanly; wire explicit TestClient to db_path:
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     for k, v in {
         "PIPELINEGUARD_ENV": "production",
         "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
@@ -389,8 +380,7 @@ def test_r9_c_demo_isolation_seed_gate_and_purge_cli(
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
@@ -405,7 +395,7 @@ def test_r9_c_demo_isolation_seed_gate_and_purge_cli(
     app = create_app()
     app.dependency_overrides[get_db] = override_db
     with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000)) as c:
-        _login(c, password)
+        _authorize(c, operator_token)
         # Demo mode OFF: only real pipeline returned; demo events/runs/audits excluded
         assert [p["pipeline_id"] for p in c.get("/api/pipelines").json()] == ["pipe-real-user"]
         assert c.get("/api/events").json() == []
@@ -444,7 +434,7 @@ def test_r9_c_demo_isolation_seed_gate_and_purge_cli(
 
 def test_r9_d_rescan_dedupe_and_human_triage_preservation(monkeypatch: pytest.MonkeyPatch) -> None:
     """R9(d): Repeated rescans dedupe by fingerprint, auto-resolve disappeared OPEN findings, and preserve human status."""
-    client, engine, password, _ = _make_client(monkeypatch)
+    client, engine, operator_token, _ = _make_client(monkeypatch)
     state = {"sha": hashlib.sha1(b"c1").hexdigest(), "yaml": VULN_WORKFLOW_V1}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -461,7 +451,7 @@ def test_r9_d_rescan_dedupe_and_human_triage_preservation(monkeypatch: pytest.Mo
 
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         r = client.post(
             "/api/pipelines",
             headers=CSRF,
@@ -533,7 +523,7 @@ def test_r9_d_rescan_dedupe_and_human_triage_preservation(monkeypatch: pytest.Mo
 
 def test_r9_e_github_errors_duplicate_409_and_delete(monkeypatch: pytest.MonkeyPatch) -> None:
     """R9(e)+R7: GitHub 403/404/429/timeout set failed state cleanly; duplicate repo+branch returns 409; DELETE cleans dependencies."""
-    client, engine, password, _ = _make_client(monkeypatch)
+    client, engine, operator_token, _ = _make_client(monkeypatch)
     mode = {"kind": "404"}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -547,7 +537,7 @@ def test_r9_e_github_errors_duplicate_409_and_delete(monkeypatch: pytest.MonkeyP
 
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         r = client.post(
             "/api/pipelines",
             headers=CSRF,
@@ -718,7 +708,7 @@ def test_r9_g_migration_idempotent_on_real_db_copy(tmp_path: Path) -> None:
 
 def test_r9_edge_phase_f_ci_file_limits_redirects_and_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     """Cover .gitlab-ci.yml in-memory scan, redirect/oversized failures, tag commit fallback, and /scan rate limiting."""
-    client, engine, password, _ = _make_client(
+    client, engine, operator_token, _ = _make_client(
         monkeypatch,
         {
             "PIPELINEGUARD_SCAN_MAX_FILE_BYTES": "1024",
@@ -767,7 +757,7 @@ def test_r9_edge_phase_f_ci_file_limits_redirects_and_rate_limit(monkeypatch: py
 
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         r = client.post(
             "/api/pipelines",
             headers=CSRF,
@@ -810,7 +800,7 @@ def test_robustness_2a_stale_scans_recovered_on_startup_and_rescan_allowed(
     import app.main as main_mod
     from sqlalchemy.orm import sessionmaker
 
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     for k, v in {
         "PIPELINEGUARD_ENV": "production",
@@ -819,8 +809,7 @@ def test_robustness_2a_stale_scans_recovered_on_startup_and_rescan_allowed(
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
         "PIPELINEGUARD_DEMO_MODE": "false",
@@ -881,7 +870,7 @@ def test_robustness_2a_stale_scans_recovered_on_startup_and_rescan_allowed(
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
         with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000)) as client:
-            _login(client, password)
+            _authorize(client, operator_token)
             p_q = client.get("/api/pipelines/pipe-stale-queued").json()
             p_r = client.get("/api/pipelines/pipe-stale-running").json()
             assert p_q["last_scan_status"] == "failed"
@@ -904,7 +893,7 @@ def test_robustness_2b_scan_all_sequential_and_stops_cleanly_on_429(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """2b: Scan All scans scannable GitHub pipelines sequentially and stops cleanly on HTTP 429."""
-    client, engine, password, _ = _make_client(
+    client, engine, operator_token, _ = _make_client(
         monkeypatch,
         extra_env={
             "PIPELINEGUARD_SCAN_ON_CONNECT": "false",
@@ -950,7 +939,7 @@ def test_robustness_2b_scan_all_sequential_and_stops_cleanly_on_429(
 
     set_scan_transport_for_tests(httpx.MockTransport(handler))
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         for pid, url in [
             ("pipe-one", "https://github.com/acme/repo-one"),
             ("pipe-two", "https://github.com/acme/repo-two"),
@@ -1002,11 +991,11 @@ def test_robustness_2c_scan_config_detects_missing_and_present_github_token(
     """2c: /api/pipelines/scan-config accurately reports GITHUB_TOKEN presence without exposing secret."""
     secret_pat = "github_pat_example_redacted_value_0001"
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    client, engine, password, _ = _make_client(
+    client, engine, operator_token, _ = _make_client(
         monkeypatch, extra_env={"PIPELINEGUARD_SCAN_ON_CONNECT": "false"}
     )
     try:
-        _login(client, password)
+        _authorize(client, operator_token)
         client.post(
             "/api/pipelines",
             headers=CSRF,

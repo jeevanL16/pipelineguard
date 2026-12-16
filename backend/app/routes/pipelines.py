@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import DashboardUser, Database
+from app.auth import Bearer, DashboardUser, Database, operator_token_is_valid
 from app.config import get_settings
 from app.integrations import close_request_db, open_request_db
 from app.models.audit_log import AuditLog
@@ -31,9 +31,28 @@ from app.services.repo_scanner import (
     execute_scan_all_pipelines_task,
     is_pipeline_scan_inflight,
 )
+from security.secrets.protection.redact import redact_secret_text
 
 router = APIRouter(prefix="/api/pipelines", tags=["Pipelines"])
 logger = logging.getLogger("pipelineguard.audit")
+
+
+def _serialize_pipeline(
+    pipeline: Pipeline,
+    *,
+    has_operator_access: bool,
+) -> PipelineResponse:
+    """Serialize a Pipeline with public-access masking and scan-error redaction."""
+    return PipelineResponse.model_validate(pipeline).model_copy(
+        update={
+            "repository": pipeline.repository if has_operator_access else None,
+            "branch": pipeline.branch if has_operator_access else None,
+            "last_scan_error": (
+                redact_secret_text(pipeline.last_scan_error)
+                if pipeline.last_scan_error else None
+            ),
+        }
+    )
 
 
 def _find_duplicate_repo_branch(
@@ -62,7 +81,7 @@ def _find_duplicate_repo_branch(
 @router.get("", response_model=list[PipelineResponse])
 def list_pipelines(
     response: Response,
-    _user: DashboardUser,
+    credentials: Bearer,
     db: Database,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -71,12 +90,17 @@ def list_pipelines(
     query = apply_demo_filter(db.query(Pipeline), Pipeline, settings)
     total = query.count()
     response.headers["X-Total-Count"] = str(total)
-    return (
+    pipelines = (
         query.order_by(Pipeline.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
     )
+    has_operator_access = bool(credentials and operator_token_is_valid(credentials.credentials))
+    return [
+        _serialize_pipeline(pipeline, has_operator_access=has_operator_access)
+        for pipeline in pipelines
+    ]
 
 
 @router.post(
@@ -152,12 +176,11 @@ def create_pipeline(
         )
 
     logger.info("pipeline_registered")
-    return pipeline
+    return _serialize_pipeline(pipeline, has_operator_access=True)
 
 
 @router.get("/scan-config", response_model=ScanConfigStatusResponse)
 def get_scan_config_status(
-    _user: DashboardUser,
     db: Database,
 ):
     settings = get_settings()
@@ -250,7 +273,7 @@ def trigger_scan_all_pipelines(
 @router.get("/{pipeline_id}", response_model=PipelineResponse)
 def get_pipeline(
     pipeline_id: IdentifierPath,
-    _user: DashboardUser,
+    credentials: Bearer,
     db: Database,
 ):
     pipeline = (
@@ -265,7 +288,8 @@ def get_pipeline(
             detail="Pipeline not found",
         )
 
-    return pipeline
+    has_operator_access = bool(credentials and operator_token_is_valid(credentials.credentials))
+    return _serialize_pipeline(pipeline, has_operator_access=has_operator_access)
 
 
 @router.post(
@@ -301,7 +325,7 @@ def trigger_pipeline_scan(
     cur_status = str(pipeline.last_scan_status or "never").lower()
     if cur_status in {"queued", "running"} or is_pipeline_scan_inflight(str(pipeline.pipeline_id)):
         logger.info("pipeline_scan_already_active")
-        return pipeline
+        return _serialize_pipeline(pipeline, has_operator_access=True)
 
     pipeline.last_scan_status = "queued"
     pipeline.last_scan_error = None
@@ -316,7 +340,7 @@ def trigger_pipeline_scan(
         pipeline.pipeline_id,
     )
     logger.info("pipeline_scan_queued")
-    return pipeline
+    return _serialize_pipeline(pipeline, has_operator_access=True)
 
 
 @router.delete("/{pipeline_id}")

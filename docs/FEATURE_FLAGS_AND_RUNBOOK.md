@@ -10,17 +10,15 @@ Every Phase B–G capability ships **OFF by default** (`false` / `dry_run: true`
 
 | Variable | Default | Enables / Purpose | Notes |
 |---|---|---|---|
-| `PIPELINEGUARD_ENV` | `"development"` | Runtime mode (`development` or `production`) | Production requires HTTPS origins, PostgreSQL/explicit DB URL, Argon2id hash, and >=32-byte secrets |
+| `PIPELINEGUARD_ENV` | `"development"` | Runtime mode (`development` or `production`) | Production requires HTTPS origins, PostgreSQL/explicit DB URL, and independent >=32-byte operator/scanner tokens |
 | `DATABASE_URL` | `""` in prod; `"sqlite:///./pipelineguard.db"` in dev | SQLAlchemy DB engine (SQLite or PostgreSQL) | Required when `PIPELINEGUARD_ENV=production` |
 | `PIPELINEGUARD_LOOPBACK_ACCESS` | `"false"` | Passwordless local loopback UI access in dev | Ignored in `production` |
 | `PIPELINEGUARD_SERVE_DASHBOARD` | `"false"` | Serve built Vite `dashboard/dist` from FastAPI | Requires `PIPELINEGUARD_ALLOWED_ORIGINS` in prod |
 | `PIPELINEGUARD_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` in dev; `""` in prod | `TrustedHostMiddleware` host allowlist | Wildcards (`*`) rejected |
 | `PIPELINEGUARD_ALLOWED_ORIGINS` | Dev Vite/Uvicorn origins; `""` in prod | CORS exact origins | HTTPS-only in `production` |
-| `PIPELINEGUARD_JWT_SECRET` | `""` | HS256 bearer JWT signing key (>=32 bytes) | Must differ from scanner token |
-| `PIPELINEGUARD_DASHBOARD_USERNAME` | `""` | Operator login username (1–100 chars) | Required in prod |
-| `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH` | `""` | Argon2id password hash (`$argon2id$...`) | Generate via `app.auth.hash_password` |
-| `PIPELINEGUARD_SCANNER_API_TOKEN` | `""` | CI scanner ingest bearer token (>=32 bytes) | Used for `POST /api/runs`, `POST /api/events` |
-| `PIPELINEGUARD_JWT_EXPIRY_MINUTES` | `"30"` | Bearer JWT lifetime (`1`–`1440` min) | Validated on settings load |
+| `PIPELINEGUARD_OPERATOR_API_TOKEN` | `""` | Bearer token for operator mutations and protected integrations (>=32 bytes) | Required in prod; must differ from scanner token |
+| `PIPELINEGUARD_JWT_SECRET` | `""` | Optional HS256 key for legacy optional RBAC integrations (>=32 bytes when set) | Must differ from operator and scanner tokens |
+| `PIPELINEGUARD_SCANNER_API_TOKEN` | `""` | CI scanner ingest bearer token (>=32 bytes) | Used for `POST /api/events` |
 
 ### 1.2 Phase B–G Security & Observability Flags (All OFF by Default)
 
@@ -70,9 +68,7 @@ Every Phase B–G capability ships **OFF by default** (`false` / `dry_run: true`
 | `PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES` | `"1048576"` | Maximum total byte budget across all CI files per scan (`1 MiB`) | Fails scan cleanly if exceeded |
 | `PIPELINEGUARD_SCAN_RATE_LIMIT` | `"20"` | Rate limit (`requests / minute`) on manual scan triggers (`>= 1`) | Shared per-operator sliding window on `POST /api/pipelines/{id}/scan` |
 | `PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS` | `"0.35"` | Sequential delay (`seconds`) between repos in `"Scan all pipelines"` (`>= 0`) | Honors GitHub limits and stops batch cleanly on HTTP `429` |
-| `PIPELINEGUARD_COOKIE_SECURE` | `"true"` in prod; `"false"` in dev | Forces `Secure` flag on operator session cookies | Production startup refuses `"false"` |
-
-> **Single-Operator Scope Note (`R5`):** PipelineGuard authenticates a single operator account (`DashboardUser`) plus CI scanner bearer tokens; per-user ownership / multi-tenant isolation columns are intentionally omitted at this stage. All API list queries filter cleanly by `pipeline_id` and `is_demo`.
+> **Single-Operator Scope Note (`R5`):** Public dashboard summaries are unauthenticated. Detailed repository/finding evidence and operator mutations use the operator API token; scanner ingestion uses a separate scanner bearer token. Per-user ownership / multi-tenant isolation columns are intentionally omitted at this stage. All API list queries filter cleanly by `pipeline_id` and `is_demo`.
 
 ---
 

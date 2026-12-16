@@ -24,7 +24,6 @@ if str(BACKEND_DIR) not in sys.path:
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.auth import hash_password  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -70,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         Base.metadata.create_all(engine)
 
     origin = "https://bench.example.test"
-    password = secrets.token_urlsafe(20)
+    operator_token = secrets.token_urlsafe(32)
     os.environ.update(
         {
             "PIPELINEGUARD_ENV": "production",
@@ -78,8 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             "PIPELINEGUARD_SERVE_DASHBOARD": "false",
             "PIPELINEGUARD_ALLOWED_HOSTS": "bench.example.test",
             "PIPELINEGUARD_ALLOWED_ORIGINS": origin,
-            "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-            "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+            "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
             "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
             "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
             "DATABASE_URL": db_url,
@@ -168,13 +166,6 @@ def main(argv: list[str] | None = None) -> int:
     app.dependency_overrides[get_db] = override_db
     client = TestClient(app, base_url=origin, client=("127.0.0.1", 40000))
     try:
-        login = client.post(
-            "/api/auth/login",
-            headers={"Origin": origin, "X-PipelineGuard-CSRF": "1"},
-            json={"username": "operator", "password": password, "browser_session": True},
-        )
-        assert login.status_code == 200
-
         endpoints = [
             ("GET /api/pipelines?limit=200", "/api/pipelines?limit=200&offset=0", 20),
             ("GET /api/events?limit=200", "/api/events?limit=200&offset=0", 5000),

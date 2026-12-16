@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import DashboardUser, Database
+from app.auth import Bearer, DashboardUser, Database, operator_token_is_valid
 from app.config import get_settings
 from app.models.pipeline import Pipeline
 from app.models.pipeline_run import PipelineRun
@@ -19,10 +19,21 @@ router = APIRouter(prefix="/api/runs", tags=["Pipeline Runs"])
 logger = logging.getLogger("pipelineguard.audit")
 
 
+def _serialize_run(
+    run: PipelineRun,
+    *,
+    has_operator_access: bool,
+) -> PipelineRunResponse:
+    """Serialize a PipelineRun while hiding branch names from unauthenticated callers."""
+    return PipelineRunResponse.model_validate(run).model_copy(
+        update={"branch": run.branch if has_operator_access else None}
+    )
+
+
 @router.get("", response_model=list[PipelineRunResponse])
 def list_runs(
     response: Response,
-    _user: DashboardUser,
+    credentials: Bearer,
     db: Database,
     pipeline_id: Annotated[Identifier | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
@@ -36,12 +47,14 @@ def list_runs(
         query = query.filter(Pipeline.pipeline_id == pipeline_id)
     total = query.count()
     response.headers["X-Total-Count"] = str(total)
-    return (
+    runs = (
         query.order_by(PipelineRun.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
     )
+    has_operator_access = bool(credentials and operator_token_is_valid(credentials.credentials))
+    return [_serialize_run(run, has_operator_access=has_operator_access) for run in runs]
 
 
 @router.post(
@@ -92,13 +105,13 @@ def create_run(
         raise
 
     logger.info("pipeline_run_recorded")
-    return run
+    return _serialize_run(run, has_operator_access=True)
 
 
 @router.get("/{run_id}", response_model=PipelineRunResponse)
 def get_run(
     run_id: IdentifierPath,
-    _user: DashboardUser,
+    credentials: Bearer,
     db: Database,
 ):
     run = (
@@ -113,4 +126,5 @@ def get_run(
             detail="Pipeline run not found",
         )
 
-    return run
+    has_operator_access = bool(credentials and operator_token_is_valid(credentials.credentials))
+    return _serialize_run(run, has_operator_access=has_operator_access)

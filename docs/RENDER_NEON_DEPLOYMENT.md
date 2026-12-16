@@ -59,11 +59,9 @@ Set these in Render's Environment settings:
 | `DATABASE_URL` | Neon PostgreSQL URL; TLS enabled |
 | `PIPELINEGUARD_ALLOWED_HOSTS` | Render hostname only, comma-separated if needed; no `*` |
 | `PIPELINEGUARD_ALLOWED_ORIGINS` | Exact `https://` Render origin; no paths or wildcard |
-| `PIPELINEGUARD_DASHBOARD_USERNAME` | Operator username |
-| `PIPELINEGUARD_DASHBOARD_PASSWORD_HASH` | Generated Argon2id operator password hash |
-| `PIPELINEGUARD_JWT_SECRET` | Cryptographically random secret, at least 32 bytes |
-| `PIPELINEGUARD_SCANNER_API_TOKEN` | Distinct random secret, at least 32 bytes |
-| `PIPELINEGUARD_COOKIE_SECURE` | `true` |
+| `PIPELINEGUARD_OPERATOR_API_TOKEN` | Random operator token, at least 32 bytes |
+| `PIPELINEGUARD_SCANNER_API_TOKEN` | Distinct random scanner token, at least 32 bytes |
+| `PIPELINEGUARD_JWT_SECRET` | Optional random secret, at least 32 bytes, only for legacy optional RBAC integrations |
 | `PIPELINEGUARD_LOOPBACK_ACCESS` | `false` |
 | `PIPELINEGUARD_DEMO_MODE` | `false` |
 | `PIPELINEGUARD_SERVE_DASHBOARD` | `true` |
@@ -89,16 +87,9 @@ python -c 'import secrets; print(secrets.token_urlsafe(32))'
 python -c 'import secrets; print(secrets.token_urlsafe(32))'
 ```
 
-Assign the two unrelated outputs to `PIPELINEGUARD_JWT_SECRET` and `PIPELINEGUARD_SCANNER_API_TOKEN`.
+Assign two unrelated outputs to `PIPELINEGUARD_OPERATOR_API_TOKEN` and `PIPELINEGUARD_SCANNER_API_TOKEN`. Generate a third value for `PIPELINEGUARD_JWT_SECRET` only when optional RBAC compatibility requires it.
 
-Generate the operator password hash with `getpass` so the password is not placed in shell history:
-
-```bash
-cd /home/saikiran/pipelineguard
-backend/.venv/bin/python -c "import getpass, sys; sys.path.insert(0, 'backend'); from app.auth import hash_password; print(hash_password(getpass.getpass('Operator password: ')))"
-```
-
-Store the resulting `$argon2id$...` value only in Render's secret environment settings.
+Store these values only in Render's secret environment settings. The operator token is entered in Settings when privileged changes are needed; it is held in the current browser tab's session storage.
 
 ## 6. Safe migration procedure
 
@@ -217,17 +208,17 @@ This test module performs database table changes and downgrades. It is safe only
 
 1. Verify `https://<render-host>/api/health` reports `1.1.0` and is healthy.
 2. Verify `/` serves the public React landing page.
-3. Verify `/app` requires and permits operator authentication.
-4. Verify unauthenticated `/api/pipelines` returns `401`.
-5. Run the authenticated smoke test from a trusted Kali machine:
+3. Verify `/app` loads directly without a session cookie.
+4. Verify public `/api/pipelines` returns a sanitized summary without repository URLs.
+5. Run the operator-token smoke test from a trusted Kali machine:
 
 ```bash
-PG_SMOKE_PASSWORD='<provided-at-runtime>' \
+PG_SMOKE_OPERATOR_API_TOKEN='<provided-at-runtime>' \
 PG_SMOKE_SCANNER_TOKEN='<provided-at-runtime>' \
 backend/.venv/bin/python scripts/smoke_test.py --base-url https://<render-host>
 ```
 
-Do not pass real credentials on a shell command line. Prefer a secret-injected environment in an approved terminal session.
+Inject the tokens through an approved secret store or terminal environment; never put them in source control or frontend builds.
 
 ## 11. Free-tier and availability blockers
 
@@ -236,4 +227,4 @@ Do not pass real credentials on a shell command line. Prefer a secret-injected e
 - Neon free-tier limits or suspended branches can prevent database connections.
 - A background scan queue is in-memory. Keep one Render instance and allow in-process work to finish.
 - External GitHub repository scans require outbound network access and optionally `GITHUB_TOKEN`.
-- Deployment is not complete until Neon connectivity, migrations, TLS, login, dashboard, and smoke tests succeed.
+- Deployment is not complete until Neon connectivity, migrations, TLS, operator token checks, public dashboard, and smoke tests succeed.

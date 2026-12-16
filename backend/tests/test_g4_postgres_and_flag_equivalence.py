@@ -9,7 +9,6 @@ import secrets
 
 import httpx
 import pytest
-from app.auth import hash_password
 from app.config import get_settings
 from app.database import Base
 from app.integrations import ensure_g1_schema_preflight
@@ -43,7 +42,6 @@ def test_postgres_live_upgrade_downgrade_and_old_db_preflight(
     import app.database as db_mod
     import app.main as main_mod
 
-    password = secrets.token_urlsafe(24)
     origin = "https://pg.example.test"
     csrf = {"Origin": origin, "X-PipelineGuard-CSRF": "1"}
 
@@ -122,8 +120,7 @@ def test_postgres_live_upgrade_downgrade_and_old_db_preflight(
             "PIPELINEGUARD_ALLOWED_HOSTS": "pg.example.test",
             "PIPELINEGUARD_ALLOWED_ORIGINS": origin,
             "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-            "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-            "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+            "PIPELINEGUARD_OPERATOR_API_TOKEN": secrets.token_urlsafe(32),
             "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
             "DATABASE_URL": pg_url,
         }.items():
@@ -137,14 +134,6 @@ def test_postgres_live_upgrade_downgrade_and_old_db_preflight(
 
         app = main_mod.create_app()
         with TestClient(app, base_url=origin, client=("127.0.0.1", 40000)) as client:
-            assert (
-                client.post(
-                    "/api/auth/login",
-                    headers=csrf,
-                    json={"username": "operator", "password": password, "browser_session": True},
-                ).status_code
-                == 200
-            )
             evts = client.get("/api/events")
             runs = client.get("/api/runs")
             assert evts.status_code == 200 and len(evts.json()) == 1
@@ -196,7 +185,6 @@ def test_postgres_real_scans_fingerprints_demo_and_recovery(
 
     engine = create_engine(pg_url, pool_pre_ping=True)
     assert engine.dialect.name == "postgresql"
-    password = secrets.token_urlsafe(24)
     origin = "https://pg-scans.example.test"
     csrf = {"Origin": origin, "X-PipelineGuard-CSRF": "1"}
     sha_v1 = hashlib.sha1(b"pg-v1").hexdigest()
@@ -240,6 +228,7 @@ def test_postgres_real_scans_fingerprints_demo_and_recovery(
         Base.metadata.create_all(bind=engine)
         ensure_g1_schema_preflight(engine)
 
+        operator_token = secrets.token_urlsafe(32)
         for k, v in {
             "PIPELINEGUARD_ENV": "production",
             "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
@@ -247,8 +236,7 @@ def test_postgres_real_scans_fingerprints_demo_and_recovery(
             "PIPELINEGUARD_ALLOWED_HOSTS": "pg-scans.example.test",
             "PIPELINEGUARD_ALLOWED_ORIGINS": origin,
             "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-            "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-            "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+            "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
             "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
             "DATABASE_URL": pg_url,
             "PIPELINEGUARD_DEMO_MODE": "false",
@@ -265,22 +253,43 @@ def test_postgres_real_scans_fingerprints_demo_and_recovery(
 
         app = main_mod.create_app()
         with TestClient(app, base_url=origin, client=("127.0.0.1", 40000)) as client:
-            assert client.post("/api/auth/login", headers=csrf, json={"username": "operator", "password": password, "browser_session": True}).status_code == 200
-            r_post = client.post("/api/pipelines", headers=csrf, json={"pipeline_id": "pipe-pg-vuln", "name": "PG Vuln", "repository": "https://github.com/acme/pg-vuln", "branch": "main"})
+            operator_headers = {**csrf, "Authorization": f"Bearer {operator_token}"}
+            r_post = client.post(
+                "/api/pipelines",
+                headers=operator_headers,
+                json={
+                    "pipeline_id": "pipe-pg-vuln",
+                    "name": "PG Vuln",
+                    "repository": "https://github.com/acme/pg-vuln",
+                    "branch": "main",
+                },
+            )
             assert r_post.status_code == 201
 
-            evts = client.get("/api/events", params={"pipeline_id": "pipe-pg-vuln"}).json()
+            evts = client.get(
+                "/api/events",
+                params={"pipeline_id": "pipe-pg-vuln"},
+                headers=operator_headers,
+            ).json()
             assert len(evts) >= 3
             assert all(e["fingerprint"] and e["commit_sha"] == sha_v1 and e["file_path"] == ".github/workflows/deploy.yml" for e in evts)
             runs = client.get("/api/runs", params={"pipeline_id": "pipe-pg-vuln"}).json()
-            assert len(runs) == 1 and runs[0]["risk_score"] == 100
+            assert len(runs) == 1 and runs[0]["risk_score"] == 100 and runs[0]["branch"] is None
 
             # Rescan with fixed YAML -> auto-resolves disappeared findings in Postgres
             use_clean_v2["active"] = True
-            assert client.post("/api/pipelines/scan-all", headers=csrf).status_code == 202
-            evts2 = client.get("/api/events", params={"pipeline_id": "pipe-pg-vuln"}).json()
+            assert client.post("/api/pipelines/scan-all", headers=operator_headers).status_code == 202
+            evts2 = client.get(
+                "/api/events",
+                params={"pipeline_id": "pipe-pg-vuln"},
+                headers=operator_headers,
+            ).json()
             assert all(e["status"] == "RESOLVED" for e in evts2)
-            audits = client.get("/api/audit-logs", params={"pipeline_id": "pipe-pg-vuln"}).json()
+            audits = client.get(
+                "/api/audit-logs",
+                params={"pipeline_id": "pipe-pg-vuln"},
+                headers=operator_headers,
+            ).json()
             assert any("not found in scan" in (a.get("reason") or "") for a in audits)
     finally:
         set_scan_transport_for_tests(None)

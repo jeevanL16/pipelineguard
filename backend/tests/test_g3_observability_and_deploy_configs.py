@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from app.auth import hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -32,7 +31,6 @@ def _clear_env(monkeypatch: pytest.MonkeyPatch):
 
 
 def _obs_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str]):
-    password = secrets.token_urlsafe(24)
     env = {
         "PIPELINEGUARD_ENV": "production",
         "PIPELINEGUARD_LOOPBACK_ACCESS": "false",
@@ -40,8 +38,7 @@ def _obs_client(monkeypatch: pytest.MonkeyPatch, extra: dict[str, str]):
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": secrets.token_urlsafe(32),
         "PIPELINEGUARD_SCANNER_API_TOKEN": secrets.token_urlsafe(32),
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
     }

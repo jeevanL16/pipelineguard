@@ -185,11 +185,8 @@ export async function exerciseMotion(browser, base, destination, ready) {
           await route.fulfill({ json: data });
         });
         await ready(page, "/app/settings");
-        await page.getByLabel("Username", { exact: true }).fill("motion-operator");
-        await page.getByLabel("Password", { exact: true }).fill("motion-local-fixture");
-        const login = page.waitForResponse((response) => response.url().endsWith("/api/auth/login") && response.ok());
-        await byKeyboard(page, page.getByRole("button", { name: "Sign in", exact: true }));
-        await login;
+        await page.getByLabel("Operator API token", { exact: true }).fill("motion-local-operator-token-keep-private");
+        await byKeyboard(page, page.getByRole("button", { name: "Save token for this tab", exact: true }));
         await ready(page, "/app");
         await page.getByRole("definition").first().waitFor();
         await writeFile(join(destination, "overview.aria.yml"), await page.getByRole("main").ariaSnapshot());

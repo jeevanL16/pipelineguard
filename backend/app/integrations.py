@@ -12,7 +12,6 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-import jwt
 from fastapi import FastAPI
 from sqlalchemy import Engine, inspect
 from sqlalchemy.orm import Session
@@ -25,7 +24,7 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 import app.database as _db_mod  # noqa: E402
-from app.auth import ALGORITHM, get_session, is_local_development  # noqa: E402
+from app.auth import is_local_development, operator_token_is_valid  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.database import Base, SessionLocal, get_db  # noqa: E402
 
@@ -193,12 +192,18 @@ def mount_access_control(app: FastAPI, settings: Settings) -> None:
             except ValueError:
                 return None
 
-        # 2. Bearer credentials: bound service tokens -> scanner token -> dashboard JWT (with role claim)
+        # 2. Bearer credentials: bound service tokens -> operator/scanner tokens
         if auth_header.lower().startswith("bearer "):
             token = auth_header[7:].strip()
             bound = evaluator.resolve_bearer_token(token)
             if bound is not None:
                 return bound
+            if operator_token_is_valid(token):
+                return AccessPrincipal(
+                    actor="operator",
+                    base_role=cfg.legacy_operator_role,
+                    auth_source="backend_operator_token",
+                )
             expected_scanner = settings.scanner_api_token.encode()
             if (
                 expected_scanner
@@ -210,43 +215,14 @@ def mount_access_control(app: FastAPI, settings: Settings) -> None:
                     base_role=cfg.legacy_scanner_role,
                     auth_source="backend_scanner_token",
                 )
-            if len(settings.jwt_secret.encode()) >= 32:
-                try:
-                    payload = jwt.decode(
-                        token,
-                        settings.jwt_secret,
-                        algorithms=[ALGORITHM],
-                        options={"require": ["sub", "exp", "iat", "role"]},
-                    )
-                except jwt.InvalidTokenError:
-                    return None
-                if (
-                    payload.get("role") == "dashboard"
-                    and payload.get("sub") == settings.dashboard_username
-                ):
-                    return AccessPrincipal(
-                        actor=str(payload["sub"]),
-                        base_role=cfg.legacy_operator_role,
-                        auth_source="backend_jwt",
-                    )
             return None
 
         if "authorization" in headers:
             return None
 
-        # 3. Session cookie and loopback-dev parity with backend/app/auth.py
+        # 3. Loopback development parity with backend/app/auth.py
         if scope is not None:
             request = Request(scope)
-            db, gen = _open_request_db(app)
-            try:
-                if get_session(request, db) is not None:
-                    return AccessPrincipal(
-                        actor=settings.dashboard_username or "operator",
-                        base_role=cfg.legacy_operator_role,
-                        auth_source="backend_cookie_session",
-                    )
-            finally:
-                _close_request_db(db, gen)
             if is_local_development(request):
                 return AccessPrincipal(
                     actor="admin",

@@ -1,6 +1,23 @@
 import { z } from "zod";
 
-export const SESSION_QUERY_KEY = ["operator-session"] as const;
+const OPERATOR_TOKEN_KEY = "pg-operator-api-token";
+
+export function getOperatorToken(): string {
+  try {
+    return sessionStorage.getItem(OPERATOR_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setOperatorToken(token: string): void {
+  try {
+    if (token) sessionStorage.setItem(OPERATOR_TOKEN_KEY, token);
+    else sessionStorage.removeItem(OPERATOR_TOKEN_KEY);
+  } catch {
+    throw new Error("Browser session storage is unavailable.");
+  }
+}
 
 export const ScanStatusSchema = z.enum(["never", "queued", "running", "done", "failed"]);
 export type ScanStatus = z.infer<typeof ScanStatusSchema>;
@@ -93,6 +110,10 @@ export async function apiRequestWithMeta<T>(
   options: RequestInit = {}
 ): Promise<TimedResponse<T>> {
   const headers = new Headers(options.headers || {});
+  const operatorToken = getOperatorToken();
+  if (operatorToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${operatorToken}`);
+  }
   if (options.method && !["GET", "HEAD", "OPTIONS"].includes(options.method)) {
     headers.set("X-PipelineGuard-CSRF", "1");
   }
@@ -110,8 +131,7 @@ export async function apiRequestWithMeta<T>(
   const resolvedRequestId = response.headers.get("x-request-id") || "";
 
   if (response.status === 401 && !path.startsWith("/api/auth/")) {
-    window.dispatchEvent(new Event("pipelineguard:unauthorized"));
-    throw new ApiError("Sign in to continue.", 401, resolvedRequestId);
+    throw new ApiError("An operator API token is required for this action.", 401, resolvedRequestId);
   }
 
   if (!response.ok) {
@@ -132,22 +152,6 @@ export async function apiRequestWithMeta<T>(
     requestId: resolvedRequestId,
     totalCount: parsedTotal,
   };
-}
-
-export async function login(username: string, password: string) {
-  await apiRequestWithMeta("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ username, password, browser_session: true }),
-  });
-}
-
-export async function getOperatorSession() {
-  const { data } = await apiRequestWithMeta<{ authenticated: boolean; development_access: boolean }>("/api/auth/session");
-  return data;
-}
-
-export async function logout() {
-  await apiRequestWithMeta("/api/auth/logout", { method: "POST" });
 }
 
 export async function getBackendHealth() {
@@ -371,10 +375,13 @@ export async function resolveRepositoryUrl(
   if (useProxy) {
     let proxyRes: Response;
     try {
+      const headers = new Headers({ Accept: "application/json" });
+      const operatorToken = getOperatorToken();
+      if (operatorToken) headers.set("Authorization", `Bearer ${operatorToken}`);
       proxyRes = await fetch(
         `/api/integrations/github/repository?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}`,
         {
-          headers: { Accept: "application/json" },
+          headers,
           credentials: "same-origin",
         }
       );

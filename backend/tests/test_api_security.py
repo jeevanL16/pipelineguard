@@ -1,7 +1,6 @@
 import secrets
 
 import pytest
-from app.auth import SESSION_COOKIE, create_access_token, hash_password
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import create_app
@@ -21,7 +20,7 @@ FINDING = {
 
 @pytest.fixture
 def console(monkeypatch):
-    password = secrets.token_urlsafe(24)
+    operator_token = secrets.token_urlsafe(32)
     scanner_token = secrets.token_urlsafe(32)
     for name, value in {
         "PIPELINEGUARD_ENV": "production",
@@ -30,8 +29,7 @@ def console(monkeypatch):
         "PIPELINEGUARD_ALLOWED_HOSTS": "console.example.test",
         "PIPELINEGUARD_ALLOWED_ORIGINS": ORIGIN,
         "PIPELINEGUARD_JWT_SECRET": secrets.token_urlsafe(32),
-        "PIPELINEGUARD_DASHBOARD_USERNAME": "operator",
-        "PIPELINEGUARD_DASHBOARD_PASSWORD_HASH": hash_password(password),
+        "PIPELINEGUARD_OPERATOR_API_TOKEN": operator_token,
         "PIPELINEGUARD_SCANNER_API_TOKEN": scanner_token,
         "DATABASE_URL": "postgresql+psycopg2://test:test@127.0.0.1:5432/pipelineguard_test",
     }.items():
@@ -47,67 +45,99 @@ def console(monkeypatch):
 
     app.dependency_overrides[get_db] = test_db
     client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 40000))
-    yield client, password, scanner_token
+    yield client, operator_token, scanner_token
     client.close()
     engine.dispose()
     get_settings.cache_clear()
 
 
-def sign_in(client, password):
-    return client.post(
-        "/api/auth/login", headers=CSRF,
-        json={"username": "operator", "password": password, "browser_session": True},
-    )
-
-
-def test_cookie_session_rotates_and_revokes_on_logout(console):
-    client, password, _ = console
-    assert client.get("/api/pipelines").status_code == 401
-    first = sign_in(client, password)
-    assert first.status_code == 200
-    assert "access_token" not in first.json()
-    assert {"httponly", "secure", "samesite=strict"} <= set(first.headers["set-cookie"].lower().split("; "))
-    first_cookie = client.cookies.get(SESSION_COOKIE)
-
-    assert sign_in(client, password).status_code == 200
-    current_cookie = client.cookies.get(SESSION_COOKIE)
-    assert first_cookie != current_cookie
-    assert client.get("/api/pipelines", headers={"Cookie": f"{SESSION_COOKIE}={first_cookie}"}).status_code == 401
-    assert client.get("/api/auth/session").json() == {"authenticated": True, "development_access": False}
-    assert client.post("/api/auth/logout").status_code == 403
-    assert client.post("/api/auth/logout", headers=CSRF).status_code == 200
-    assert client.get("/api/pipelines", headers={"Cookie": f"{SESSION_COOKIE}={current_cookie}"}).status_code == 401
+def test_public_dashboard_and_removed_login(console):
+    client, _, _ = console
+    assert client.get("/api/pipelines").status_code == 200
+    assert client.get("/api/events").status_code == 200
+    assert client.get("/api/runs").status_code == 200
+    assert client.get("/api/audit-logs").status_code == 200
+    assert client.get("/api/auth/session").json() == {
+        "authenticated": False,
+        "development_access": False,
+    }
+    assert client.post("/api/auth/login", json={"username": "operator", "password": "anything"}).status_code == 404
+    assert client.post("/api/auth/logout").status_code == 404
+    assert not client.cookies
 
 
 def test_roles_objects_schema_and_audit(console):
-    client, password, token = console
-    scanner = {"Authorization": f"Bearer {token}"}
+    client, operator_token, scanner_token = console
+    scanner = {"Authorization": f"Bearer {scanner_token}"}
+    operator = {"Authorization": f"Bearer {operator_token}", **CSRF}
     record = f"/api/pipelines/{PIPELINE['pipeline_id']}"
-    assert client.get(record, headers=scanner).status_code == 401
+    assert client.get(record, headers=scanner).status_code == 404
     assert client.post("/api/pipelines", headers=scanner, json=PIPELINE).status_code == 401
     assert client.post("/api/events", headers=scanner, json=FINDING).status_code == 201
     assert client.patch("/api/events/finding-1/status", headers=scanner, json={"status": "RESOLVED"}).status_code == 401
-    other_subject = {"Authorization": f"Bearer {create_access_token('different-operator')}"}
-    assert client.get(record, headers=other_subject).status_code == 401
-
-    assert sign_in(client, password).status_code == 200
-    assert client.post("/api/pipelines", json=PIPELINE).status_code == 403
-    assert client.post("/api/pipelines", headers=CSRF, json={**PIPELINE, "owner": "unspecified"}).status_code == 422
-    assert client.post("/api/pipelines", headers=CSRF, json=PIPELINE).status_code == 201
-    assert client.get(record).json()["name"] == PIPELINE["name"]
+    assert client.post("/api/pipelines", json=PIPELINE).status_code == 401
+    assert client.post("/api/pipelines", headers=operator, json={**PIPELINE, "owner": "unspecified"}).status_code == 422
+    assert client.post("/api/pipelines", headers=operator, json=PIPELINE).status_code == 201
+    public_pipeline = client.get(record).json()
+    assert public_pipeline["name"] == PIPELINE["name"]
+    assert public_pipeline["repository"] is None and public_pipeline["branch"] is None
+    assert client.get(record, headers=operator).json()["name"] == PIPELINE["name"]
     assert client.get("/api/pipelines/missing-pipeline").status_code == 404
     assert client.get("/api/pipelines/invalid%20identifier").status_code == 422
     assert client.post("/api/events", headers=CSRF, json=FINDING).status_code == 401
-    assert client.get("/api/events").json()[0]["description"] == FINDING["description"]
+    public_finding = next(item for item in client.get("/api/events").json() if item["event_id"] == "finding-1")
+    assert public_finding["description"] == "Finding details require operator access."
+    assert public_finding["file_path"] is None and public_finding["code_snippet"] is None
+    operator_finding = next(
+        item for item in client.get("/api/events", headers=operator).json()
+        if item["event_id"] == "finding-1"
+    )
+    assert operator_finding["description"] == FINDING["description"]
+
+    # Operator token must not authorize scanner-only event ingestion
+    assert client.post("/api/events", headers=operator, json={**FINDING, "event_id": "finding-op-blocked"}).status_code == 401
+
+    # Public pipeline runs hide branch names while preserving run status/metadata
+    assert client.post(
+        "/api/runs",
+        headers=operator,
+        json={"run_id": "run-branch-check", "pipeline_id": 1, "branch": "secret-feature-branch", "status": "SUCCESS"},
+    ).status_code == 201
+    pub_run = client.get("/api/runs/run-branch-check").json()
+    assert pub_run["branch"] is None and pub_run["status"] == "SUCCESS"
+    op_run = client.get("/api/runs/run-branch-check", headers=operator).json()
+    assert op_run["branch"] == "secret-feature-branch"
+
+    leaked_value = "operator-token-value-that-must-not-be-public"
+    legacy_finding = {
+        **FINDING,
+        "event_id": "finding-legacy-secret",
+        "description": f"Authorization: Bearer {leaked_value}",
+        "code_snippet": f"TOKEN={leaked_value}",
+    }
+    assert client.post("/api/events", headers=scanner, json=legacy_finding).status_code == 201
+    public_legacy = next(
+        item for item in client.get("/api/events").json()
+        if item["event_id"] == "finding-legacy-secret"
+    )
+    operator_legacy = next(
+        item for item in client.get("/api/events", headers=operator).json()
+        if item["event_id"] == "finding-legacy-secret"
+    )
+    assert leaked_value not in public_legacy["description"]
+    assert leaked_value not in (public_legacy["code_snippet"] or "")
+    assert leaked_value not in operator_legacy["description"]
+    assert leaked_value not in (operator_legacy["code_snippet"] or "")
 
     change = {"status": "RESOLVED"}
-    assert client.patch("/api/events/finding-1/status", headers=CSRF, json=change).status_code == 200
-    assert client.patch("/api/events/finding-1/status", headers=CSRF, json=change).status_code == 200
+    assert client.patch("/api/events/finding-1/status", headers=CSRF, json=change).status_code == 401
+    assert client.patch("/api/events/finding-1/status", headers=operator, json=change).status_code == 200
+    assert client.patch("/api/events/finding-1/status", headers=operator, json=change).status_code == 200
     assert len(client.get("/api/audit-logs").json()) == 1
 
 
 def test_production_headers_and_request_limits(console):
-    client, _, _ = console
+    client, operator_token, _ = console
     for path in ("/.env", "/.git", "/database.sql", "/docs", "/openapi.json"):
         assert client.get(path).status_code == 404
     assert client.get("/.well-known/security.txt").status_code == 200
@@ -122,19 +152,19 @@ def test_production_headers_and_request_limits(console):
     assert client.post("/api/events", content=b" " * 65_537).status_code == 413
     assert client.post("/api/events", content=iter([b" " * 40_000, b" " * 40_000])).status_code == 413
     assert client.post("/api/events", content="plain input").status_code == 415
-    assert client.post("/api/auth/login", headers={"Origin": "https://other.example.test"},
-                       json={"username": "operator", "password": "invalid"}).status_code == 403
-
-
-def test_login_rate_limit_without_reflecting_credentials(console):
-    client, _, _ = console
-    for _ in range(8):
-        response = client.post("/api/auth/login", json={"username": "operator"})
-        assert response.status_code == 422
-        assert response.json() == {"detail": "Invalid request data"}
-    limited = client.post("/api/auth/login", json={"username": "operator"})
-    assert limited.status_code == 429
-    assert limited.headers["retry-after"] == "60"
+    assert client.post("/api/pipelines", headers={"Authorization": "Bearer " + "x" * 32, **CSRF},
+                       json=PIPELINE).status_code == 401
+    wrong_origin = client.post(
+        "/api/pipelines",
+        headers={
+            "Authorization": f"Bearer {operator_token}",
+            "Origin": "https://other.example.test",
+            "X-PipelineGuard-CSRF": "1",
+        },
+        json={"pipeline_id": "pipe-wrong-origin", "name": "Blocked Origin"},
+    )
+    assert wrong_origin.status_code == 403
+    assert client.get("/api/pipelines/pipe-wrong-origin").status_code == 404
 
 
 def test_production_dashboard_index_headers(console, monkeypatch, tmp_path):
