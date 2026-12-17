@@ -49,6 +49,38 @@ def is_local_development(request: Request) -> bool:
         return False
 
 
+def get_client_ip(request: Request) -> str:
+    """Return a validated client IP address for IP-based rate limiting."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        candidate = forwarded.split(",", 1)[0].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            pass
+    if request.client and request.client.host:
+        try:
+            return str(ipaddress.ip_address(request.client.host))
+        except ValueError:
+            return request.client.host
+    return "unknown"
+
+
+def require_public_request(credentials: Bearer, request: Request) -> dict:
+    """Allow unauthenticated public scanning while enforcing CSRF/origin on browser mutations."""
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and "origin" in request.headers:
+        require_browser_origin(request)
+    if credentials is not None:
+        if not operator_token_is_valid(credentials.credentials):
+            raise unauthorized()
+        return {"username": "operator", "role": "dashboard", "is_operator": True}
+    if "authorization" in request.headers:
+        raise unauthorized()
+    if is_local_development(request):
+        return {"username": "admin", "role": "dashboard", "is_operator": True}
+    return {"username": "public", "role": "public", "is_operator": False}
+
+
 def require_dashboard_user(credentials: Bearer, request: Request) -> dict:
     if credentials is not None:
         if not operator_token_is_valid(credentials.credentials):
@@ -75,4 +107,5 @@ def require_scanner_token(credentials: Bearer, request: Request) -> dict:
 
 
 DashboardUser = Annotated[dict, Depends(require_dashboard_user)]
+PublicRequest = Annotated[dict, Depends(require_public_request)]
 ScannerClient = Annotated[dict, Depends(require_scanner_token)]

@@ -67,13 +67,11 @@ def _authorize(client: TestClient, token: str) -> None:
     client.headers.update({"Authorization": f"Bearer {token}"})
 
 
-def test_github_proxy_disabled_by_default_and_requires_auth(monkeypatch: pytest.MonkeyPatch) -> None:
-    client, engine, token = _make_proxy_client(
+def test_github_proxy_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, engine, _ = _make_proxy_client(
         monkeypatch, {"PIPELINEGUARD_GITHUB_PROXY_ENABLED": "false"}
     )
     try:
-        assert client.get("/api/integrations/github/repository?owner=acme&repo=app").status_code == 401
-        _authorize(client, token)
         assert client.get("/api/integrations/github/repository?owner=acme&repo=app").status_code == 404
     finally:
         client.close()
@@ -162,7 +160,7 @@ def test_github_proxy_allowlist_redirects_and_upstream_errors(monkeypatch: pytes
                 return httpx.Response(200, json=[{"type": "file", "name": "ci.yml"}])
             if "/branches" in str(request.url):
                 return httpx.Response(200, json=[{"name": "main"}, {"name": "release"}])
-            return httpx.Response(200, json={"default_branch": "main", "private_secret": "omit"})
+            return httpx.Response(200, json={"default_branch": "main", "private": False, "private_secret": "omit"})
 
         set_proxy_transport_for_tests(httpx.MockTransport(_handler))
 

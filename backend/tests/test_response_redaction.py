@@ -371,21 +371,29 @@ def test_legacy_stored_records_redacted_without_mutating_database(api_env) -> No
         db.commit()
         legacy_log_id = log_secret.id
 
-    # 1. Public (unauthenticated) API responses redact/mask sensitive values
+    # 1. Public (unauthenticated) API responses redact secrets while exposing public finding/repo fields
     pub_events = {e["event_id"]: e for e in client.get("/api/events").json()}
-    assert pub_events["EVT-LEGACY-SECRET"]["description"] == "Finding details require operator access."
-    assert pub_events["EVT-LEGACY-SECRET"]["code_snippet"] is None
-    assert pub_events["EVT-LEGACY-SECRET"]["file_path"] is None
-    assert pub_events["EVT-LEGACY-SECRET"]["severity"] == "CRITICAL"
-    assert pub_events["EVT-LEGACY-SECRET"]["risk_score"] == 95
+    pub_sec = pub_events["EVT-LEGACY-SECRET"]
+    for hidden in (
+        samples["aws_akia"],
+        "synth-bearer-token-9988",
+        "legacy_json_api_key_1",
+        samples["github_pat_fine"],
+        "legacy_db_pw_1",
+    ):
+        assert hidden not in pub_sec["description"]
+        assert hidden not in (pub_sec["code_snippet"] or "")
+    assert pub_sec["file_path"] == ".github/workflows/build.yml"
+    assert pub_sec["severity"] == "CRITICAL"
+    assert pub_sec["risk_score"] == 95
 
     pub_logs = {entry["event_id"]: entry for entry in client.get("/api/audit-logs").json()}
     assert pub_logs["EVT-LEGACY-SECRET"]["actor"] == "operator"
     assert pub_logs["EVT-LEGACY-SECRET"]["reason"] is None
 
     pub_pipes = {p["pipeline_id"]: p for p in client.get("/api/pipelines").json()}
-    assert pub_pipes["pipe-legacy-secret"]["repository"] is None
-    assert pub_pipes["pipe-legacy-secret"]["branch"] is None
+    assert pub_pipes["pipe-legacy-secret"]["repository"] == "https://github.com/acme/legacy-secret"
+    assert pub_pipes["pipe-legacy-secret"]["branch"] == "main"
     assert "dXNlcjpzdXBlcnNlY3JldA==" not in (pub_pipes["pipe-legacy-secret"]["last_scan_error"] or "")
     assert samples["pem_header"] not in (pub_pipes["pipe-legacy-secret"]["last_scan_error"] or "")
     assert pub_pipes["pipe-legacy-normal"]["last_scan_error"] == normal_scan_error

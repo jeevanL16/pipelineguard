@@ -75,19 +75,17 @@ def test_roles_objects_schema_and_audit(console):
     assert client.post("/api/pipelines", headers=scanner, json=PIPELINE).status_code == 401
     assert client.post("/api/events", headers=scanner, json=FINDING).status_code == 201
     assert client.patch("/api/events/finding-1/status", headers=scanner, json={"status": "RESOLVED"}).status_code == 401
-    assert client.post("/api/pipelines", json=PIPELINE).status_code == 401
+    assert client.post("/api/pipelines", json=PIPELINE).status_code == 400
     assert client.post("/api/pipelines", headers=operator, json={**PIPELINE, "owner": "unspecified"}).status_code == 422
     assert client.post("/api/pipelines", headers=operator, json=PIPELINE).status_code == 201
     public_pipeline = client.get(record).json()
     assert public_pipeline["name"] == PIPELINE["name"]
-    assert public_pipeline["repository"] is None and public_pipeline["branch"] is None
     assert client.get(record, headers=operator).json()["name"] == PIPELINE["name"]
     assert client.get("/api/pipelines/missing-pipeline").status_code == 404
     assert client.get("/api/pipelines/invalid%20identifier").status_code == 422
     assert client.post("/api/events", headers=CSRF, json=FINDING).status_code == 401
     public_finding = next(item for item in client.get("/api/events").json() if item["event_id"] == "finding-1")
-    assert public_finding["description"] == "Finding details require operator access."
-    assert public_finding["file_path"] is None and public_finding["code_snippet"] is None
+    assert public_finding["description"] == FINDING["description"]
     operator_finding = next(
         item for item in client.get("/api/events", headers=operator).json()
         if item["event_id"] == "finding-1"
@@ -104,7 +102,7 @@ def test_roles_objects_schema_and_audit(console):
         json={"run_id": "run-branch-check", "pipeline_id": 1, "branch": "secret-feature-branch", "status": "SUCCESS"},
     ).status_code == 201
     pub_run = client.get("/api/runs/run-branch-check").json()
-    assert pub_run["branch"] is None and pub_run["status"] == "SUCCESS"
+    assert pub_run["branch"] == "secret-feature-branch" and pub_run["status"] == "SUCCESS"
     op_run = client.get("/api/runs/run-branch-check", headers=operator).json()
     assert op_run["branch"] == "secret-feature-branch"
 

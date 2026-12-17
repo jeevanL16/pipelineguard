@@ -131,7 +131,7 @@ export async function apiRequestWithMeta<T>(
   const resolvedRequestId = response.headers.get("x-request-id") || "";
 
   if (response.status === 401 && !path.startsWith("/api/auth/")) {
-    throw new ApiError("An operator API token is required for this action.", 401, resolvedRequestId);
+    throw new ApiError("An administrator operator API token is required for this action.", 401, resolvedRequestId);
   }
 
   if (!response.ok) {

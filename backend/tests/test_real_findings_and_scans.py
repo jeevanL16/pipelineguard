@@ -732,7 +732,7 @@ def test_r9_edge_phase_f_ci_file_limits_redirects_and_rate_limit(monkeypatch: py
             return httpx.Response(302, headers={"Location": "https://evil.example/"})
         if mode["kind"] == "oversized":
             if path == "/repos/acme/edge-repo":
-                return httpx.Response(200, json={"default_branch": "v1.0"})
+                return httpx.Response(200, json={"default_branch": "v1.0", "private": False})
             if "/branches/" in path:
                 return httpx.Response(404, json={"message": "Not Found"})
             if "/commits/" in path:
@@ -744,7 +744,7 @@ def test_r9_edge_phase_f_ci_file_limits_redirects_and_rate_limit(monkeypatch: py
             return httpx.Response(404, json={"message": "Not Found"})
 
         if path == "/repos/acme/edge-repo":
-            return httpx.Response(200, json={"default_branch": "v1.0"})
+            return httpx.Response(200, json={"default_branch": "v1.0", "private": False})
         if path == "/repos/acme/edge-repo/branches/v1.0":
             return httpx.Response(404, json={"message": "Not Found"})
         if path == "/repos/acme/edge-repo/commits/v1.0":

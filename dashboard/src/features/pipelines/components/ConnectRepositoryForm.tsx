@@ -1,6 +1,5 @@
 import React, { useActionState, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { NavLink } from "react-router-dom";
 import { Button, Field, Select } from "../../../ui";
 import { SeverityShapeIcon } from "../../../ui/Badge";
 import {
@@ -19,7 +18,6 @@ interface FormActionResult {
   submitError: string | null;
   fieldErrors: Partial<Record<FieldKey, string>>;
   networkFailure?: boolean;
-  signInRequired?: boolean;
 }
 
 export function ConnectRepositoryForm({
@@ -256,7 +254,6 @@ export function ConnectRepositoryForm({
           submitError: msg,
           fieldErrors: {},
           networkFailure: !(err instanceof ApiError) || err.status >= 500,
-          signInRequired: err instanceof ApiError && err.status === 401,
         };
       }
     },
@@ -313,11 +310,6 @@ export function ConnectRepositoryForm({
           <div className="pg-body-sm text-[var(--pg-text)]">
             {actionState.submitError}
           </div>
-          {actionState.signInRequired && (
-            <NavLink to="/app/settings" className="pg-label-sm text-[var(--pg-primary)] underline shrink-0">
-              Set operator token
-            </NavLink>
-          )}
           {actionState.networkFailure && (
             <button
               type="submit"

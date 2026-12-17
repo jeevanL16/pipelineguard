@@ -4,7 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import Bearer, DashboardUser, Database, operator_token_is_valid
+from app.auth import (
+    Bearer,
+    DashboardUser,
+    Database,
+    PublicRequest,
+    get_client_ip,
+    operator_token_is_valid,
+)
 from app.config import get_settings
 from app.integrations import close_request_db, open_request_db
 from app.models.audit_log import AuditLog
@@ -20,15 +27,21 @@ from app.schemas.pipeline import (
 )
 from app.schemas.validation import IdentifierPath
 from app.services.github_client import (
+    GitHubClientError,
     get_github_token,
     normalize_repository_url,
     parse_github_repo_url,
+    verify_public_github_repository,
 )
 from app.services.repo_scanner import (
     enforce_batch_scan_rate_limit,
+    enforce_pipeline_cooldown,
+    enforce_public_connect_rate_limit,
+    enforce_scan_concurrency_limit,
     enforce_scan_rate_limit,
     execute_pipeline_scan_task,
     execute_scan_all_pipelines_task,
+    get_scan_transport_for_tests,
     is_pipeline_scan_inflight,
 )
 from security.secrets.protection.redact import redact_secret_text
@@ -42,11 +55,11 @@ def _serialize_pipeline(
     *,
     has_operator_access: bool,
 ) -> PipelineResponse:
-    """Serialize a Pipeline with public-access masking and scan-error redaction."""
+    """Serialize a Pipeline with scan-error secret redaction."""
     return PipelineResponse.model_validate(pipeline).model_copy(
         update={
-            "repository": pipeline.repository if has_operator_access else None,
-            "branch": pipeline.branch if has_operator_access else None,
+            "repository": pipeline.repository,
+            "branch": pipeline.branch,
             "last_scan_error": (
                 redact_secret_text(pipeline.last_scan_error)
                 if pipeline.last_scan_error else None
@@ -112,9 +125,14 @@ def create_pipeline(
     pipeline_data: PipelineCreate,
     request: Request,
     background_tasks: BackgroundTasks,
-    _user: DashboardUser,
+    user: PublicRequest,
     db: Database,
 ):
+    settings = get_settings()
+    is_operator = bool(user.get("is_operator"))
+    if not is_operator:
+        enforce_public_connect_rate_limit(f"ip:{get_client_ip(request)}", settings)
+
     existing = (
         db.query(Pipeline)
         .filter(Pipeline.pipeline_id == pipeline_data.pipeline_id)
@@ -142,12 +160,28 @@ def create_pipeline(
             ),
         )
 
-    settings = get_settings()
-    can_scan = (
-        settings.scan_on_connect
-        and pipeline_data.repository is not None
-        and parse_github_repo_url(pipeline_data.repository, settings) is not None
-    )
+    parsed_repo = parse_github_repo_url(pipeline_data.repository, settings)
+    if not is_operator:
+        if parsed_repo is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Public users may only connect allowlisted public GitHub repositories (https://github.com/owner/repo)",
+            )
+        owner, repo = parsed_repo
+        try:
+            verify_public_github_repository(
+                owner,
+                repo,
+                settings,
+                transport_override=get_scan_transport_for_tests(),
+            )
+        except GitHubClientError as exc:
+            headers = {"Retry-After": "60"} if exc.status_code == 429 else None
+            raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers) from exc
+
+    can_scan = settings.scan_on_connect and parsed_repo is not None
+    if can_scan:
+        enforce_scan_concurrency_limit(settings)
 
     pipeline = Pipeline(
         **pipeline_data.model_dump(),
@@ -301,12 +335,12 @@ def trigger_pipeline_scan(
     pipeline_id: IdentifierPath,
     request: Request,
     background_tasks: BackgroundTasks,
-    user: DashboardUser,
+    user: PublicRequest,
     db: Database,
 ):
     settings = get_settings()
-    client_ip = request.client.host if request.client else "unknown"
-    enforce_scan_rate_limit(f"{user.get('username', 'op')}:{client_ip}", settings)
+    client_ip = get_client_ip(request)
+    enforce_scan_rate_limit(f"ip:{client_ip}", settings)
 
     pipeline = (
         apply_demo_filter(db.query(Pipeline), Pipeline, settings)
@@ -325,7 +359,11 @@ def trigger_pipeline_scan(
     cur_status = str(pipeline.last_scan_status or "never").lower()
     if cur_status in {"queued", "running"} or is_pipeline_scan_inflight(str(pipeline.pipeline_id)):
         logger.info("pipeline_scan_already_active")
-        return _serialize_pipeline(pipeline, has_operator_access=True)
+        return _serialize_pipeline(pipeline, has_operator_access=bool(user.get("is_operator")))
+
+    enforce_scan_concurrency_limit(settings)
+    if not user.get("is_operator"):
+        enforce_pipeline_cooldown(str(pipeline.pipeline_id), settings)
 
     pipeline.last_scan_status = "queued"
     pipeline.last_scan_error = None

@@ -87,6 +87,16 @@ class Settings:
         self.scan_max_file_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_FILE_BYTES", str(256 * 1024)))
         self.scan_max_total_bytes = int(os.getenv("PIPELINEGUARD_SCAN_MAX_TOTAL_BYTES", str(1024 * 1024)))
         self.scan_rate_limit_per_min = int(os.getenv("PIPELINEGUARD_SCAN_RATE_LIMIT", "20"))
+        self.public_connect_rate_limit_per_min = int(
+            os.getenv("PIPELINEGUARD_PUBLIC_CONNECT_RATE_LIMIT", "10")
+        )
+        self.scan_max_concurrent = int(os.getenv("PIPELINEGUARD_MAX_CONCURRENT_SCANS", "4"))
+        self.scan_timeout_seconds = float(
+            os.getenv("PIPELINEGUARD_SCAN_TIMEOUT_SECONDS", "30.0")
+        )
+        self.scan_cooldown_seconds = float(
+            os.getenv("PIPELINEGUARD_SCAN_COOLDOWN_SECONDS", "10.0")
+        )
         self.scan_all_delay_seconds = float(
             os.getenv("PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS", "0.35")
         )
@@ -105,6 +115,14 @@ class Settings:
             raise RuntimeError("Invalid scan file count or byte budget configuration")
         if self.scan_rate_limit_per_min < 1:
             raise RuntimeError("PIPELINEGUARD_SCAN_RATE_LIMIT must be >= 1")
+        if self.public_connect_rate_limit_per_min < 1:
+            raise RuntimeError("PIPELINEGUARD_PUBLIC_CONNECT_RATE_LIMIT must be >= 1")
+        if self.scan_max_concurrent < 1:
+            raise RuntimeError("PIPELINEGUARD_MAX_CONCURRENT_SCANS must be >= 1")
+        if self.scan_timeout_seconds <= 0:
+            raise RuntimeError("PIPELINEGUARD_SCAN_TIMEOUT_SECONDS must be > 0")
+        if self.scan_cooldown_seconds < 0:
+            raise RuntimeError("PIPELINEGUARD_SCAN_COOLDOWN_SECONDS must be >= 0")
         if self.scan_all_delay_seconds < 0:
             raise RuntimeError("PIPELINEGUARD_SCAN_ALL_DELAY_SECONDS must be >= 0")
         if not self.allowed_hosts or any("*" in host for host in self.allowed_hosts):

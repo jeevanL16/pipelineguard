@@ -182,9 +182,9 @@ export function SettingsPage() {
       <Panel className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Operator API access</h2>
+            <h2 className="pg-headline-sm text-[var(--pg-text)] m-0">Administrator API access (Optional)</h2>
             <p className="pg-body-sm text-[var(--pg-text-muted)] m-0 mt-1">
-              Dashboard data is public. A server-configured operator token is needed for repository changes, scans, and finding updates.
+              Public repository connection, workflow inspection, and security scans work without a token. An operator token is only required for administrative actions (deleting pipelines, batch Scan All, and updating finding statuses).
             </p>
           </div>
           <Badge

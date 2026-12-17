@@ -158,7 +158,7 @@ def test_concurrent_pipeline_scans_single_flight_and_skip_duplicate_post(monkeyp
         nonlocal fetch_calls
         path = request.url.path
         if path == "/repos/org/lock-repo":
-            return httpx.Response(200, json={"default_branch": "main"})
+            return httpx.Response(200, json={"default_branch": "main", "private": False})
         if path.endswith("/branches/main"):
             with call_lock:
                 fetch_calls += 1

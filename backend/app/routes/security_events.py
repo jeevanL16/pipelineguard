@@ -28,20 +28,17 @@ def _serialize_security_event(
     *,
     has_operator_access: bool,
 ) -> dict[str, object]:
-    """Serialize a SecurityEvent with public-access masking and secret redaction."""
+    """Serialize a SecurityEvent with secret redaction for public viewing."""
     return {
         **SecurityEventResponse.model_validate(event).model_dump(),
-        "description": (
-            redact_secret_text(event.description)
-            if has_operator_access else "Finding details require operator access."
-        ),
-        "file_path": event.file_path if has_operator_access else None,
+        "description": redact_secret_text(event.description),
+        "file_path": event.file_path,
         "code_snippet": (
             redact_secret_text(event.code_snippet)
-            if has_operator_access and event.code_snippet else None
+            if event.code_snippet else None
         ),
-        "fingerprint": event.fingerprint if has_operator_access else None,
-        "commit_sha": event.commit_sha if has_operator_access else None,
+        "fingerprint": event.fingerprint,
+        "commit_sha": event.commit_sha,
     }
 
 

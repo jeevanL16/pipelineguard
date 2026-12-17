@@ -24,10 +24,8 @@ def _serialize_run(
     *,
     has_operator_access: bool,
 ) -> PipelineRunResponse:
-    """Serialize a PipelineRun while hiding branch names from unauthenticated callers."""
-    return PipelineRunResponse.model_validate(run).model_copy(
-        update={"branch": run.branch if has_operator_access else None}
-    )
+    """Serialize a PipelineRun for public dashboard viewing."""
+    return PipelineRunResponse.model_validate(run)
 
 
 @router.get("", response_model=list[PipelineRunResponse])

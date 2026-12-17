@@ -18,6 +18,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 import httpx
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -55,6 +56,8 @@ logger = logging.getLogger("pipelineguard.scanner")
 
 _SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
 _BATCH_SCAN_RATE_BUCKETS: dict[str, deque[float]] = {}
+_CONNECT_RATE_BUCKETS: dict[str, deque[float]] = {}
+_PIPELINE_COOLDOWN: dict[str, float] = {}
 _SCAN_TRANSPORT_OVERRIDE: httpx.BaseTransport | None = None
 _INFLIGHT_SCAN_LOCK = threading.Lock()
 _INFLIGHT_PIPELINES: set[str] = set()
@@ -64,6 +67,22 @@ def is_pipeline_scan_inflight(pipeline_id: str) -> bool:
     """Return True if a scan worker currently holds the single-flight lock for pipeline_id."""
     with _INFLIGHT_SCAN_LOCK:
         return pipeline_id in _INFLIGHT_PIPELINES
+
+
+def enforce_scan_concurrency_limit(settings: Settings) -> None:
+    """Reject new scan triggers when global concurrent scan capacity is reached."""
+    with _INFLIGHT_SCAN_LOCK:
+        if len(_INFLIGHT_PIPELINES) >= settings.scan_max_concurrent:
+            raise HTTPException(
+                status_code=429,
+                detail="Maximum concurrent scans reached; please retry shortly",
+                headers={"Retry-After": "15"},
+            )
+
+
+def get_scan_transport_for_tests() -> httpx.BaseTransport | None:
+    """Return configured test transport override for GitHub scan requests."""
+    return _SCAN_TRANSPORT_OVERRIDE
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 
@@ -132,6 +151,41 @@ def reset_scan_rate_limit_for_tests() -> None:
     """Clear per-actor scan trigger rate-limit buckets for test isolation."""
     _SCAN_RATE_BUCKETS.clear()
     _BATCH_SCAN_RATE_BUCKETS.clear()
+    _CONNECT_RATE_BUCKETS.clear()
+    _PIPELINE_COOLDOWN.clear()
+
+
+def enforce_public_connect_rate_limit(actor: str, settings: Settings) -> None:
+    """Apply per-IP rate limit to public repository connection requests."""
+    enforce_rate_limit(
+        _CONNECT_RATE_BUCKETS,
+        actor,
+        settings.public_connect_rate_limit_per_min,
+        detail="Repository connection rate limit exceeded; please retry shortly",
+    )
+
+
+def enforce_pipeline_cooldown(pipeline_id: str, settings: Settings) -> None:
+    """Prevent rapid repeated scans of the same pipeline by public callers."""
+    cooldown = settings.scan_cooldown_seconds
+    if cooldown <= 0:
+        return
+    now = time.monotonic()
+    with _INFLIGHT_SCAN_LOCK:
+        if len(_PIPELINE_COOLDOWN) >= 10_000 and pipeline_id not in _PIPELINE_COOLDOWN:
+            cutoff = now - cooldown
+            stale = [k for k, ts in _PIPELINE_COOLDOWN.items() if ts <= cutoff]
+            for k in stale:
+                del _PIPELINE_COOLDOWN[k]
+        last = _PIPELINE_COOLDOWN.get(pipeline_id)
+        if last is not None and (now - last) < cooldown:
+            retry_after = max(1, int(cooldown - (now - last)) + 1)
+            raise HTTPException(
+                status_code=429,
+                detail="This repository was just scanned; wait before rescanning",
+                headers={"Retry-After": str(retry_after)},
+            )
+        _PIPELINE_COOLDOWN[pipeline_id] = now
 
 
 def enforce_scan_rate_limit(actor: str, settings: Settings) -> None:
@@ -270,6 +324,9 @@ def fetch_repository_ci_files(
                         context=f"repository '{owner}/{repo}'",
                     ),
                 )
+            if repo_json.get("private") is not False:
+                raise GitHubClientError(403, "Only public GitHub repositories are supported")
+            scan_deadline = time.monotonic() + settings.scan_timeout_seconds
             branch = (cast(str | None, pipeline.branch) or "").strip() or str(repo_json.get("default_branch") or "main").strip()
             commit_sha = _resolve_branch_sha(
                 client,
@@ -308,6 +365,8 @@ def fetch_repository_ci_files(
                         wf_paths.append(f".github/workflows/{name}")
 
             for rel_path in wf_paths:
+                if time.monotonic() > scan_deadline:
+                    raise GitHubClientError(504, "Repository scan exceeded maximum execution time")
                 if len(fetched) >= max_files:
                     break
                 quoted_path = "/".join(quote(seg, safe="") for seg in rel_path.split("/"))
@@ -333,6 +392,8 @@ def fetch_repository_ci_files(
 
             # 2. Check supported Phase F CI files at pinned commit SHA within budget
             for rel_path, platform in _SUPPORTED_ROOT_CI_FILES:
+                if time.monotonic() > scan_deadline:
+                    raise GitHubClientError(504, "Repository scan exceeded maximum execution time")
                 if len(fetched) >= max_files:
                     break
                 quoted_path = "/".join(quote(seg, safe="") for seg in rel_path.split("/"))

@@ -1,4 +1,4 @@
-"""Hardened GitHub repository metadata proxy behind DashboardUser authentication."""
+"""Hardened public GitHub repository metadata proxy with IP rate limiting."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from app.auth import require_dashboard_user
+from app.auth import PublicRequest, get_client_ip
 from app.config import get_settings
 from app.services.github_client import (
     WORKFLOW_EXT_RE,
@@ -57,11 +57,11 @@ def reset_proxy_rate_limit_for_tests() -> None:
 @router.get("/repository", response_model=GitHubRepoMetadataResponse)
 def resolve_github_repository(
     request: Request,
-    user: Annotated[dict[str, Any], Depends(require_dashboard_user)],
+    _user: PublicRequest,
     owner: str = Query(min_length=1, max_length=39),
     repo: str = Query(min_length=1, max_length=100),
 ) -> GitHubRepoMetadataResponse:
-    """Resolve safe GitHub repository metadata via server-side allowlisted API host."""
+    """Resolve safe public GitHub repository metadata via server-side allowlisted API host."""
     settings = get_settings()
     if not settings.github_proxy_enabled:
         raise HTTPException(status_code=404, detail="GitHub proxy endpoint is disabled")
@@ -70,10 +70,10 @@ def resolve_github_repository(
     clean_repo = validate_identifier_segment(repo, kind="repo")
     base_url = validate_upstream_base_url(settings)
 
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     enforce_rate_limit(
         _RATE_BUCKETS,
-        f"{user.get('username', 'op')}:{client_ip}",
+        f"ip:{client_ip}",
         settings.github_proxy_rate_limit_per_min,
         detail="GitHub proxy rate limit exceeded",
     )
@@ -95,6 +95,8 @@ def resolve_github_repository(
                 raise HTTPException(status_code=status_code, detail="GitHub repository access forbidden or rate-limited")
             if status_code == 404 or not isinstance(repo_json, dict):
                 raise HTTPException(status_code=404, detail="GitHub repository not found")
+            if repo_json.get("private") is not False:
+                raise HTTPException(status_code=403, detail="Only public GitHub repositories are supported")
 
             raw_default_branch = repo_json.get("default_branch")
             default_branch = str(raw_default_branch).strip() if raw_default_branch else "main"

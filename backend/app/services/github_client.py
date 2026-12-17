@@ -148,10 +148,22 @@ def enforce_rate_limit(
     *,
     detail: str,
 ) -> None:
-    """Sliding 60-second window rate limiter."""
+    """Sliding 60-second window rate limiter with bounded bucket cardinality."""
     now = time.monotonic()
     cutoff = now - 60.0
     with _RATE_LOCK:
+        if len(buckets) >= 10_000 and actor not in buckets:
+            stale_keys = [
+                k for k, q in buckets.items() if not q or q[-1] <= cutoff
+            ]
+            for k in stale_keys:
+                del buckets[k]
+            if len(buckets) >= 10_000:
+                raise HTTPException(
+                    status_code=429,
+                    detail=detail,
+                    headers={"Retry-After": "60"},
+                )
         bucket = buckets.setdefault(actor, deque())
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
@@ -234,6 +246,56 @@ def bounded_json_get(
         return resp.status_code, resp.json(), resp.headers
     except ValueError as exc:
         raise GitHubClientError(502, "Invalid JSON from upstream GitHub API") from exc
+
+
+def verify_public_github_repository(
+    owner: str,
+    repo: str,
+    settings: Settings,
+    *,
+    transport_override: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Verify via GitHub API that the target repository exists and is strictly public."""
+    clean_owner = validate_identifier_segment(owner, kind="owner")
+    clean_repo = validate_identifier_segment(repo, kind="repo")
+    base_url = validate_upstream_base_url(settings)
+    safe_owner, safe_repo = encode_repo_segments(clean_owner, clean_repo)
+    has_token = bool(get_github_token(settings))
+
+    try:
+        with make_github_client(
+            settings,
+            base_url=base_url,
+            transport_override=transport_override,
+        ) as client:
+            status_code, repo_json, headers = bounded_json_get(
+                client,
+                f"/repos/{safe_owner}/{safe_repo}",
+                max_bytes=settings.github_proxy_max_bytes,
+                has_token=has_token,
+            )
+    except GitHubClientError:
+        raise
+    except httpx.TimeoutException as exc:
+        raise GitHubClientError(504, "Upstream GitHub API timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubClientError(502, "Upstream GitHub API request failed") from exc
+
+    if status_code in {401, 403}:
+        raise GitHubClientError(
+            status_code,
+            format_github_access_error(
+                status_code,
+                headers=headers,
+                has_token=has_token,
+                context=f"repository '{clean_owner}/{clean_repo}'",
+            ),
+        )
+    if status_code == 404 or not isinstance(repo_json, dict):
+        raise GitHubClientError(404, "GitHub repository not found or is private")
+    if repo_json.get("private") is not False:
+        raise GitHubClientError(403, "Only public GitHub repositories are supported")
+    return repo_json
 
 
 def is_rate_limit_error(status_code: int | None = None, error_text: str | None = None) -> bool:
